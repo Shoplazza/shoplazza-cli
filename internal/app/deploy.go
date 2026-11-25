@@ -152,6 +152,9 @@ func pairsFromResolve(deps DeployDeps, res ResolveResp) ([]Pair, *output.ExitErr
 		if r.LocalIDStale {
 			warnStaleLocalID(deps.Warn, l, r.ExtensionID)
 		}
+		if origin := string(r.OriginStoreID); origin != "" && origin != "0" && origin != deps.StoreID {
+			warnStoreSwitch(deps.Warn, r, origin)
+		}
 		pairs = append(pairs, Pair{
 			Local:        l,
 			Remote:       &Extension{ExtensionID: r.ExtensionID, ExtensionName: r.Handle, ExtensionType: r.Type},
@@ -173,6 +176,23 @@ func warnStaleLocalID(w io.Writer, l LocalExt, registeredID string) {
 	}
 	fmt.Fprintf(w, "warning: extension %q (extensions/%s): local id %s is stale; using the registered id %s and updating the toml\n",
 		l.Name, l.Dir, l.ExtensionID, registeredID)
+}
+
+// warnStoreSwitch tells the developer what stays behind on the store the
+// extension was first developed on; nothing there is cleaned up automatically.
+func warnStoreSwitch(w io.Writer, r ResolvedExt, origin string) {
+	if w == nil {
+		return
+	}
+	switch r.Type {
+	case "checkout":
+		fmt.Fprintf(w, "notice: checkout extension %q was first developed on store %s; that store keeps showing its last dev version (it overrides the published one). "+
+			"To remove it, switch to store %s and run: shoplazza checkout-extension undeploy --extension-id %s\n",
+			r.Handle, origin, origin, r.ExtensionID)
+	case "function":
+		fmt.Fprintf(w, "notice: function extension %q was first developed on store %s; that store keeps running its last dev version\n",
+			r.Handle, origin)
+	}
 }
 
 // versionOrDefault returns "1.0.0" when v is empty. On a first deploy
@@ -229,8 +249,16 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	}
 	genStep.Done()
 	newVers := make(map[string]string, len(gen.Extensions))
+	// versByName indexes the same versions by (type, handle). After a store
+	// switch a theme's id on this store differs from the id version/generate
+	// reports (the first private source), or is empty when it must be created
+	// here; the name still finds its next version.
+	versByName := make(map[string]string, len(gen.Extensions))
 	for _, e := range gen.Extensions {
 		newVers[e.ExtensionID] = e.ExtensionVersion
+		if e.Handle != "" {
+			versByName[e.ExtensionType+"/"+e.Handle] = e.ExtensionVersion
+		}
 	}
 
 	httpc := deps.HTTPClient
@@ -250,8 +278,18 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			extID = p.Remote.ExtensionID
 		}
 		version := "1.0.0"
-		if extID != "" {
+		byName := versByName[p.Local.Type+"/"+p.Local.Name]
+		switch {
+		case extID != "":
 			version = newVers[extID]
+			if version == "" {
+				version = byName
+			}
+		case p.Local.Type == "theme" && byName != "":
+			// A theme created on a new store must use the next version of the
+			// extension, or copying it to the app's link collides with an
+			// existing version.
+			version = byName
 		}
 
 		// extension.json is deploy input for checkout (extends_fields below);

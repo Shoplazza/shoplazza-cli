@@ -408,3 +408,121 @@ func TestDeploy_ResolveMissingExtension(t *testing.T) {
 		t.Fatal("checkout create must not run when resolve omits the extension")
 	}
 }
+
+// TestDeploy_ThemeStoreSwitch covers a theme developed on store A and continued
+// on store B. version/generate reports the theme under its first private
+// source id (A's) with its handle; the CLI must take the version by handle,
+// never connect again, and write B's private source id back to the toml.
+func TestDeploy_ThemeStoreSwitch(t *testing.T) {
+	gen := []any{map[string]any{
+		"extension_id": "th-a", "extension_type": "theme", "handle": "th", "extension_version": "1.0.5",
+	}}
+	tests := []struct {
+		name       string
+		local      LocalExt
+		resolvedID string
+		wantPutID  any // extension_id in the PUT body; nil = create
+		wantTomlID string
+	}{
+		{
+			name:       "first run on store B creates a private source at the next version",
+			local:      LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-a"},
+			resolvedID: "",
+			wantPutID:  nil,
+			wantTomlID: "th-new",
+		},
+		{
+			name:       "later run on store B updates B's private source at the next version",
+			local:      LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-b"},
+			resolvedID: "th-b",
+			wantPutID:  "th-b",
+			wantTomlID: "th-b",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &resolveFake{
+				resolveBody: resolved("theme", "th", "registered", tt.resolvedID, false, false),
+				generated:   gen,
+			}
+			srv := f.server(t)
+			root := newResolveProject(t, tt.local)
+			if _, ex := DevReport(context.Background(), resolveDeps(t, srv, root, tt.local, nil), "https://tun", "/auth", "/cb"); ex != nil {
+				t.Fatalf("DevReport: %v", ex)
+			}
+			if f.called("theme_connect") {
+				t.Error("a theme re-created on another store must not connect again")
+			}
+			f.mu.Lock()
+			putID, taskVersion := f.themePut["extension_id"], f.themeTask["version"]
+			f.mu.Unlock()
+			if putID != tt.wantPutID {
+				t.Errorf("PUT extension_id = %#v, want %#v", putID, tt.wantPutID)
+			}
+			if taskVersion != "1.0.5" {
+				t.Errorf("version-task version = %#v, want 1.0.5 (taken by handle)", taskVersion)
+			}
+			if got := tomlID(t, root, tt.local.Dir); got != tt.wantTomlID {
+				t.Errorf("toml id = %q, want %q", got, tt.wantTomlID)
+			}
+		})
+	}
+}
+
+// TestDeploy_StoreSwitchNotice: when resolve reports an origin store other than
+// the current one, stderr says what stays behind on the origin store.
+func TestDeploy_StoreSwitchNotice(t *testing.T) {
+	withOrigin := func(typ, handle, id string, origin any) string {
+		b, _ := json.Marshal(map[string]any{"extensions": []any{map[string]any{
+			"type": typ, "handle": handle, "status": "registered", "extension_id": id, "origin_store_id": origin,
+		}}})
+		return string(b)
+	}
+	tests := []struct {
+		name     string
+		local    LocalExt
+		body     string
+		wantWarn []string // nil = no notice
+	}{
+		{
+			name:     "checkout first developed on another store",
+			local:    LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"},
+			body:     withOrigin("checkout", "co", "co-1", 456),
+			wantWarn: []string{`checkout extension "co" was first developed on store 456`, "checkout-extension undeploy --extension-id co-1"},
+		},
+		{
+			name:     "function first developed on another store",
+			local:    LocalExt{Dir: "fn", Name: "fn", Type: "function", ExtensionID: "fn-1"},
+			body:     withOrigin("function", "fn", "fn-1", "456"),
+			wantWarn: []string{`function extension "fn" was first developed on store 456`},
+		},
+		{
+			name:  "same store",
+			local: LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"},
+			body:  withOrigin("checkout", "co", "co-1", 123),
+		},
+		{
+			name:  "origin unknown",
+			local: LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"},
+			body:  withOrigin("checkout", "co", "co-1", 0),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &resolveFake{resolveBody: tt.body, generated: genExt(tt.local.ExtensionID, "1.0.1")}
+			srv := f.server(t)
+			var warn bytes.Buffer
+			if _, ex := Deploy(context.Background(), resolveDeps(t, srv, newResolveProject(t, tt.local), tt.local, &warn)); ex != nil {
+				t.Fatalf("Deploy: %v", ex)
+			}
+			if tt.wantWarn == nil && warn.Len() != 0 {
+				t.Fatalf("unexpected notice: %q", warn.String())
+			}
+			for _, s := range tt.wantWarn {
+				if !strings.Contains(warn.String(), s) {
+					t.Errorf("notice %q missing %q", warn.String(), s)
+				}
+			}
+		})
+	}
+}

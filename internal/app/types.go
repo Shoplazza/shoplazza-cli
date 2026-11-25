@@ -74,6 +74,9 @@ type Extension struct {
 	// JSON string). It is sent in the deploy payload and stored on the extension
 	// version, then read back at install time to bind the cart-transform function.
 	InputQuery string `json:"input_query,omitempty"`
+	// Handle is the extension name as version/generate reports it (newer
+	// Dashboards only). Never sent: deploy payloads carry extension_name.
+	Handle string `json:"handle,omitempty"`
 }
 
 type PartnersResp struct {
@@ -117,6 +120,9 @@ type ResolvedExt struct {
 	ExtensionID  string `json:"extension_id"`
 	NeedsConnect bool   `json:"needs_connect"`
 	LocalIDStale bool   `json:"local_id_stale"`
+	// OriginStoreID is the store the extension was first created on; a
+	// different current store means the developer switched stores.
+	OriginStoreID flexStr `json:"origin_store_id"`
 }
 
 type ResolveResp struct {
