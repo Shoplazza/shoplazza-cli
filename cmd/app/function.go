@@ -56,7 +56,7 @@ func requireExtensionName(name string) error {
 			"--name is required",
 			"the function extension's directory name under extensions/ (see 'shoplazza app info')")
 	}
-	if filepath.Base(name) != name {
+	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || filepath.Base(name) != name {
 		return output.ErrValidation("invalid --name %q: must be a bare directory name under extensions/, without path separators", name)
 	}
 	return nil
@@ -320,7 +320,7 @@ this function, and releases it to every store that installed the app. With
 			fn := app.NewFunctionExtension(res.ExtensionID, target.Name, res.ExtensionVersion, res.ExtensionVersionID, inputQuery)
 			resp, unavailable, dErr := registerFunctionVersion(ctx, d, pid, cid, storeID, gen.AppVersion, fn, noRelease)
 			if dErr != nil {
-				return dErr
+				return withRegisterHint(dErr, target.Name, res.ExtensionVersion)
 			}
 			step.Done()
 			step = nil // success past the last phase — don't let a print error fail it
@@ -374,6 +374,14 @@ func registerFunctionVersion(ctx context.Context, d *app.Dashboard, pid, cid, st
 	fn app.Extension, noRelease bool) (resp app.DeployResp, unavailable bool, ex *output.ExitError) {
 	payload := map[string]any{"version": appVersion, "extensions": []app.Extension{fn}}
 	resp, err := d.ExtensionDeploy(ctx, pid, cid, storeID, payload, app.DeployOptions{NoRelease: noRelease, Partial: true})
+	if err == nil && resp.Released == nil && resp.Release == nil {
+		// A server that predates partial releases ignores the switch and
+		// answers like a plain deploy: what it recorded is unknown.
+		return resp, false, output.ErrWithHint(output.ExitAPI, output.TypeAPI,
+			fmt.Sprintf("the server does not support single-function releases; app version %s may hold only this function", appVersion),
+			"check the released version with 'shoplazza app release status' and 'shoplazza app versions'; "+
+				"roll back with 'shoplazza app release --version <v>' or publish the whole app with 'shoplazza app deploy'")
+	}
 	if err == nil {
 		return resp, false, nil
 	}
@@ -381,6 +389,22 @@ func registerFunctionVersion(ctx context.Context, d *app.Dashboard, pid, cid, st
 		return app.DeployResp{}, true, nil
 	}
 	return app.DeployResp{}, false, apiError(err)
+}
+
+// withRegisterHint tells the caller that the function version already exists
+// when the app version could not be registered: re-running the release would
+// bump the function version again.
+func withRegisterHint(ex *output.ExitError, name, version string) *output.ExitError {
+	if ex.Detail == nil {
+		return ex
+	}
+	hint := fmt.Sprintf("function %q version %s was created; register it with 'shoplazza app deploy' or 'shoplazza app release' "+
+		"instead of re-running 'app function release', which creates another function version", name, version)
+	if ex.Detail.Hint != "" {
+		hint = ex.Detail.Hint + "; " + hint
+	}
+	ex.Detail.Hint = hint
+	return ex
 }
 
 func isPartialReleaseUnavailable(err error) bool {

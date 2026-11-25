@@ -285,6 +285,8 @@ func TestRegisterFunctionVersion_PartialReleaseUnavailable(t *testing.T) {
 		{"same code on another status fails", 409, `{"code":"InvalidParameter.PartialReleaseUnavailable"}`, false, true},
 		{"non-JSON 400 fails", 400, `bad request`, false, true},
 		{"500 fails", 500, `{"message":"boom"}`, false, true},
+		{"older server ignoring partial fails", 200, `{"code":"Success","data":{"version":"1.4.0"}}`, false, true},
+		{"older server empty object fails", 200, `{"code":"Success","data":{}}`, false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -304,5 +306,58 @@ func TestRegisterFunctionVersion_PartialReleaseUnavailable(t *testing.T) {
 	}
 	if !strings.Contains(partialReleaseUnavailableNotice, "draft") {
 		t.Fatalf("notice must say only a draft version was created: %q", partialReleaseUnavailableNotice)
+	}
+}
+
+func TestRequireExtensionName(t *testing.T) {
+	cases := []struct {
+		name    string
+		wantErr bool
+	}{
+		{"my-function", false},
+		{"", true},
+		{".", true},
+		{"..", true},
+		{"a/b", true},
+		{`a\b`, true},
+		{"../x", true},
+		{"/abs", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := requireExtensionName(tc.name)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("requireExtensionName(%q) = %v, wantErr %v", tc.name, err, tc.wantErr)
+			}
+			if err != nil && exitCode(err) != output.ExitValidation {
+				t.Fatalf("want a validation error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestWithRegisterHint(t *testing.T) {
+	cases := []struct {
+		name     string
+		ex       *output.ExitError
+		wantHint []string
+	}{
+		{"no server hint", output.ErrHTTP(500, `{"message":"boom"}`, ""),
+			[]string{`function "discount" version 1.0.3 was created`, "app deploy", "app release"}},
+		{"keeps the server hint", output.ErrHTTP(409, `{"code":"Conflict","message":"busy","hint":"wait"}`, ""),
+			[]string{"wait; ", "app deploy"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := withRegisterHint(tc.ex, "discount", "1.0.3")
+			for _, want := range tc.wantHint {
+				if !strings.Contains(got.Detail.Hint, want) {
+					t.Errorf("hint %q lacks %q", got.Detail.Hint, want)
+				}
+			}
+		})
+	}
+	if ex := withRegisterHint(&output.ExitError{Code: output.ExitAPI}, "x", "1"); ex.Detail != nil {
+		t.Fatal("an error without detail is returned as is")
 	}
 }
