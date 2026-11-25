@@ -1,6 +1,7 @@
 package appcmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -135,13 +136,20 @@ func newCmdFunctionCompile(f *cmdutil.Factory) *cobra.Command {
 }
 func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 	var name, clientID, path string
-	var debug bool
+	var debug, noRelease bool
 	cmd := &cobra.Command{
 		Use:   "release",
-		Short: "Compile + create/commit a single function extension (does not touch theme/checkout)",
-		Long:  "Publishes ONE function extension. For a whole-app publish use `shoplazza app deploy`.",
+		Short: "Compile, version and release a single function extension (does not touch theme/checkout)",
+		Long: `Publishes ONE function extension. It creates a new function version, then a
+new app version that keeps every other extension as released and swaps in
+this function, and releases it to every store that installed the app. With
+--no-release the app version is only registered; release it later with
+'shoplazza app release'. For a whole-app publish use 'shoplazza app deploy'.`,
 		Example: `  # Release one function extension to the active app
-  shoplazza app function release --name my-function`,
+  shoplazza app function release --name my-function
+
+  # Register the new version only
+  shoplazza app function release --name my-function --no-release`,
 		Args: cobra.NoArgs,
 		// Login is checked in RunE, AFTER --name, so a missing/invalid name fails
 		// with a validation error regardless of auth state (and a human can be
@@ -198,11 +206,7 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 
 			// Locate the target function locally. Its toml `id` decides create vs
 			// commit: present → commit THAT function_id (reuses the id, publishes a
-			// new version); absent → create. Functions live in the partner-openapi
-			// /functions store, NOT the Dashboard extension_versions system — so
-			// there is deliberately NO GetExtensionVersions / GenerateVersion /
-			// store-id step here (that machinery is for `app deploy` and never
-			// tracks these functions).
+			// new version); absent → create.
 			locals, scanErr := app.ScanLocalExtensions(p.Root)
 			if scanErr != nil {
 				return scanErr
@@ -220,6 +224,13 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 					"run 'shoplazza app function list' to see function extensions, or 'shoplazza app extension create --type function --name "+name+"' to scaffold one")
 			}
 
+			// Validate the metafield declaration before any remote write; it rides
+			// the /deploy payload like a whole-app deploy.
+			inputQuery, iqErr := app.BuildInputQuery(target.MetafieldsQuery)
+			if iqErr != nil {
+				return output.ErrValidation("function %q input_query: %s", target.Name, iqErr.Error())
+			}
+
 			step = prog.Begin("[release] resolving app config")
 			appCfg, err := d.GetAppConfig(ctx, pid, cid)
 			if err != nil {
@@ -228,6 +239,19 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 			partnerClient, err := partnerOpenapiClient(ctx, f, cid, appCfg.ClientSecret, appCfg.PartnerID, f.AuthClient.BaseURL)
 			if err != nil {
 				return err
+			}
+			// /deploy and version/generate both need the numeric store id.
+			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+			if err != nil {
+				return err
+			}
+			storeID, err := resolveStoreID(ctx, f, targetStore)
+			if err != nil {
+				return err
+			}
+			gen, err := d.GenerateVersion(ctx, pid, cid, "", storeID)
+			if err != nil {
+				return apiError(err)
 			}
 			step.Done()
 
@@ -248,13 +272,20 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 			// function's current one — it 400s "Version not match" otherwise), so bump
 			// the patch of the recorded version. The backend returns the authoritative
 			// version, which we write back for the next bump.
-			// NOTE: metafields_query is registered only via `app deploy`;
-			// single-function `release` does not update it, so a declaration change
-			// here is not propagated until the next full deploy.
 			ext := app.Extension{ExtensionName: target.Name, ExtensionType: "function"}
 			if target.ExtensionID != "" {
 				ext.ExtensionID = target.ExtensionID
 				ext.ExtensionVersion = nextPatchVersion(target.Version)
+			}
+
+			// Registering only (--no-release) leaves installed stores untouched, so
+			// only a release asks for confirmation.
+			if !noRelease {
+				if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid},
+					func(live []app.Extension) ([]app.Extension, error) { return withFunction(live, ext), nil },
+					fmt.Sprintf("Release function %q to every store that installed this app?", target.Name)); err != nil {
+					return err
+				}
 			}
 
 			step = prog.Begin("[release] publishing " + name + " to app")
@@ -267,14 +298,33 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 				return output.ErrInternal("release succeeded but failed to update local toml: %v", wErr)
 			}
 			step.Done()
-			step = nil // success past the last phase — don't let a print error fail it
 
-			return output.PrintAPISuccess(cmd.OutOrStdout(), map[string]any{
-				"extension":  target.Name,
-				"id":         res.ExtensionID,
-				"version":    res.ExtensionVersion,
-				"version_id": res.ExtensionVersionID,
-			}, cmdutil.GetFormat(cmd), "")
+			step = prog.Begin("[release] registering app version " + gen.AppVersion)
+			fn := app.NewFunctionExtension(res.ExtensionID, target.Name, res.ExtensionVersion, res.ExtensionVersionID, inputQuery)
+			resp, dErr := registerFunctionVersion(ctx, d, pid, cid, storeID, gen.AppVersion, fn, noRelease)
+			if dErr != nil {
+				return dErr
+			}
+			step.Done()
+			step = nil // success past the last phase — don't let a print error fail it
+			if ex := app.CheckDeployRelease(resp, noRelease, cmd.ErrOrStderr()); ex != nil {
+				return ex
+			}
+
+			out := map[string]any{
+				"extension":   target.Name,
+				"id":          res.ExtensionID,
+				"version":     res.ExtensionVersion,
+				"version_id":  res.ExtensionVersionID,
+				"app_version": gen.AppVersion,
+			}
+			if resp.Released != nil {
+				out["released"] = *resp.Released
+			}
+			if resp.Release != nil {
+				out["release"] = resp.Release
+			}
+			return output.PrintAPISuccess(cmd.OutOrStdout(), out, cmdutil.GetFormat(cmd), "")
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Function extension name under extensions/ (required)")
@@ -282,7 +332,39 @@ func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
 	cmd.Flags().String("config", "", "App config to release under (name segment; overrides the active config for this run only, not persisted)")
 	cmd.Flags().BoolVar(&debug, "debug", false, "(reserved; javy build is not debug-aware)")
+	cmd.Flags().BoolVar(&noRelease, "no-release", false, "Register the new app version without releasing it to stores")
 	return cmd
+}
+
+// registerFunctionVersion records the new function version as a partial app
+// version through /deploy: the server builds it on the released version,
+// replacing (or adding) only this function, and releases it unless noRelease.
+func registerFunctionVersion(ctx context.Context, d *app.Dashboard, pid, cid, storeID, appVersion string,
+	fn app.Extension, noRelease bool) (app.DeployResp, *output.ExitError) {
+	payload := map[string]any{"version": appVersion, "extensions": []app.Extension{fn}}
+	resp, err := d.ExtensionDeploy(ctx, pid, cid, storeID, payload, app.DeployOptions{NoRelease: noRelease, Partial: true})
+	if err != nil {
+		return app.DeployResp{}, apiError(err)
+	}
+	return resp, nil
+}
+
+// withFunction is the release-preview target of a single-function release: the
+// live extensions with fn swapped in (or added).
+func withFunction(live []app.Extension, fn app.Extension) []app.Extension {
+	out := make([]app.Extension, 0, len(live)+1)
+	replaced := false
+	for _, e := range live {
+		if e.ExtensionType == fn.ExtensionType && e.ExtensionName == fn.ExtensionName {
+			e = fn
+			replaced = true
+		}
+		out = append(out, e)
+	}
+	if !replaced {
+		out = append(out, fn)
+	}
+	return out
 }
 
 // extractFunctions drills the GET /openapi/2024-07/functions envelope. The

@@ -2,7 +2,10 @@ package appcmd
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	internalauth "github.com/Shoplazza/shoplazza-cli/v2/internal/auth"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
@@ -165,5 +169,94 @@ func TestFunctionGroupRegistered(t *testing.T) {
 		if !strings.Contains(out, sub) {
 			t.Errorf("expected %q in `app function --help`, got:\n%s", sub, out)
 		}
+	}
+}
+
+func TestRegisterFunctionVersion_PartialDeploy(t *testing.T) {
+	cases := []struct {
+		name        string
+		noRelease   bool
+		wantRelease any // nil = key absent
+	}{
+		{"default releases", false, nil},
+		{"no-release registers only", true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotPath string
+			var body map[string]any
+			d := dashFor(t, func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.URL.Path
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				writeData(w, map[string]any{"version": "1.4.0", "released": !tc.noRelease})
+			})
+			fn := app.NewFunctionExtension("fn_1", "discount", "1.0.3", "88", `{"q":1}`)
+			resp, ex := registerFunctionVersion(context.Background(), d, "p1", "cid_1", "365580", "1.4.0", fn, tc.noRelease)
+			if ex != nil {
+				t.Fatalf("registerFunctionVersion: %v", ex)
+			}
+			if gotPath != "/api/cli/v2/partners/p1/apps/cid_1/deploy" {
+				t.Fatalf("path = %s, want /deploy", gotPath)
+			}
+			if body["partial"] != true {
+				t.Fatalf("partial = %#v, want true", body["partial"])
+			}
+			got, present := body["release"]
+			if (tc.wantRelease == nil && present) || (tc.wantRelease != nil && got != tc.wantRelease) {
+				t.Fatalf("release = %#v (present=%v), want %#v", got, present, tc.wantRelease)
+			}
+			appBody, _ := body["app"].(map[string]any)
+			exts, _ := appBody["extensions"].([]any)
+			if appBody["version"] != "1.4.0" || len(exts) != 1 {
+				t.Fatalf("app payload = %v, want version 1.4.0 with only the function", appBody)
+			}
+			e := exts[0].(map[string]any)
+			if e["extension_id"] != "fn_1" || e["extension_name"] != "discount" || e["extension_type"] != "function" ||
+				e["extension_version"] != "1.0.3" || e["extension_version_id"] != "88" || e["input_query"] != `{"q":1}` {
+				t.Fatalf("function entry = %v", e)
+			}
+			if resp.Released == nil || *resp.Released == tc.noRelease {
+				t.Fatalf("released = %v", resp.Released)
+			}
+		})
+	}
+}
+
+func TestWithFunction(t *testing.T) {
+	live := []app.Extension{
+		{ExtensionType: "checkout", ExtensionName: "upsell", ExtensionVersion: "1.0.3"},
+		{ExtensionType: "function", ExtensionName: "discount", ExtensionVersion: "1.0.2"},
+	}
+	cases := []struct {
+		name    string
+		fn      app.Extension
+		wantLen int
+		wantVer string
+	}{
+		{"replaces the live function", app.Extension{ExtensionType: "function", ExtensionName: "discount", ExtensionVersion: "1.0.3"}, 2, "1.0.3"},
+		{"appends a new function", app.Extension{ExtensionType: "function", ExtensionName: "shipping", ExtensionVersion: "1.0.0"}, 3, "1.0.0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := withFunction(live, tc.fn)
+			if len(got) != tc.wantLen {
+				t.Fatalf("len = %d, want %d", len(got), tc.wantLen)
+			}
+			found := false
+			for _, e := range got {
+				if e.ExtensionName == tc.fn.ExtensionName && e.ExtensionVersion == tc.wantVer {
+					found = true
+				}
+			}
+			if !found || live[1].ExtensionVersion != "1.0.2" {
+				t.Fatalf("got %+v; live must stay unchanged", got)
+			}
+		})
+	}
+}
+
+func TestFunctionRelease_NoReleaseFlag(t *testing.T) {
+	if newCmdFunctionRelease(&cmdutil.Factory{}).Flags().Lookup("no-release") == nil {
+		t.Fatal("missing --no-release")
 	}
 }
