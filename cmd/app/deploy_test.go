@@ -9,7 +9,7 @@ import (
 // TestDeploy_Flags asserts newCmdDeploy registers its flags and the login gate.
 func TestDeploy_Flags(t *testing.T) {
 	cmd := newCmdDeploy(&cmdutil.Factory{})
-	for _, name := range []string{"path", "debug"} {
+	for _, name := range []string{"path", "debug", "no-release"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("missing flag --%s", name)
 		}

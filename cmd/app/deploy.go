@@ -14,18 +14,27 @@ import (
 
 func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 	var (
-		path  string
-		debug bool
+		path      string
+		debug     bool
+		noRelease bool
 	)
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Build and deploy extensions",
-		Long:  "Build the project's extensions and deploy them to the app on your current store.",
+		Long: `Build the project's extensions, register them as a new app version and
+release it to every store that installed the app. With --no-release the
+version is only registered; release it later with 'shoplazza app release'.
+
+Exit code: 0 when the release succeeded or is still processing stores
+(see 'app release status'); non-zero when any extension failed.`,
 		Example: `  # Build and deploy from the project root
   shoplazza app deploy
 
   # Deploy a project at a path, building extensions in debug mode
-  shoplazza app deploy --path ./my-app --debug`,
+  shoplazza app deploy --path ./my-app --debug
+
+  # Register the new version only; release it later with 'app release'
+  shoplazza app deploy --no-release`,
 		Args:    cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, _ []string) error { return requireLogin(cmd.Context(), f) },
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -39,13 +48,6 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 			cfg, ex := activeAppConfig(cmd, p)
 			if ex != nil {
 				return ex
-			}
-
-			// Human-only confirmation: deploy publishes a new version of the app to
-			// the current store. Non-interactive callers proceed unchanged.
-			if err := cmdutil.ConfirmDestructive(f,
-				"Deploy a new version of this app to the current store? It publishes to the live app."); err != nil {
-				return err
 			}
 
 			d, err := dashboardClient(ctx, f)
@@ -100,6 +102,19 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 			// different app than the one being deployed to.
 			locals = reconcileExtensionApps(warnWriter(f), locals, cid)
 
+			// Human-only confirmation; non-interactive callers proceed unchanged.
+			// A release lists the extensions going online and offline first.
+			if noRelease {
+				if err := cmdutil.ConfirmDestructive(f,
+					"Register a new version of this app without releasing it? Installed stores keep the current version."); err != nil {
+					return err
+				}
+			} else if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid},
+				func([]app.Extension) ([]app.Extension, error) { return localsAsExtensions(locals), nil },
+				"Deploy and release a new version of this app to every store that installed it?"); err != nil {
+				return err
+			}
+
 			res, ex := app.Deploy(ctx, app.DeployDeps{
 				Dashboard:   d,
 				Store:       store,
@@ -110,6 +125,7 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 				StoreID:     storeID,
 				ProjectRoot: p.Root,
 				Locals:      locals,
+				NoRelease:   noRelease,
 				Warn:        cmd.ErrOrStderr(),
 				Progress:    output.NewProgress(cmd.ErrOrStderr()),
 				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
@@ -125,5 +141,16 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
 	cmd.Flags().String("config", "", "App config to deploy (name segment; overrides the active config for this run only, not persisted)")
 	cmd.Flags().BoolVar(&debug, "debug", false, "Build extensions in debug mode")
+	cmd.Flags().BoolVar(&noRelease, "no-release", false, "Register the new version without releasing it to stores")
 	return cmd
+}
+
+// localsAsExtensions is the release-preview target of a deploy: the local
+// extensions by (type, name); their versions are generated later.
+func localsAsExtensions(locals []app.LocalExt) []app.Extension {
+	out := make([]app.Extension, 0, len(locals))
+	for _, l := range locals {
+		out = append(out, app.Extension{ExtensionType: l.Type, ExtensionName: l.Name})
+	}
+	return out
 }

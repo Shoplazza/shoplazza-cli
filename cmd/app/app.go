@@ -22,8 +22,9 @@ Typical workflow:
   shoplazza app init                1. create or link an app project
   shoplazza app dev                 2. run it locally (auto tunnel; re-run to apply changes)
   shoplazza app extension --help    3. add an extension (checkout / theme / function)
-  shoplazza app deploy              4. build and deploy a new version
-  shoplazza app versions            5. list deployed versions
+  shoplazza app deploy              4. build, register and release a new version
+  shoplazza app versions            5. list versions (the released one is marked)
+  shoplazza app release --help      6. release / roll back a version, track and retry releases
 
 Inspect / configure:
   shoplazza app info                show the current app and its extensions
@@ -39,6 +40,7 @@ Run any subcommand with --help for its own flags and examples.`,
 		newCmdExtension(f),
 		newCmdVersions(f),
 		newCmdDeploy(f),
+		newCmdRelease(f),
 		newCmdDev(f),
 		newCmdFunction(f),
 	)

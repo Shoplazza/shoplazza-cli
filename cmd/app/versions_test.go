@@ -25,7 +25,7 @@ func TestRunVersionsList_Paginates(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
 			"data": map[string]any{
-				"versions": []map[string]any{{"id": 1, "version": "1.0.0"}, {"id": 2, "version": "1.1.0"}},
+				"versions": []map[string]any{{"id": 1, "version": "1.0.0", "is_current": true}, {"id": 2, "version": "1.1.0"}},
 				"has_more": true}})
 	}))
 	defer srv.Close()
@@ -41,6 +41,17 @@ func TestRunVersionsList_Paginates(t *testing.T) {
 	}
 	if !strings.Contains(gotQuery, "offset=0") || !strings.Contains(gotQuery, "limit=10") {
 		t.Fatalf("query missing offset/limit: %s", gotQuery)
+	}
+	var env struct {
+		Data struct {
+			Versions []app.VersionItem `json:"versions"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+		t.Fatalf("decode output: %v\n%s", err, out)
+	}
+	if len(env.Data.Versions) != 2 || !env.Data.Versions[0].IsCurrent || env.Data.Versions[1].IsCurrent {
+		t.Fatalf("is_current must pass through on the released version only: %+v", env.Data.Versions)
 	}
 }
 
