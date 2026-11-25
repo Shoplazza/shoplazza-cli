@@ -24,6 +24,8 @@ type releaseTarget struct {
 	d   *app.Dashboard
 	pid string
 	cid string
+	// storeID rides the preview's extensions/resolve call when known.
+	storeID string
 }
 
 func resolveReleaseTarget(cmd *cobra.Command, f *cmdutil.Factory, path string) (releaseTarget, error) {
@@ -224,9 +226,10 @@ func confirmRelease(ctx context.Context, f *cmdutil.Factory, w io.Writer, t rele
 
 // previewRelease diffs the target extensions against the released version.
 // Sources: GET /versions (is_current) for the released version,
-// GET /extension_versions?app_version= for its extensions, and
-// GET /extension_versions (no version) for every extension the app has, which
-// marks extensions that will come back online.
+// GET /extension_versions?app_version= for its extensions, then for the target
+// extensions that are not live: POST extensions/resolve (identity_status
+// deactivated = back online), and only when some lack a status (older server
+// or failed resolve) GET /extension_versions (no version) as the fallback.
 func previewRelease(ctx context.Context, t releaseTarget,
 	target func(live []app.Extension) ([]app.Extension, error)) (app.ReleasePlan, error) {
 	cur, err := currentVersion(ctx, t)
@@ -241,15 +244,46 @@ func previewRelease(ctx context.Context, t releaseTarget,
 		return app.ReleasePlan{}, err
 	}
 	live := liveResp.Extensions
-	known, err := t.d.GetExtensionVersions(ctx, t.pid, t.cid, map[string]any{})
-	if err != nil {
-		return app.ReleasePlan{}, err
-	}
 	tgt, err := target(live)
 	if err != nil {
 		return app.ReleasePlan{}, err
 	}
-	return app.PlanRelease(tgt, live, known.Extensions), nil
+	candidates := app.NotLive(tgt, live)
+	identity := resolveIdentity(ctx, t, candidates)
+	var known []app.Extension
+	for _, e := range candidates {
+		if identity[app.PlanKey(e)] == "" {
+			resp, err := t.d.GetExtensionVersions(ctx, t.pid, t.cid, map[string]any{})
+			if err != nil {
+				return app.ReleasePlan{}, err
+			}
+			known = resp.Extensions
+			break
+		}
+	}
+	return app.PlanRelease(tgt, live, known, identity), nil
+}
+
+// resolveIdentity asks extensions/resolve for the identity status of exts,
+// keyed by app.PlanKey. It is best effort: a failed call (or an older server
+// without identity_status) leaves statuses empty and the caller falls back.
+func resolveIdentity(ctx context.Context, t releaseTarget, exts []app.Extension) map[string]string {
+	out := map[string]string{}
+	if len(exts) == 0 {
+		return out
+	}
+	items := make([]app.ResolveItem, 0, len(exts))
+	for _, e := range exts {
+		items = append(items, app.ResolveItem{Type: e.ExtensionType, Handle: e.ExtensionName, LocalID: e.ExtensionID})
+	}
+	resp, err := t.d.ResolveExtensions(ctx, t.pid, t.cid, t.storeID, false, items)
+	if err != nil {
+		return out
+	}
+	for _, r := range resp.Extensions {
+		out[r.Type+"/"+r.Handle] = r.IdentityStatus
+	}
+	return out
 }
 
 // currentVersion returns the version marked is_current, or "" when none is

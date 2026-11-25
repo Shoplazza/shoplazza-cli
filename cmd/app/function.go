@@ -2,7 +2,10 @@ package appcmd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app/project"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/extbuild/javy"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
@@ -281,7 +285,7 @@ this function, and releases it to every store that installed the app. With
 			// Registering only (--no-release) leaves installed stores untouched, so
 			// only a release asks for confirmation.
 			if !noRelease {
-				if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid},
+				if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid, storeID: storeID},
 					func(live []app.Extension) ([]app.Extension, error) { return withFunction(live, ext), nil },
 					fmt.Sprintf("Release function %q to every store that installed this app?", target.Name)); err != nil {
 					return err
@@ -301,23 +305,28 @@ this function, and releases it to every store that installed the app. With
 
 			step = prog.Begin("[release] registering app version " + gen.AppVersion)
 			fn := app.NewFunctionExtension(res.ExtensionID, target.Name, res.ExtensionVersion, res.ExtensionVersionID, inputQuery)
-			resp, dErr := registerFunctionVersion(ctx, d, pid, cid, storeID, gen.AppVersion, fn, noRelease)
+			resp, unavailable, dErr := registerFunctionVersion(ctx, d, pid, cid, storeID, gen.AppVersion, fn, noRelease)
 			if dErr != nil {
 				return dErr
 			}
 			step.Done()
 			step = nil // success past the last phase — don't let a print error fail it
+
+			out := map[string]any{
+				"extension":  target.Name,
+				"id":         res.ExtensionID,
+				"version":    res.ExtensionVersion,
+				"version_id": res.ExtensionVersionID,
+			}
+			if unavailable {
+				fmt.Fprintln(cmd.ErrOrStderr(), partialReleaseUnavailableNotice)
+				out["released"] = false
+				return output.PrintAPISuccess(cmd.OutOrStdout(), out, cmdutil.GetFormat(cmd), "")
+			}
 			if ex := app.CheckDeployRelease(resp, noRelease, cmd.ErrOrStderr()); ex != nil {
 				return ex
 			}
-
-			out := map[string]any{
-				"extension":   target.Name,
-				"id":          res.ExtensionID,
-				"version":     res.ExtensionVersion,
-				"version_id":  res.ExtensionVersionID,
-				"app_version": gen.AppVersion,
-			}
+			out["app_version"] = gen.AppVersion
 			if resp.Released != nil {
 				out["released"] = *resp.Released
 			}
@@ -336,17 +345,40 @@ this function, and releases it to every store that installed the app. With
 	return cmd
 }
 
+// codePartialReleaseUnavailable is the /deploy error for a partial deploy on
+// an app that has not been switched to versioned releases yet.
+const codePartialReleaseUnavailable = "InvalidParameter.PartialReleaseUnavailable"
+
+const partialReleaseUnavailableNotice = "notice: this app does not use versioned releases yet; " +
+	"only a draft function version was created (as before) and installed stores are unchanged"
+
 // registerFunctionVersion records the new function version as a partial app
 // version through /deploy: the server builds it on the released version,
 // replacing (or adding) only this function, and releases it unless noRelease.
+// unavailable reports an app without versioned releases: the function version
+// exists but no app version was recorded, which is not a failure.
 func registerFunctionVersion(ctx context.Context, d *app.Dashboard, pid, cid, storeID, appVersion string,
-	fn app.Extension, noRelease bool) (app.DeployResp, *output.ExitError) {
+	fn app.Extension, noRelease bool) (resp app.DeployResp, unavailable bool, ex *output.ExitError) {
 	payload := map[string]any{"version": appVersion, "extensions": []app.Extension{fn}}
 	resp, err := d.ExtensionDeploy(ctx, pid, cid, storeID, payload, app.DeployOptions{NoRelease: noRelease, Partial: true})
-	if err != nil {
-		return app.DeployResp{}, apiError(err)
+	if err == nil {
+		return resp, false, nil
 	}
-	return resp, nil
+	if isPartialReleaseUnavailable(err) {
+		return app.DeployResp{}, true, nil
+	}
+	return app.DeployResp{}, false, apiError(err)
+}
+
+func isPartialReleaseUnavailable(err error) bool {
+	var he *client.HTTPError
+	if !errors.As(err, &he) || he.StatusCode != http.StatusBadRequest {
+		return false
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	return json.Unmarshal([]byte(he.Body), &body) == nil && body.Code == codePartialReleaseUnavailable
 }
 
 // withFunction is the release-preview target of a single-function release: the

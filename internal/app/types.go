@@ -175,6 +175,9 @@ type ResolvedExt struct {
 	ExtensionID  string `json:"extension_id"`
 	NeedsConnect bool   `json:"needs_connect"`
 	LocalIDStale bool   `json:"local_id_stale"`
+	// IdentityStatus is active | deactivated | deleted; empty from servers
+	// that predate it.
+	IdentityStatus string `json:"identity_status"`
 	// OriginStoreID is the store the extension was first created on; a
 	// different current store means the developer switched stores.
 	OriginStoreID flexStr `json:"origin_store_id"`

@@ -191,8 +191,8 @@ func TestRegisterFunctionVersion_PartialDeploy(t *testing.T) {
 				writeData(w, map[string]any{"version": "1.4.0", "released": !tc.noRelease})
 			})
 			fn := app.NewFunctionExtension("fn_1", "discount", "1.0.3", "88", `{"q":1}`)
-			resp, ex := registerFunctionVersion(context.Background(), d, "p1", "cid_1", "365580", "1.4.0", fn, tc.noRelease)
-			if ex != nil {
+			resp, unavailable, ex := registerFunctionVersion(context.Background(), d, "p1", "cid_1", "365580", "1.4.0", fn, tc.noRelease)
+			if ex != nil || unavailable {
 				t.Fatalf("registerFunctionVersion: %v", ex)
 			}
 			if gotPath != "/api/cli/v2/partners/p1/apps/cid_1/deploy" {
@@ -258,5 +258,43 @@ func TestWithFunction(t *testing.T) {
 func TestFunctionRelease_NoReleaseFlag(t *testing.T) {
 	if newCmdFunctionRelease(&cmdutil.Factory{}).Flags().Lookup("no-release") == nil {
 		t.Fatal("missing --no-release")
+	}
+}
+
+// TestRegisterFunctionVersion_PartialReleaseUnavailable: an app without
+// versioned releases answers 400 PartialReleaseUnavailable; that is a fallback
+// to the old draft-only behavior, not a failure. Other errors still fail.
+func TestRegisterFunctionVersion_PartialReleaseUnavailable(t *testing.T) {
+	cases := []struct {
+		name            string
+		status          int
+		body            string
+		wantUnavailable bool
+		wantErr         bool
+	}{
+		{"unavailable code falls back", 400, `{"code":"InvalidParameter.PartialReleaseUnavailable","message":"partial release is not enabled"}`, true, false},
+		{"other 400 code fails", 400, `{"code":"InvalidParameter","message":"bad version"}`, false, true},
+		{"same code on another status fails", 409, `{"code":"InvalidParameter.PartialReleaseUnavailable"}`, false, true},
+		{"non-JSON 400 fails", 400, `bad request`, false, true},
+		{"500 fails", 500, `{"message":"boom"}`, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := dashFor(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			})
+			fn := app.NewFunctionExtension("fn_1", "discount", "1.0.3", "88", "")
+			_, unavailable, ex := registerFunctionVersion(context.Background(), d, "p1", "cid_1", "1", "1.4.0", fn, false)
+			if unavailable != tc.wantUnavailable || (ex != nil) != tc.wantErr {
+				t.Fatalf("unavailable = %v, err = %v; want unavailable %v, err %v", unavailable, ex, tc.wantUnavailable, tc.wantErr)
+			}
+			if ex != nil && ex.Code == 0 {
+				t.Fatalf("a real failure must exit non-zero, got %v", ex)
+			}
+		})
+	}
+	if !strings.Contains(partialReleaseUnavailableNotice, "draft") {
+		t.Fatalf("notice must say only a draft version was created: %q", partialReleaseUnavailableNotice)
 	}
 }

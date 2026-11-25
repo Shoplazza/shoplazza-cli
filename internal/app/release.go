@@ -69,12 +69,36 @@ type ReleasePlan struct {
 	Offline []PlanExt // live now, missing from the target version
 }
 
+// IdentityDeactivated is the identity status of an extension taken offline.
+const IdentityDeactivated = "deactivated"
+
 func planKey(typ, name string) string { return typ + "/" + name }
 
+// PlanKey identifies an extension across versions: (type, name).
+func PlanKey(e Extension) string { return planKey(e.ExtensionType, e.ExtensionName) }
+
+// NotLive returns the target extensions missing from the live version: the
+// ones a release brings online.
+func NotLive(target, live []Extension) []Extension {
+	liveBy := make(map[string]bool, len(live))
+	for _, e := range live {
+		liveBy[PlanKey(e)] = true
+	}
+	var out []Extension
+	for _, e := range target {
+		if !liveBy[PlanKey(e)] {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // PlanRelease diffs the target version against the live one by (type, name).
-// known lists every extension the app has registered; a target extension that
-// is known but not live is marked Reonline.
-func PlanRelease(target, live, known []Extension) ReleasePlan {
+// A target extension that is not live is marked Reonline when identity (keyed
+// by PlanKey) reports it deactivated. Without a status for it (older servers)
+// it falls back to known, every extension the app has: known but not live
+// counts as back online.
+func PlanRelease(target, live, known []Extension, identity map[string]string) ReleasePlan {
 	liveBy := make(map[string]Extension, len(live))
 	for _, e := range live {
 		liveBy[planKey(e.ExtensionType, e.ExtensionName)] = e
@@ -91,6 +115,8 @@ func PlanRelease(target, live, known []Extension) ReleasePlan {
 		p := PlanExt{Type: e.ExtensionType, Name: e.ExtensionName, ToVersion: e.ExtensionVersion}
 		if l, ok := liveBy[k]; ok {
 			p.FromVersion = l.ExtensionVersion
+		} else if st, ok := identity[k]; ok && st != "" {
+			p.Reonline = st == IdentityDeactivated
 		} else {
 			p.Reonline = knownBy[k]
 		}

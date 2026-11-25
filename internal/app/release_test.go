@@ -64,9 +64,23 @@ func TestPlanRelease(t *testing.T) {
 	cases := []struct {
 		name        string
 		target      []Extension
+		identity    map[string]string
 		wantOnline  []PlanExt
 		wantOffline []PlanExt
 	}{
+		{
+			name:   "identity status decides back online over the fallback",
+			target: []Extension{ext("function", "discount", "1.0.1"), ext("theme", "banner", "1.0.0"), ext("theme", "hero", "1.0.0")},
+			// discount is known but active (never offline); banner is unknown to
+			// extension_versions but deactivated; hero has no status → fallback.
+			identity: map[string]string{"function/discount": "active", "theme/banner": "deactivated", "theme/hero": ""},
+			wantOnline: []PlanExt{
+				{Type: "function", Name: "discount", ToVersion: "1.0.1"},
+				{Type: "theme", Name: "banner", ToVersion: "1.0.0", Reonline: true},
+				{Type: "theme", Name: "hero", ToVersion: "1.0.0"},
+			},
+			wantOffline: []PlanExt{{Type: "checkout", Name: "upsell", FromVersion: "1.0.3"}, {Type: "theme", Name: "old-banner", FromVersion: "1.0.2"}},
+		},
 		{
 			name:   "update, back online, new, offline",
 			target: []Extension{ext("checkout", "upsell", "1.0.4"), ext("function", "discount", "1.0.1"), ext("theme", "banner", "1.0.0")},
@@ -85,7 +99,7 @@ func TestPlanRelease(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := PlanRelease(tc.target, live, known)
+			got := PlanRelease(tc.target, live, known, tc.identity)
 			if !reflect.DeepEqual(got.Online, tc.wantOnline) {
 				t.Fatalf("online = %+v\nwant %+v", got.Online, tc.wantOnline)
 			}
@@ -99,7 +113,7 @@ func TestPlanRelease(t *testing.T) {
 func TestReleasePlan_Render(t *testing.T) {
 	var buf bytes.Buffer
 	PlanRelease([]Extension{ext("function", "discount", "")}, []Extension{ext("theme", "banner", "1.0.2")},
-		[]Extension{ext("function", "discount", "")}).Render(&buf)
+		[]Extension{ext("function", "discount", "")}, nil).Render(&buf)
 	out := buf.String()
 	for _, want := range []string{"Will go online:", "function discount (back online; currently offline)", "Will go offline:", "theme banner 1.0.2"} {
 		if !strings.Contains(out, want) {

@@ -160,18 +160,46 @@ func TestRunReleaseStatus(t *testing.T) {
 // released version, extension_versions?app_version= for its extensions and
 // extension_versions (no version) for every extension the app has.
 func TestPreviewRelease(t *testing.T) {
+	current := []any{map[string]any{"id": 2, "version": "1.2.0", "is_current": true}, map[string]any{"id": 1, "version": "1.1.0"}}
 	cases := []struct {
-		name        string
-		versions    []any
-		wantErr     bool
-		wantOnline  []string
-		wantOffline []string
+		name         string
+		versions     []any
+		resolve      any // resolve "extensions"; nil = resolve answers 404
+		wantErr      bool
+		wantOnline   []string
+		wantOffline  []string
+		wantReonline bool // for function/discount
+		wantKnownGet bool // fallback GET extension_versions (no version) issued
 	}{
 		{
-			name:        "diff against the current version",
-			versions:    []any{map[string]any{"id": 2, "version": "1.2.0", "is_current": true}, map[string]any{"id": 1, "version": "1.1.0"}},
+			name:         "old server without resolve falls back to known",
+			versions:     current,
+			wantOnline:   []string{"checkout/upsell", "function/discount"},
+			wantOffline:  []string{"theme/banner"},
+			wantReonline: true, wantKnownGet: true,
+		},
+		{
+			name:         "identity_status deactivated marks back online",
+			versions:     current,
+			resolve:      []any{map[string]any{"type": "function", "handle": "discount", "status": "registered", "identity_status": "deactivated"}},
+			wantOnline:   []string{"checkout/upsell", "function/discount"},
+			wantOffline:  []string{"theme/banner"},
+			wantReonline: true,
+		},
+		{
+			name:        "identity_status active overrides the known fallback",
+			versions:    current,
+			resolve:     []any{map[string]any{"type": "function", "handle": "discount", "status": "registered", "identity_status": "active"}},
 			wantOnline:  []string{"checkout/upsell", "function/discount"},
 			wantOffline: []string{"theme/banner"},
+		},
+		{
+			name:         "resolve without identity_status falls back",
+			versions:     current,
+			resolve:      []any{map[string]any{"type": "function", "handle": "discount", "status": "registered"}},
+			wantOnline:   []string{"checkout/upsell", "function/discount"},
+			wantOffline:  []string{"theme/banner"},
+			wantReonline: true, wantKnownGet: true,
 		},
 		{
 			name:     "no current version (old server) cannot preview",
@@ -181,8 +209,17 @@ func TestPreviewRelease(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			knownGet := false
+			var resolveBody map[string]any
 			d := dashFor(t, func(w http.ResponseWriter, r *http.Request) {
 				switch {
+				case strings.HasSuffix(r.URL.Path, "/extensions/resolve"):
+					_ = json.NewDecoder(r.Body).Decode(&resolveBody)
+					if tc.resolve == nil {
+						w.WriteHeader(http.StatusNotFound)
+						return
+					}
+					writeData(w, map[string]any{"extensions": tc.resolve})
 				case strings.HasSuffix(r.URL.Path, "/versions"):
 					writeData(w, map[string]any{"versions": tc.versions, "has_more": false})
 				case strings.HasSuffix(r.URL.Path, "/extension_versions"):
@@ -194,6 +231,7 @@ func TestPreviewRelease(t *testing.T) {
 							map[string]any{"extension_type": "theme", "extension_name": "banner", "extension_version": "1.0.2"},
 						}
 					case "": // everything the app has
+						knownGet = true
 						exts = []any{map[string]any{"extension_type": "function", "extension_name": "discount"}}
 					default:
 						t.Errorf("unexpected app_version %q", r.URL.Query().Get("app_version"))
@@ -209,7 +247,7 @@ func TestPreviewRelease(t *testing.T) {
 					{ExtensionType: "function", ExtensionName: "discount", ExtensionVersion: "1.0.1"},
 				}, nil
 			}
-			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1"}, target)
+			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1", storeID: "365580"}, target)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("expected an error without a current version")
@@ -230,8 +268,16 @@ func TestPreviewRelease(t *testing.T) {
 				strings.Join(keys(plan.Offline), ",") != strings.Join(tc.wantOffline, ",") {
 				t.Fatalf("plan = %+v", plan)
 			}
-			if !plan.Online[1].Reonline {
-				t.Fatalf("discount is known but not live: want back online, got %+v", plan.Online[1])
+			if plan.Online[1].Reonline != tc.wantReonline {
+				t.Fatalf("discount reonline = %v, want %v", plan.Online[1].Reonline, tc.wantReonline)
+			}
+			if knownGet != tc.wantKnownGet {
+				t.Fatalf("fallback extension_versions call = %v, want %v", knownGet, tc.wantKnownGet)
+			}
+			// Only the not-live extension is resolved, with the store id.
+			items, _ := resolveBody["extensions"].([]any)
+			if len(items) != 1 || items[0].(map[string]any)["handle"] != "discount" || resolveBody["store_id"] != float64(365580) {
+				t.Fatalf("resolve body = %v", resolveBody)
 			}
 		})
 	}

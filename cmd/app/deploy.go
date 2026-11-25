@@ -109,7 +109,7 @@ Exit code: 0 when the release succeeded or is still processing stores
 					"Register a new version of this app without releasing it? Installed stores keep the current version."); err != nil {
 					return err
 				}
-			} else if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid},
+			} else if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid, storeID: storeID},
 				func([]app.Extension) ([]app.Extension, error) { return localsAsExtensions(locals), nil },
 				"Deploy and release a new version of this app to every store that installed it?"); err != nil {
 				return err
