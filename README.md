@@ -184,6 +184,10 @@ shoplazza app release --version 1.3.0           # Release or roll back to a vers
 shoplazza app release status                    # Latest release's progress (or pass a release id)
 shoplazza app release retry <release_id>        # Redo only the failed extensions and stores
 
+# Take an extension offline on every store (releases a version without it), then delete it
+shoplazza app extension deactivate --name my-checkout --yes
+shoplazza app extension delete --name my-checkout --yes
+
 # Function extensions (compile/release individually)
 shoplazza app function compile --name my-fn
 shoplazza app function release --name my-fn     # New app version with only this function changed; --no-release to register only

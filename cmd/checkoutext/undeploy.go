@@ -11,12 +11,12 @@ func newCmdUndeploy(f *cmdutil.Factory) *cobra.Command {
 	var extID string
 	cmd := &cobra.Command{
 		Use:   "undeploy",
-		Short: "Undeploy an extension",
-		Long:  "Undeploy a checkout extension on the current store (extension-level, takes effect with no confirmation); requires --extension-id.",
+		Short: "Withdraw the private dev version on the current store",
+		Long:  "Withdraw the private (dev) version of a checkout extension on the current store only; requires --extension-id. Stores that installed the app keep running the published version, and so does this store if it has the app installed. To stop an extension on every store, run 'shoplazza app extension deactivate'.",
 		Example: `  # Preview the undeploy request without sending
   shoplazza checkout-extension undeploy --extension-id ext_123 --dry-run
 
-  # Undeploy an extension
+  # Withdraw the private version on the current store
   shoplazza checkout-extension undeploy --extension-id ext_123`,
 		PreRunE: authPreRun(f),
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -31,7 +31,7 @@ func newCmdUndeploy(f *cmdutil.Factory) *cobra.Command {
 			// --dry-run (handled inside fireAndPrint) never reaches here.
 			if !cmdutil.IsDryRun(cmd) {
 				if err := cmdutil.ConfirmDestructive(f,
-					"Undeploy extension "+extID+"? It stops serving on the current store immediately."); err != nil {
+					"Withdraw the private version of extension "+extID+" on the current store? Stores that installed the app are not affected."); err != nil {
 					return err
 				}
 			}

@@ -183,6 +183,10 @@ shoplazza app release --version 1.3.0           # 发布或回滚到指定版本
 shoplazza app release status                    # 查看最近一次发布进度（可传发布 id）
 shoplazza app release retry <release_id>        # 只重做失败的扩展和店铺
 
+# 下线扩展（发布一个不含它的新版本，所有店铺停止生效），之后可删除
+shoplazza app extension deactivate --name my-checkout --yes
+shoplazza app extension delete --name my-checkout --yes
+
 # Function 扩展（单独编译/发布）
 shoplazza app function compile --name my-fn
 shoplazza app function release --name my-fn     # 生成只替换该函数的新 App 版本并发布；--no-release 只登记

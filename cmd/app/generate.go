@@ -165,10 +165,11 @@ func newCmdExtension(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "extension",
 		Short: "Create and manage app extensions",
-		Long: `Create and manage the current app's extensions (theme, checkout, function).
+		Long: `Create and manage the current app's extensions (theme, checkout, function):
+create one, take one offline on every store (deactivate), or delete one.
 
 Run a subcommand with --help for its options and examples.`,
 	}
-	cmd.AddCommand(newCmdExtensionCreate(f))
+	cmd.AddCommand(newCmdExtensionCreate(f), newCmdExtensionDeactivate(f), newCmdExtensionDelete(f))
 	return cmd
 }

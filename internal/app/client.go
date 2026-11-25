@@ -248,3 +248,23 @@ func (d *Dashboard) RetryRelease(ctx context.Context, partnerID, clientID, relea
 	err := d.c.PostJSON(ctx, p, nil, &out)
 	return out.Release, err
 }
+
+func (d *Dashboard) extensionPath(partnerID, clientID, extType, handle string) string {
+	return fmt.Sprintf("%s/partners/%s/apps/%s/extensions/%s/%s", base, partnerID, clientID,
+		url.PathEscape(extType), url.PathEscape(handle))
+}
+
+// 17 — take an extension offline on every store: the server builds and
+// releases an app version without it and returns that release.
+func (d *Dashboard) DeactivateExtension(ctx context.Context, partnerID, clientID, extType, handle string) (DeactivateResp, error) {
+	var out DeactivateResp
+	err := d.c.PostJSON(ctx, d.extensionPath(partnerID, clientID, extType, handle)+"/deactivate", nil, &out)
+	return out, err
+}
+
+// 18 — delete a deactivated extension (terminal).
+func (d *Dashboard) DeleteExtension(ctx context.Context, partnerID, clientID, extType, handle string) (DeleteExtensionResp, error) {
+	var out DeleteExtensionResp
+	err := d.c.DeleteJSON(ctx, d.extensionPath(partnerID, clientID, extType, handle), &out)
+	return out, err
+}

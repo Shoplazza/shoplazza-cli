@@ -200,3 +200,16 @@ type VersionsResp struct {
 	Versions []VersionItem `json:"versions"`
 	HasMore  bool          `json:"has_more"`
 }
+
+// DeactivateResp is the deactivate result: the release of the app version
+// built without the extension. ReleaseID is empty when nothing had to be
+// released (the extension was already offline, or not in the live version).
+type DeactivateResp struct {
+	ReleaseID  flexStr `json:"release_id"`
+	AppVersion string  `json:"app_version"`
+	Status     string  `json:"status"`
+}
+
+type DeleteExtensionResp struct {
+	Status string `json:"status"`
+}

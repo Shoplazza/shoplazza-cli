@@ -191,3 +191,44 @@ func TestDeployRequestBody_ReleaseSwitches(t *testing.T) {
 		})
 	}
 }
+
+func TestDashboard_ExtensionLifecyclePaths(t *testing.T) {
+	cases := []struct {
+		name, handle, wantURI string
+		del                   bool
+	}{
+		{name: "deactivate", handle: "upsell-banner", wantURI: "POST /api/cli/v2/partners/p1/apps/c1/extensions/checkout/upsell-banner/deactivate"},
+		{name: "deactivate escapes handle", handle: "a/b c", wantURI: "POST /api/cli/v2/partners/p1/apps/c1/extensions/checkout/a%2Fb%20c/deactivate"},
+		{name: "delete", handle: "upsell-banner", del: true, wantURI: "DELETE /api/cli/v2/partners/p1/apps/c1/extensions/checkout/upsell-banner"},
+		{name: "delete escapes handle", handle: "a/b", del: true, wantURI: "DELETE /api/cli/v2/partners/p1/apps/c1/extensions/checkout/a%2Fb"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var got string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.Method + " " + r.RequestURI
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
+					"data": map[string]any{"release_id": 742, "status": "succeeded"}})
+			}))
+			defer srv.Close()
+			d := NewDashboard(client.New(srv.URL), "tok")
+			var err error
+			if c.del {
+				_, err = d.DeleteExtension(context.Background(), "p1", "c1", "checkout", c.handle)
+			} else {
+				var resp DeactivateResp
+				resp, err = d.DeactivateExtension(context.Background(), "p1", "c1", "checkout", c.handle)
+				if resp.ReleaseID != "742" {
+					t.Errorf("release_id = %q, want 742 (numeric id decoded as string)", resp.ReleaseID)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.wantURI {
+				t.Errorf("request = %q, want %q", got, c.wantURI)
+			}
+		})
+	}
+}
