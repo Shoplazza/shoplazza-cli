@@ -156,8 +156,9 @@ shoplazza app extension create --type checkout --name my-checkout
 shoplazza app extension create --type theme --name my-theme --theme-type basic
 shoplazza app extension create --type function --name my-fn
 
-# 3. Local development (auto tunnel; re-run to apply changes) — store from the active app config
-shoplazza app dev
+# 3. Local development (auto tunnel) — store from the active app config. Theme extensions sync on save to a
+#    live-reloading preview; checkout/function changes need a re-run and go live on that store (use a dev store)
+shoplazza app dev --theme-id <theme-id>
 
 # 4. Deploy all extensions (builds, registers and releases a new version)
 shoplazza app deploy

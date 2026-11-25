@@ -21,6 +21,7 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/devserver"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/fsx"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/theme"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/tunnel"
 )
 
@@ -36,11 +37,19 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 		debug          bool
 		ngrokAuthToken string
 		writeURLs      bool
+		themeID        string
+		livereloadPort int
 	)
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run the app in development mode",
-		Long:  "Run the app locally against your current store, opening a public tunnel and serving the OAuth install flow until you stop it.",
+		Long: `Run the app locally against your current store, opening a public tunnel and serving the OAuth install flow until you stop it.
+
+Checkout and function extensions are published privately to the current store:
+its real buyers see them at once, so use a development store. Theme extensions
+are pushed to their dev documents only (no version) and then watched: each
+save is synced and the preview (printed URL, ext_debug + ext_livereload)
+reloads through a local livereload server on --livereload-port.`,
 		Example: `  # Start the dev server from the project root
   shoplazza app dev
 
@@ -52,6 +61,9 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 		PreRunE:     func(cmd *cobra.Command, _ []string) error { return requireLogin(cmd.Context(), f) },
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx := cmd.Context()
+			if ex := validateLiveReloadPort(livereloadPort); ex != nil {
+				return ex
+			}
 
 			p, err := openProject(path)
 			if err != nil {
@@ -227,19 +239,35 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			}
 			// The URLs must be registered before the install link can complete OAuth.
 			fmt.Fprint(cmd.ErrOrStderr(), devNextSteps(res, p.Root, writtenConfig))
-			fmt.Fprintf(cmd.ErrOrStderr(), "\nDev server running on port %d. Press Ctrl+C to stop.\n", port)
 
 			// Block until SIGINT/SIGTERM; the deferred cleanup above then closes
 			// the tunnel and gracefully shuts the dev server down.
 			waitCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			<-waitCtx.Done()
+
+			// Theme extensions hot-reload: watch, push changes to the dev
+			// documents, reload the preview.
+			targets := themeDevTargets(p.Root, locals, res.Extensions, store, cmd.ErrOrStderr())
+			session, tdErr := startThemeDev(waitCtx, targets, livereloadPort, cmd.ErrOrStderr())
+			if tdErr != nil {
+				return tdErr
+			}
+			defer session.Stop()
+			printThemeDevBanner(cmd.ErrOrStderr(), targetStore, themeID, targets, livereloadPort)
+			fmt.Fprintf(cmd.ErrOrStderr(), "\nDev server running on port %d. Press Ctrl+C to stop.\n", port)
+			select {
+			case <-waitCtx.Done():
+			case werr := <-session.errs:
+				return theme.ErrWatcherFatal(werr)
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
 	cmd.Flags().String("config", "", "App config to run against (name segment; overrides the active config for this run only, not persisted)")
 	cmd.Flags().BoolVar(&debug, "debug", false, "Build extensions in debug mode")
+	cmd.Flags().StringVar(&themeID, "theme-id", "", "Theme to put in the theme extensions' preview URL (see 'shoplazza themes list')")
+	cmd.Flags().IntVar(&livereloadPort, "livereload-port", devLiveReloadPort, "Local port of the livereload server the theme extension preview connects to")
 	cmd.Flags().BoolVar(&writeURLs, "write-urls", false,
 		"Write this session's tunnel App URL / Redirect URL into the active config's [dashboard] section "+
 			"(local file only — run 'shoplazza app config push' to sync them to the Partner dashboard)")
@@ -295,8 +323,9 @@ func devNextSteps(res app.DevResult, root, writtenConfig string) string {
 	// re-clicking it against an already-installed app is what misled developers
 	// into thinking dev was "stuck". Lead with the refresh; demote the install.
 	return "\nYour extension changes are already pushed to the dev store — just refresh\n" +
-		"the store (checkout / theme editor or storefront) to see them. Nothing else\n" +
-		"is needed to iterate on extensions.\n" +
+		"the checkout or storefront to see checkout and function changes. Theme\n" +
+		"extensions sync on every save to the preview URLs below. Nothing else is\n" +
+		"needed to iterate on extensions.\n" +
 		"\nOnly for the app's own admin UI / OAuth (first install, or after the tunnel\n" +
 		"URL changed):\n" + step1 +
 		"  2. Open the install URL — skip this if the app is already installed:\n" +

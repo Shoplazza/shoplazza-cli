@@ -36,6 +36,8 @@ type resolveFake struct {
 	themeTask   map[string]any
 	checkoutReq map[string]any
 	functionID  string
+	devBody     map[string]any
+	doctreeID   string // extension id of the last dev-doctree push
 }
 
 func (f *resolveFake) hit(p string) {
@@ -95,6 +97,10 @@ func (f *resolveFake) server(t *testing.T) *httptest.Server {
 	})
 	mux.HandleFunc(app+"/dev", func(w http.ResponseWriter, r *http.Request) {
 		f.hit("dev")
+		body := decodeBody(r)
+		f.mu.Lock()
+		f.devBody = body
+		f.mu.Unlock()
 		ok(w, map[string]any{"install_url": "https://install"})
 	})
 	mux.HandleFunc("/openapi/checkout_extensions/file/sign", func(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +144,18 @@ func (f *resolveFake) server(t *testing.T) *httptest.Server {
 	})
 	mux.HandleFunc("/openapi/2020-07/theme-extensions/version-tasks/t1", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"task_id":"t1","state":1,"version_id":"tv1"}`))
+	})
+	mux.HandleFunc("/openapi/2020-07/theme-extensions/", func(w http.ResponseWriter, r *http.Request) {
+		id, ok := strings.CutSuffix(strings.TrimPrefix(r.URL.Path, "/openapi/2020-07/theme-extensions/"), "/dev-doctree")
+		if !ok || r.Method != http.MethodPatch {
+			http.NotFound(w, r)
+			return
+		}
+		f.hit("dev_doctree")
+		f.mu.Lock()
+		f.doctreeID = id
+		f.mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
 	})
 	mux.HandleFunc(ThemeConnectionPathApp, func(w http.ResponseWriter, r *http.Request) {
 		f.hit("theme_connect")
@@ -421,6 +439,7 @@ func TestDeploy_ThemeStoreSwitch(t *testing.T) {
 		name       string
 		local      LocalExt
 		resolvedID string
+		dev        bool
 		wantPutID  any // extension_id in the PUT body; nil = create
 		wantTomlID string
 	}{
@@ -428,11 +447,12 @@ func TestDeploy_ThemeStoreSwitch(t *testing.T) {
 			name:       "first run on store B creates a private source at the next version",
 			local:      LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-a"},
 			resolvedID: "",
+			dev:        true,
 			wantPutID:  nil,
 			wantTomlID: "th-new",
 		},
 		{
-			name:       "later run on store B updates B's private source at the next version",
+			name:       "later deploy from store B updates B's private source at the next version",
 			local:      LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-b"},
 			resolvedID: "th-b",
 			wantPutID:  "th-b",
@@ -447,8 +467,14 @@ func TestDeploy_ThemeStoreSwitch(t *testing.T) {
 			}
 			srv := f.server(t)
 			root := newResolveProject(t, tt.local)
-			if _, ex := DevReport(context.Background(), resolveDeps(t, srv, root, tt.local, nil), "https://tun", "/auth", "/cb"); ex != nil {
-				t.Fatalf("DevReport: %v", ex)
+			var ex *output.ExitError
+			if tt.dev {
+				_, ex = DevReport(context.Background(), resolveDeps(t, srv, root, tt.local, nil), "https://tun", "/auth", "/cb")
+			} else {
+				_, ex = Deploy(context.Background(), resolveDeps(t, srv, root, tt.local, nil))
+			}
+			if ex != nil {
+				t.Fatalf("run: %v", ex)
 			}
 			if f.called("theme_connect") {
 				t.Error("a theme re-created on another store must not connect again")
@@ -464,6 +490,59 @@ func TestDeploy_ThemeStoreSwitch(t *testing.T) {
 			}
 			if got := tomlID(t, root, tt.local.Dir); got != tt.wantTomlID {
 				t.Errorf("toml id = %q, want %q", got, tt.wantTomlID)
+			}
+		})
+	}
+}
+
+// TestDevReport_ThemeDevOnly: app dev pushes a registered theme to its dev
+// documents only (no version task, no PUT) and reports its existing dev
+// version; a first run registers it and pushes the dev documents too.
+func TestDevReport_ThemeDevOnly(t *testing.T) {
+	tests := []struct {
+		name        string
+		resolvedID  string
+		wantPut     bool
+		wantDoctree string
+		wantVersion string
+		wantDevOnly bool
+	}{
+		{name: "registered: dev documents only", resolvedID: "th-1",
+			wantDoctree: "th-1", wantVersion: "1.0.4", wantDevOnly: true},
+		{name: "first run: register, then dev documents", resolvedID: "",
+			wantPut: true, wantDoctree: "th-new", wantVersion: "1.0.0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			local := LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: tt.resolvedID}
+			f := &resolveFake{
+				resolveBody: resolved("theme", "th", "registered", tt.resolvedID, false, false),
+				remotes: []any{map[string]any{"extension_id": "th-1", "extension_name": "th", "extension_type": "theme",
+					"extension_version": "1.0.4", "extension_version_id": 77}},
+			}
+			srv := f.server(t)
+			res, ex := DevReport(context.Background(), resolveDeps(t, srv, newResolveProject(t, local), local, nil), "https://tun", "/auth", "/cb")
+			if ex != nil {
+				t.Fatalf("DevReport: %v", ex)
+			}
+			if got := f.called("theme_put"); got != tt.wantPut {
+				t.Errorf("theme PUT called = %v, want %v", got, tt.wantPut)
+			}
+			f.mu.Lock()
+			doctree, task := f.doctreeID, f.themeTask
+			exts, _ := f.devBody["app"].(map[string]any)["extensions"].([]any)
+			f.mu.Unlock()
+			if doctree != tt.wantDoctree {
+				t.Errorf("dev-doctree pushed to %q, want %q", doctree, tt.wantDoctree)
+			}
+			if tt.wantDevOnly && task != nil {
+				t.Errorf("a registered theme must not build a version, got version-task %v", task)
+			}
+			if len(res.Extensions) != 1 || res.Extensions[0].DevOnly != tt.wantDevOnly || res.Extensions[0].Version != tt.wantVersion {
+				t.Fatalf("extensions = %+v", res.Extensions)
+			}
+			if len(exts) != 1 || exts[0].(map[string]any)["extension_version"] != tt.wantVersion {
+				t.Errorf("/dev extensions = %v, want version %s", exts, tt.wantVersion)
 			}
 		})
 	}

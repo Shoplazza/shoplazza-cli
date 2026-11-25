@@ -61,6 +61,9 @@ type DeployedExt struct {
 	// InputQuery is a function extension's declared metafield reads (input_query
 	// JSON string); carried into the deploy payload. Empty for others.
 	InputQuery string `json:"input_query,omitempty"`
+	// DevOnly marks a theme extension that app dev pushed to its dev documents
+	// only: no version was built, Version/VersionID are its existing ones.
+	DevOnly bool `json:"dev_only,omitempty"`
 }
 
 type DeployResult struct {
@@ -287,6 +290,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	}
 	up := &ossupload.Uploader{Client: deps.Store, HTTPClient: httpc}
 
+	var devVersions devThemeVersions
 	deployed := make([]DeployedExt, 0, len(pairs)) // non-nil so a no-extension deploy reports "[]", not null
 	for _, p := range pairs {
 		// extID is the existing extension id: the resolved id on the resolve
@@ -380,6 +384,25 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 				Version: coVersion, VersionID: verID, ResourceURL: resourceURL,
 			})
 		case "theme":
+			if deps.IsDev && extID != "" {
+				// Registered: app dev only pushes the dev documents (read by the
+				// ext_debug preview); no version is built or enabled.
+				if ex := PushDevDoctree(ctx, deps.Store, extID, resourceURL, pollInterval, maxRetry); ex != nil {
+					ups.Fail()
+					return nil, "", wrapExtErr(p.Local, ex)
+				}
+				cur, vErr := devVersions.of(ctx, deps, p, extID)
+				if vErr != nil {
+					ups.Fail()
+					return nil, "", wrapExtErr(p.Local, vErr)
+				}
+				deployed = append(deployed, DeployedExt{
+					ExtensionID: extID, Name: p.Local.Name, Type: "theme",
+					Version: cur.ExtensionVersion, VersionID: string(cur.ExtensionVersionID), ResourceURL: resourceURL,
+					DevOnly: true,
+				})
+				break
+			}
 			// extID + the generated version drive upsertTheme's update path; an add
 			// (empty extID, version "1.0.0") takes the create path.
 			ext := Extension{
@@ -399,6 +422,14 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			if tErr != nil {
 				ups.Fail()
 				return nil, "", wrapExtErr(p.Local, tErr)
+			}
+			if deps.IsDev {
+				// First app dev run: the extension had to be registered (that
+				// builds 1.0.0); the preview still reads the dev documents.
+				if ex := PushDevDoctree(ctx, deps.Store, r.ExtensionID, resourceURL, pollInterval, maxRetry); ex != nil {
+					ups.Fail()
+					return nil, "", wrapExtErr(p.Local, ex)
+				}
 			}
 			deployed = append(deployed, DeployedExt{
 				ExtensionID: r.ExtensionID, Name: p.Local.Name, Type: "theme",
@@ -468,4 +499,29 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		}
 	}
 	return deployed, gen.AppVersion, nil
+}
+
+// devThemeVersions looks up the existing dev version of registered theme
+// extensions, which app dev reports to /dev without building a new one. The
+// Diff path already carries it; the resolve path does not, so the dev
+// extension_versions list is fetched once, on first need.
+type devThemeVersions struct {
+	byID map[string]Extension
+}
+
+func (v *devThemeVersions) of(ctx context.Context, deps DeployDeps, p Pair, extID string) (Extension, *output.ExitError) {
+	if p.Remote != nil && p.Remote.ExtensionVersion != "" {
+		return *p.Remote, nil
+	}
+	if v.byID == nil {
+		resp, err := deps.Dashboard.GetExtensionVersions(ctx, deps.PartnerID, deps.ClientID, map[string]any{"is_dev": "1"})
+		if err != nil {
+			return Extension{}, apiOrInternal(err)
+		}
+		v.byID = make(map[string]Extension, len(resp.Extensions))
+		for _, e := range resp.Extensions {
+			v.byID[e.ExtensionID] = e
+		}
+	}
+	return v.byID[extID], nil
 }

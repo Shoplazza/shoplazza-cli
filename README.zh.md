@@ -155,8 +155,9 @@ shoplazza app extension create --type checkout --name my-checkout
 shoplazza app extension create --type theme --name my-theme --theme-type basic
 shoplazza app extension create --type function --name my-fn
 
-# 3. 本地开发（自动隧道；改动后重跑 app dev 生效）— 店铺由当前活跃的 App 配置决定
-shoplazza app dev
+# 3. 本地开发（自动隧道）— 店铺由当前活跃的 App 配置决定。主题扩展保存即同步到可自动刷新的预览；
+#    结账、函数扩展改动需重跑，且会在该店铺直接生效（请用开发店）
+shoplazza app dev --theme-id <theme-id>
 
 # 4. 部署所有扩展（构建、登记并发布新版本）
 shoplazza app deploy
