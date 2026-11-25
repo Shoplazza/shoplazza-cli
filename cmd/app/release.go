@@ -82,6 +82,10 @@ Exit code: 0 when the release succeeded or is still processing stores
 				return err
 			}
 			ctx := cmd.Context()
+			if cmdutil.Interactive(f) {
+				// Only the preview needs the store: extensions/resolve requires it.
+				t.storeID = previewStoreID(ctx, f, cmd.ErrOrStderr())
+			}
 			target := func([]app.Extension) ([]app.Extension, error) {
 				resp, err := t.d.GetExtensionVersions(ctx, t.pid, t.cid, map[string]any{"app_version": version})
 				return resp.Extensions, err
@@ -132,6 +136,7 @@ func newCmdReleaseStatus(f *cmdutil.Factory) *cobra.Command {
 
 func runReleaseStatus(ctx context.Context, t releaseTarget, id string, w io.Writer, format string) error {
 	if id == "" {
+		// The server lists releases newest first (by id), so the first is the latest.
 		list, err := t.d.GetReleases(ctx, t.pid, t.cid, 0, 1)
 		if err != nil {
 			return apiError(err)
@@ -207,6 +212,20 @@ func printReleaseResult(rel *app.Release, w, errW io.Writer, format string) erro
 	return output.PrintAPISuccess(w, map[string]any{"release": rel}, format, "")
 }
 
+// previewStoreID resolves the current store's id the way deploy does. It only
+// feeds the release preview, so a failure is a warning, not a stop.
+func previewStoreID(ctx context.Context, f *cmdutil.Factory, warn io.Writer) string {
+	targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+	if err == nil {
+		var id string
+		if id, err = resolveStoreID(ctx, f, targetStore); err == nil {
+			return id
+		}
+	}
+	fmt.Fprintf(warn, "warning: cannot resolve the current store, so the preview cannot tell which extensions come back online: %v\n", err)
+	return ""
+}
+
 // confirmRelease shows which extensions go online and offline, then asks for
 // confirmation. Non-interactive runs skip both. A preview that cannot be built
 // does not block the release; the plain question is asked instead.
@@ -215,7 +234,7 @@ func confirmRelease(ctx context.Context, f *cmdutil.Factory, w io.Writer, t rele
 	if !cmdutil.Interactive(f) {
 		return nil
 	}
-	plan, err := previewRelease(ctx, t, target)
+	plan, err := previewRelease(ctx, t, target, w)
 	if err != nil {
 		fmt.Fprintf(w, "notice: cannot preview the extensions this release changes: %v\n", err)
 	} else {
@@ -231,13 +250,10 @@ func confirmRelease(ctx context.Context, f *cmdutil.Factory, w io.Writer, t rele
 // deactivated = back online), and only when some lack a status (older server
 // or failed resolve) GET /extension_versions (no version) as the fallback.
 func previewRelease(ctx context.Context, t releaseTarget,
-	target func(live []app.Extension) ([]app.Extension, error)) (app.ReleasePlan, error) {
+	target func(live []app.Extension) ([]app.Extension, error), warn io.Writer) (app.ReleasePlan, error) {
 	cur, err := currentVersion(ctx, t)
 	if err != nil {
 		return app.ReleasePlan{}, err
-	}
-	if cur == "" {
-		return app.ReleasePlan{}, fmt.Errorf("the server reports no released version")
 	}
 	liveResp, err := t.d.GetExtensionVersions(ctx, t.pid, t.cid, map[string]any{"app_version": cur})
 	if err != nil {
@@ -249,7 +265,7 @@ func previewRelease(ctx context.Context, t releaseTarget,
 		return app.ReleasePlan{}, err
 	}
 	candidates := app.NotLive(tgt, live)
-	identity := resolveIdentity(ctx, t, candidates)
+	identity := resolveIdentity(ctx, t, candidates, warn)
 	var known []app.Extension
 	for _, e := range candidates {
 		if identity[app.PlanKey(e)] == "" {
@@ -265,19 +281,22 @@ func previewRelease(ctx context.Context, t releaseTarget,
 }
 
 // resolveIdentity asks extensions/resolve for the identity status of exts,
-// keyed by app.PlanKey. It is best effort: a failed call (or an older server
-// without identity_status) leaves statuses empty and the caller falls back.
-func resolveIdentity(ctx context.Context, t releaseTarget, exts []app.Extension) map[string]string {
+// keyed by app.PlanKey. It is best effort: a failed call is warned about on
+// warn, and it (or an older server without identity_status) leaves statuses
+// empty so the caller falls back. No local_id is sent: a preview must not
+// trigger the server's registration of a local id.
+func resolveIdentity(ctx context.Context, t releaseTarget, exts []app.Extension, warn io.Writer) map[string]string {
 	out := map[string]string{}
 	if len(exts) == 0 {
 		return out
 	}
 	items := make([]app.ResolveItem, 0, len(exts))
 	for _, e := range exts {
-		items = append(items, app.ResolveItem{Type: e.ExtensionType, Handle: e.ExtensionName, LocalID: e.ExtensionID})
+		items = append(items, app.ResolveItem{Type: e.ExtensionType, Handle: e.ExtensionName})
 	}
 	resp, err := t.d.ResolveExtensions(ctx, t.pid, t.cid, t.storeID, false, items)
 	if err != nil {
+		fmt.Fprintf(warn, "warning: cannot check which extensions were taken offline: %v\n", err)
 		return out
 	}
 	for _, r := range resp.Extensions {
@@ -286,8 +305,9 @@ func resolveIdentity(ctx context.Context, t releaseTarget, exts []app.Extension)
 	return out
 }
 
-// currentVersion returns the version marked is_current, or "" when none is
-// (nothing released yet, or a server without release orchestration).
+// currentVersion returns the version marked is_current. The list is newest
+// first, so the scan stops at versionsMaxPages pages: a current version older
+// than that, or none at all, is an error naming which case it is.
 func currentVersion(ctx context.Context, t releaseTarget) (string, error) {
 	for page := 0; page < versionsMaxPages; page++ {
 		resp, err := t.d.GetVersions(ctx, t.pid, t.cid, page*versionsPageSize, versionsPageSize)
@@ -300,8 +320,8 @@ func currentVersion(ctx context.Context, t releaseTarget) (string, error) {
 			}
 		}
 		if !resp.HasMore {
-			break
+			return "", fmt.Errorf("the server reports no released version")
 		}
 	}
-	return "", nil
+	return "", fmt.Errorf("no released version found among the latest %d versions", versionsPageSize*versionsMaxPages)
 }

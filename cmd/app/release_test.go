@@ -173,13 +173,14 @@ func TestPreviewRelease(t *testing.T) {
 		wantOffline  []string
 		wantReonline bool // for function/discount
 		wantKnownGet bool // fallback GET extension_versions (no version) issued
+		wantWarn     string
 	}{
 		{
 			name:         "old server without resolve falls back to known",
 			versions:     current,
 			wantOnline:   []string{"checkout/upsell", "function/discount"},
 			wantOffline:  []string{"theme/banner"},
-			wantReonline: true, wantKnownGet: true,
+			wantReonline: true, wantKnownGet: true, wantWarn: "cannot check which extensions were taken offline",
 		},
 		{
 			name:         "identity_status deactivated marks back online",
@@ -247,10 +248,11 @@ func TestPreviewRelease(t *testing.T) {
 			target := func([]app.Extension) ([]app.Extension, error) {
 				return []app.Extension{
 					{ExtensionType: "checkout", ExtensionName: "upsell", ExtensionVersion: "1.0.4"},
-					{ExtensionType: "function", ExtensionName: "discount", ExtensionVersion: "1.0.1"},
+					{ExtensionType: "function", ExtensionName: "discount", ExtensionVersion: "1.0.1", ExtensionID: "fn-1"},
 				}, nil
 			}
-			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1", storeID: "365580"}, target)
+			var warn bytes.Buffer
+			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1", storeID: "365580"}, target, &warn)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatal("expected an error without a current version")
@@ -277,10 +279,17 @@ func TestPreviewRelease(t *testing.T) {
 			if knownGet != tc.wantKnownGet {
 				t.Fatalf("fallback extension_versions call = %v, want %v", knownGet, tc.wantKnownGet)
 			}
-			// Only the not-live extension is resolved, with the store id.
+			// Only the not-live extension is resolved, with the store id and
+			// without its id (a preview must not register a local id).
 			items, _ := resolveBody["extensions"].([]any)
 			if len(items) != 1 || items[0].(map[string]any)["handle"] != "discount" || resolveBody["store_id"] != float64(365580) {
 				t.Fatalf("resolve body = %v", resolveBody)
+			}
+			if id := items[0].(map[string]any)["local_id"]; id != nil && id != "" {
+				t.Fatalf("resolve sent local_id %v", id)
+			}
+			if tc.wantWarn == "" && warn.Len() > 0 || !strings.Contains(warn.String(), tc.wantWarn) {
+				t.Fatalf("warnings = %q, want %q", warn.String(), tc.wantWarn)
 			}
 		})
 	}

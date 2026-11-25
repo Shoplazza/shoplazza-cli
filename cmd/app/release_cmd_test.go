@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -393,7 +395,7 @@ func TestPreviewRelease_Errors(t *testing.T) {
 			if target == nil {
 				target = func([]app.Extension) ([]app.Extension, error) { return nil, nil }
 			}
-			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1"}, target)
+			plan, err := previewRelease(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1"}, target, io.Discard)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tc.wantErr)
@@ -415,20 +417,28 @@ func TestPreviewRelease_Errors(t *testing.T) {
 
 var errTarget = errors.New("boom")
 
-// TestCurrentVersion_Pages follows has_more until a version is current, and
-// reports "" when none is.
+// TestCurrentVersion_Pages follows has_more until a version is current; no
+// current version is an error that says whether the scan ran out.
 func TestCurrentVersion_Pages(t *testing.T) {
+	notCurrent := []any{map[string]any{"version": "1.0.0"}}
+	full := make([][]any, versionsMaxPages+1)
+	for i := range full {
+		full[i] = notCurrent
+	}
 	cases := []struct {
 		name      string
 		pages     [][]any
 		want      string
+		wantErr   string
 		wantCalls int
 	}{
 		{name: "found on the second page", pages: [][]any{
 			{map[string]any{"version": "1.3.0"}},
 			{map[string]any{"version": "1.2.0", "is_current": true}},
 		}, want: "1.2.0", wantCalls: 2},
-		{name: "none current", pages: [][]any{{map[string]any{"version": "1.0.0"}}}, want: "", wantCalls: 1},
+		{name: "none current", pages: [][]any{notCurrent}, wantErr: "no released version", wantCalls: 1},
+		{name: "beyond the scan limit", pages: full,
+			wantErr: fmt.Sprintf("among the latest %d versions", versionsPageSize*versionsMaxPages), wantCalls: versionsMaxPages},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -439,8 +449,38 @@ func TestCurrentVersion_Pages(t *testing.T) {
 				writeData(w, map[string]any{"versions": page, "has_more": calls < len(tc.pages)})
 			})
 			got, err := currentVersion(context.Background(), releaseTarget{d: d, pid: "p1", cid: "cid_1"})
-			if err != nil || got != tc.want || calls != tc.wantCalls {
-				t.Fatalf("got %q, %v after %d calls; want %q after %d", got, err, calls, tc.want, tc.wantCalls)
+			if calls != tc.wantCalls || got != tc.want {
+				t.Fatalf("got %q after %d calls; want %q after %d", got, calls, tc.want, tc.wantCalls)
+			}
+			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestPreviewStoreID: the release preview takes the current store's id the
+// way deploy does, and only warns when there is none.
+func TestPreviewStoreID(t *testing.T) {
+	cases := []struct {
+		name     string
+		profile  core.ProfileConfig
+		want     string
+		wantWarn string
+	}{
+		{name: "profile store id", profile: core.ProfileConfig{Name: "demo", StoreDomain: "s.myshoplaza.com", StoreID: "365580"}, want: "365580"},
+		{name: "no current store warns", profile: core.ProfileConfig{Name: "demo"}, wantWarn: "cannot resolve the current store"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &cmdutil.Factory{Config: core.CliConfig{CurrentProfile: "demo", Profiles: []core.ProfileConfig{tc.profile}},
+				ConfigPath: filepath.Join(t.TempDir(), "config.json")}
+			var warn bytes.Buffer
+			if got := previewStoreID(context.Background(), f, &warn); got != tc.want {
+				t.Fatalf("store id = %q, want %q", got, tc.want)
+			}
+			if !strings.Contains(warn.String(), tc.wantWarn) || tc.wantWarn == "" && warn.Len() > 0 {
+				t.Fatalf("warnings = %q, want %q", warn.String(), tc.wantWarn)
 			}
 		})
 	}
