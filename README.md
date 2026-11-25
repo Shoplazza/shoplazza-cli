@@ -159,10 +159,10 @@ shoplazza app extension create --type function --name my-fn
 # 3. Local development (auto tunnel; re-run to apply changes) — store from the active app config
 shoplazza app dev
 
-# 4. Deploy all extensions
+# 4. Deploy all extensions (builds, registers and releases a new version)
 shoplazza app deploy
 
-# 5. View deployed versions
+# 5. View versions (the released one has is_current = true)
 shoplazza app versions
 ```
 
@@ -178,9 +178,15 @@ shoplazza app config link --client-id <id>      # Link an existing app (pulls it
 shoplazza app config push                       # Push [dashboard] (name / app_url / redirect_url / embed) to the Partner dashboard
 shoplazza app dev --write-urls                  # Also record the tunnel URLs in [dashboard], then `app config push` them
 
+# Releases
+shoplazza app deploy --no-release               # Register a new version without releasing it
+shoplazza app release --version 1.3.0           # Release or roll back to a version
+shoplazza app release status                    # Latest release's progress (or pass a release id)
+shoplazza app release retry <release_id>        # Redo only the failed extensions and stores
+
 # Function extensions (compile/release individually)
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
+shoplazza app function release --name my-fn     # New app version with only this function changed; --no-release to register only
 shoplazza app function list
 ```
 

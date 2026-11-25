@@ -158,10 +158,10 @@ shoplazza app extension create --type function --name my-fn
 # 3. 本地开发（自动隧道；改动后重跑 app dev 生效）— 店铺由当前活跃的 App 配置决定
 shoplazza app dev
 
-# 4. 部署所有扩展
+# 4. 部署所有扩展（构建、登记并发布新版本）
 shoplazza app deploy
 
-# 5. 查看已部署版本
+# 5. 查看版本（当前生效版本 is_current = true）
 shoplazza app versions
 ```
 
@@ -177,9 +177,15 @@ shoplazza app config link --client-id <id>      # 关联已有 App
 shoplazza app config push                       # 把 [dashboard]（name / app_url / redirect_url / embed）推送到 Partner 后台
 shoplazza app dev --write-urls                  # 同时把隧道 URL 写入 [dashboard]，随后用 app config push 同步
 
+# 发布
+shoplazza app deploy --no-release               # 只登记新版本，不发布
+shoplazza app release --version 1.3.0           # 发布或回滚到指定版本
+shoplazza app release status                    # 查看最近一次发布进度（可传发布 id）
+shoplazza app release retry <release_id>        # 只重做失败的扩展和店铺
+
 # Function 扩展（单独编译/发布）
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
+shoplazza app function release --name my-fn     # 生成只替换该函数的新 App 版本并发布；--no-release 只登记
 shoplazza app function list
 ```
 
