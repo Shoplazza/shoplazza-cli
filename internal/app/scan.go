@@ -113,21 +113,19 @@ func readV1ExtConfig(path string) (v1ExtConfig, error) {
 // rule so names of existing (v1) projects keep resolving.
 var handlePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
-// ValidateLocalHandles checks that every local extension has a usable name and
-// that no two extensions of the same type share one: the name is the
-// extension's identity on the server, so a duplicate would map two directories
-// onto one extension. All problems are reported together, naming the dirs.
+// ValidateLocalHandles checks that every local extension has a name and that
+// no two extensions of the same type share one: the name is the extension's
+// identity on the server, so a duplicate would map two directories onto one
+// extension. All problems are reported together, naming the dirs. The name
+// format is checked separately (HandleFormatError), only where the server
+// enforces it.
 func ValidateLocalHandles(locals []LocalExt) *output.ExitError {
 	var problems []string
 	dirsByKey := map[string][]string{}
 	var keys []string
 	for _, l := range locals {
-		switch {
-		case l.Name == "":
+		if l.Name == "" {
 			problems = append(problems, fmt.Sprintf("extensions/%s: name is empty", l.Dir))
-			continue
-		case !handlePattern.MatchString(l.Name):
-			problems = append(problems, fmt.Sprintf("extensions/%s: name %q must match %s", l.Dir, l.Name, handlePattern))
 			continue
 		}
 		k := l.Type + "/" + l.Name
@@ -143,6 +141,23 @@ func ValidateLocalHandles(locals []LocalExt) *output.ExitError {
 			problems = append(problems, fmt.Sprintf("%s extension name %q is used by %s", typ, name, strings.Join(dirs, " and ")))
 		}
 	}
+	return invalidNames(problems)
+}
+
+// HandleFormatError reports every non-empty local extension name that does
+// not match the server's identity rule, or nil. Only Dashboards with
+// extensions/resolve enforce the rule; older ones accept any name.
+func HandleFormatError(locals []LocalExt) *output.ExitError {
+	var problems []string
+	for _, l := range locals {
+		if l.Name != "" && !handlePattern.MatchString(l.Name) {
+			problems = append(problems, fmt.Sprintf("extensions/%s: name %q must match %s", l.Dir, l.Name, handlePattern))
+		}
+	}
+	return invalidNames(problems)
+}
+
+func invalidNames(problems []string) *output.ExitError {
 	if len(problems) == 0 {
 		return nil
 	}

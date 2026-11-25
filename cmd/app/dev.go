@@ -126,8 +126,9 @@ reloads through a local livereload server on --livereload-port.`,
 			if scanErr != nil {
 				return scanErr
 			}
-			// The extension name is its identity on the server: reject empty,
-			// malformed or same-type duplicate names before anything is built.
+			// The extension name is its identity on the server: reject empty or
+			// same-type duplicate names before anything is built (the name format
+			// is checked once the server is known to enforce it).
 			if vErr := app.ValidateLocalHandles(locals); vErr != nil {
 				return vErr
 			}

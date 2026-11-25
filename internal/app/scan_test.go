@@ -227,10 +227,7 @@ func TestValidateLocalHandles(t *testing.T) {
 		}, wantErr: []string{`theme extension name "banner"`, "extensions/banner and extensions/banner-copy"}},
 		{name: "empty name", locals: []LocalExt{{Dir: "x", Type: "checkout"}},
 			wantErr: []string{"extensions/x: name is empty"}},
-		{name: "irregular name", locals: []LocalExt{{Dir: "x", Name: "my banner", Type: "theme"}},
-			wantErr: []string{`extensions/x: name "my banner" must match`}},
-		{name: "too long name", locals: []LocalExt{{Dir: "x", Name: strings.Repeat("a", 129), Type: "theme"}},
-			wantErr: []string{"extensions/x: name"}},
+		{name: "irregular name is left to HandleFormatError", locals: []LocalExt{{Dir: "x", Name: "my banner", Type: "theme"}}},
 		{name: "all problems reported together", locals: []LocalExt{
 			{Dir: "x", Type: "checkout"},
 			{Dir: "f1", Name: "fn", Type: "function"},
@@ -248,6 +245,42 @@ func TestValidateLocalHandles(t *testing.T) {
 			}
 			if ex == nil || ex.Code != output.ExitValidation {
 				t.Fatalf("ValidateLocalHandles = %v, want validation error", ex)
+			}
+			for _, s := range tt.wantErr {
+				if !strings.Contains(ex.Error(), s) {
+					t.Errorf("error %q missing %q", ex.Error(), s)
+				}
+			}
+		})
+	}
+}
+
+func TestHandleFormatError(t *testing.T) {
+	tests := []struct {
+		name    string
+		locals  []LocalExt
+		wantErr []string // substrings; nil = valid
+	}{
+		{name: "valid names", locals: []LocalExt{{Dir: "a", Name: "banner"}, {Dir: "c", Name: "Legacy_v1"}}},
+		{name: "empty name is not a format problem", locals: []LocalExt{{Dir: "x"}}},
+		{name: "irregular name", locals: []LocalExt{{Dir: "x", Name: "my banner", Type: "theme"}},
+			wantErr: []string{`extensions/x: name "my banner" must match`}},
+		{name: "too long name", locals: []LocalExt{{Dir: "x", Name: strings.Repeat("a", 129), Type: "theme"}},
+			wantErr: []string{"extensions/x: name"}},
+		{name: "all reported together", locals: []LocalExt{{Dir: "x", Name: "-x"}, {Dir: "y", Name: "y.z"}},
+			wantErr: []string{"extensions/x", "extensions/y"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ex := HandleFormatError(tt.locals)
+			if tt.wantErr == nil {
+				if ex != nil {
+					t.Fatalf("HandleFormatError = %v, want nil", ex)
+				}
+				return
+			}
+			if ex == nil || ex.Code != output.ExitValidation {
+				t.Fatalf("HandleFormatError = %v, want validation error", ex)
 			}
 			for _, s := range tt.wantErr {
 				if !strings.Contains(ex.Error(), s) {

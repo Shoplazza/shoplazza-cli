@@ -123,26 +123,39 @@ func CheckDeployRelease(resp DeployResp, noRelease bool, warn io.Writer) *output
 // matchExtensions pairs each local extension with its server identity. It asks
 // extensions/resolve first; a 404 there means an older Dashboard without the
 // endpoint, so it falls back to extension_versions + Diff (previous behavior).
+//
+// The extension name format is enforced only on the resolve path, where the
+// name is the server identity: a malformed name fails there (the server
+// rejects the whole request with a 400 before resolving anything) and is only
+// warned about on the fallback path, which never checked it.
 func matchExtensions(ctx context.Context, deps DeployDeps) ([]Pair, *output.ExitError) {
 	if len(deps.Locals) == 0 {
 		return nil, nil
 	}
+	formatErr := HandleFormatError(deps.Locals)
 	items := make([]ResolveItem, 0, len(deps.Locals))
 	for _, l := range deps.Locals {
 		items = append(items, ResolveItem{Type: l.Type, Handle: l.Name, LocalID: l.ExtensionID})
 	}
 	resStep := deps.Progress.Begin("Resolving extensions")
 	res, err := deps.Dashboard.ResolveExtensions(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, deps.IsDev, items)
-	if err == nil {
+	var he *client.HTTPError
+	isHTTP := errors.As(err, &he)
+	switch {
+	case formatErr != nil && (err == nil || isHTTP && he.StatusCode == http.StatusBadRequest):
+		resStep.Fail()
+		return nil, formatErr
+	case err == nil:
 		resStep.Done()
 		return pairsFromResolve(deps, res)
-	}
-	var he *client.HTTPError
-	if !errors.As(err, &he) || he.StatusCode != http.StatusNotFound {
+	case !isHTTP || he.StatusCode != http.StatusNotFound:
 		resStep.Fail()
 		return nil, apiOrInternal(err)
 	}
 	resStep.Done()
+	if formatErr != nil && deps.Warn != nil {
+		fmt.Fprintf(deps.Warn, "warning: %s; newer servers reject these names, rename them before upgrading\n", formatErr.Detail.Message)
+	}
 
 	q := map[string]any{}
 	if deps.IsDev {

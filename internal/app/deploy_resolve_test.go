@@ -605,3 +605,54 @@ func TestDeploy_StoreSwitchNotice(t *testing.T) {
 		})
 	}
 }
+
+// TestDeploy_HandleFormat: a malformed extension name fails where the server
+// resolves extensions by name, and is only a warning on an older server.
+func TestDeploy_HandleFormat(t *testing.T) {
+	l := LocalExt{Dir: "co", Name: "my banner", Type: "checkout"}
+	tests := []struct {
+		name          string
+		resolveStatus int
+		resolveBody   string
+		wantErr       string // "" = deploy succeeds
+		wantWarn      string
+		wantCalled    string
+	}{
+		{name: "resolve rejects the name with 400", resolveStatus: http.StatusBadRequest,
+			resolveBody: `{"code":"InvalidParameter","message":"handle is invalid"}`,
+			wantErr:     `extensions/co: name "my banner" must match`},
+		{name: "resolve accepts it but the name is still rejected",
+			resolveBody: resolved("checkout", "my banner", "new", "", false, false),
+			wantErr:     `extensions/co: name "my banner" must match`},
+		{name: "resolve fails otherwise: the server error wins", resolveStatus: http.StatusInternalServerError,
+			resolveBody: `{"code":"InternalError","message":"boom"}`, wantErr: "boom"},
+		{name: "older server (404) only warns", resolveStatus: http.StatusNotFound, resolveBody: `404 page not found`,
+			wantWarn: `warning: invalid extension names: extensions/co: name "my banner" must match`, wantCalled: "checkout_create"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &resolveFake{resolveStatus: tt.resolveStatus, resolveBody: tt.resolveBody}
+			srv := f.server(t)
+			var warn bytes.Buffer
+			_, ex := Deploy(context.Background(), resolveDeps(t, srv, newResolveProject(t, l), l, &warn))
+			if tt.wantErr != "" {
+				if ex == nil || !strings.Contains(ex.Error(), tt.wantErr) {
+					t.Fatalf("Deploy err = %v, want %q", ex, tt.wantErr)
+				}
+				if f.called("checkout_create") {
+					t.Fatal("nothing may be created when the name is rejected")
+				}
+				return
+			}
+			if ex != nil {
+				t.Fatalf("Deploy: %v", ex)
+			}
+			if !strings.Contains(warn.String(), tt.wantWarn) {
+				t.Errorf("warnings %q lack %q", warn.String(), tt.wantWarn)
+			}
+			if !f.called(tt.wantCalled) {
+				t.Errorf("%s was not called", tt.wantCalled)
+			}
+		})
+	}
+}
