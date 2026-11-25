@@ -294,3 +294,68 @@ func TestWatch_TinyDebounceDoesNotPanic(t *testing.T) {
 	}
 	r.waitFor(t, "update", "layout/theme.liquid", eventWait())
 }
+
+// batchRecorder collects OnBatch calls.
+type batchRecorder struct {
+	mu      sync.Mutex
+	batches [][]Change
+}
+
+func (b *batchRecorder) on(c []Change) { b.mu.Lock(); defer b.mu.Unlock(); b.batches = append(b.batches, c) }
+
+func (b *batchRecorder) snapshot() [][]Change {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([][]Change(nil), b.batches...)
+}
+
+func TestWatch_OnBatch(t *testing.T) {
+	cases := []struct {
+		name        string
+		gap         time.Duration // pause between the two writes
+		wantBatches int
+	}{
+		{name: "one window, one batch", gap: 10 * time.Millisecond, wantBatches: 1},
+		{name: "two windows, two batches", gap: 600 * time.Millisecond, wantBatches: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := setupThemeTree(t)
+			b := &batchRecorder{}
+			r := &recorder{}
+			stop, err := Watch(root, WatchOptions{DebounceWindow: 150 * time.Millisecond, OnBatch: b.on}, r.cb())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stop()
+			time.Sleep(100 * time.Millisecond)
+			_ = os.WriteFile(filepath.Join(root, "layout", "theme.liquid"), []byte("v2"), 0o644)
+			time.Sleep(tc.gap)
+			_ = os.WriteFile(filepath.Join(root, "blocks", "new.liquid"), []byte("x"), 0o644)
+			waitUntil(t, eventWait(), "both files batched", func() bool {
+				n := 0
+				for _, batch := range b.snapshot() {
+					n += len(batch)
+				}
+				return n >= 2
+			})
+			time.Sleep(300 * time.Millisecond)
+			got := b.snapshot()
+			if len(got) != tc.wantBatches {
+				t.Fatalf("batches = %v, want %d", got, tc.wantBatches)
+			}
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if len(r.create)+len(r.update)+len(r.delete) != 0 {
+				t.Errorf("per-file callbacks must not fire when OnBatch is set")
+			}
+			if tc.wantBatches == 1 {
+				// Ops vary by platform (a create may arrive as create+write); the
+				// paths and their order do not.
+				if len(got[0]) != 2 || got[0][0].RelPath != "blocks/new.liquid" || got[0][1].RelPath != "layout/theme.liquid" {
+					t.Errorf("batch = %v, want blocks/new.liquid then layout/theme.liquid", got[0])
+				}
+			}
+		})
+	}
+}
