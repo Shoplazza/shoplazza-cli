@@ -2,12 +2,15 @@ package fnrun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tetratelabs/wazero/sys"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/extbuild/fnrun/fnruntest"
 )
@@ -27,7 +30,11 @@ func TestRun(t *testing.T) {
 		{name: "echo", wasm: fnruntest.Echo(), input: `{"cart":{"line_items":[]}}`,
 			wantOutput: map[string]any{"cart": map[string]any{"line_items": []any{}}}},
 		{name: "JSON string output is decoded once more", wasm: fnruntest.Stdout(`"{\"a\":1}"`),
-			wantOutput: map[string]any{"a": float64(1)}},
+			wantOutput: map[string]any{"a": json.Number("1")}},
+		{name: "large integers keep their precision", wasm: fnruntest.Stdout(`{"id":12345678901234567890}`),
+			wantOutput: map[string]any{"id": json.Number("12345678901234567890")}},
+		{name: "trailing data after the JSON is invalid", wasm: fnruntest.Stdout(`{} {}`),
+			wantKind: KindInvalidJSON, wantOnline: onlineInvalidJSON},
 		{name: "stderr does not fail valid output", wasm: fnruntest.StdoutStderr(`{}`, "debug"),
 			wantOutput: map[string]any{}},
 		{name: "proc_exit(0) is success", wasm: fnruntest.Exit(`{"ok":true}`, 0),
@@ -95,14 +102,14 @@ func TestDeepStackTrap(t *testing.T) {
 	cases := map[string]bool{
 		deep: true,
 		"wasm error: out of bounds memory access\nwasm stack trace:\n\t.$9()": false, // shallow: a real bad access
-		"wasm error: unreachable\n\t... maybe followed by omitted frames":    false,
+		"wasm error: unreachable\n\t... maybe followed by omitted frames":     false,
 	}
 	for msg, want := range cases {
 		if got := deepStackTrap(msg); got != want {
 			t.Errorf("deepStackTrap(%q) = %v, want %v", msg, got, want)
 		}
 	}
-	if ex := classify(errors.New(deep), "", ""); ex == nil || ex.Kind != KindStackOverflow {
+	if ex := classify(errors.New(deep), "", "", DefaultTimeout); ex == nil || ex.Kind != KindStackOverflow {
 		t.Fatalf("deep out-of-bounds trap should classify as stack_overflow, got %+v", ex)
 	}
 }
@@ -140,5 +147,52 @@ func TestRun_OnlineTestLimitWasm(t *testing.T) {
 			t.Fatalf("%s: %v", in, err)
 		}
 		t.Logf("%s → ok %v (%d ms, %d KB)", in, res.Output, res.DurationMS, res.MemoryKB)
+	}
+}
+
+func TestCappedBuffer(t *testing.T) {
+	cases := []struct {
+		name       string
+		writes     []string
+		max        int
+		wantKept   string
+		wantTotal  int
+		wantString string
+	}{
+		{name: "under the cap", writes: []string{"ab", "c"}, max: 4, wantKept: "abc", wantTotal: 3, wantString: "abc"},
+		{name: "exactly the cap", writes: []string{"abcd"}, max: 4, wantKept: "abcd", wantTotal: 4, wantString: "abcd"},
+		{name: "over the cap in one write", writes: []string{"abcdef"}, max: 4, wantKept: "abcd", wantTotal: 6,
+			wantString: "abcd\n[truncated: 2 more bytes]"},
+		{name: "over the cap across writes", writes: []string{"abc", "def", "g"}, max: 4, wantKept: "abcd", wantTotal: 7,
+			wantString: "abcd\n[truncated: 3 more bytes]"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &cappedBuffer{max: tc.max}
+			for _, w := range tc.writes {
+				if n, err := c.Write([]byte(w)); n != len(w) || err != nil {
+					t.Fatalf("Write(%q) = %d, %v; want the whole write accepted", w, n, err)
+				}
+			}
+			if c.buf.String() != tc.wantKept || c.total != tc.wantTotal || c.String() != tc.wantString {
+				t.Fatalf("kept %q total %d string %q; want %q %d %q", c.buf.String(), c.total, c.String(), tc.wantKept, tc.wantTotal, tc.wantString)
+			}
+		})
+	}
+}
+
+// A timeout names the local limit and says it stands in for fuel.
+func TestClassify_TimeoutMessage(t *testing.T) {
+	ex := classify(sys.NewExitError(sys.ExitCodeDeadlineExceeded), "", "", 250*time.Millisecond)
+	if ex == nil || ex.Kind != KindFuelExhausted {
+		t.Fatalf("classify = %v, want %s", ex, KindFuelExhausted)
+	}
+	for _, want := range []string{"250 ms wall-clock limit", "fuel cannot be measured locally"} {
+		if !strings.Contains(ex.Message, want) {
+			t.Errorf("message %q lacks %q", ex.Message, want)
+		}
+	}
+	if !strings.Contains(ex.Hint, "--timeout") {
+		t.Errorf("hint %q should mention --timeout", ex.Hint)
 	}
 }

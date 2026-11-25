@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -32,6 +33,10 @@ const (
 	InputLimitKB  = 10240      // WASM_INPUT_LENGTH
 	OutputLimitKB = 20480      // WASM_OUTPUT_LENGTH
 	BinaryLimitKB = 2048       // WASM_BINARY_LENGTH, checked on upload
+
+	// stderrLimitKB caps the stderr kept from one run; the rest is dropped
+	// and the truncation noted. stdout keeps up to the output limit.
+	stderrLimitKB = 1024
 
 	wasmPageKB = 64
 	memoryPage = MemoryKB / wasmPageKB // 160 pages
@@ -139,9 +144,10 @@ func Run(ctx context.Context, wasm, input []byte, timeout time.Duration) (*Resul
 		return nil, validation(KindInvalidArgument, "the wasm module does not export _start",
 			"the online engine only calls _start; compile with 'shoplazza app function compile'")
 	}
-	var stdout, stderr bytes.Buffer
+	stdout := &cappedBuffer{max: OutputLimitKB * 1024}
+	stderr := &cappedBuffer{max: stderrLimitKB * 1024}
 	modCfg := wazero.NewModuleConfig().
-		WithStdin(bytes.NewReader(input)).WithStdout(&stdout).WithStderr(&stderr).
+		WithStdin(bytes.NewReader(input)).WithStdout(stdout).WithStderr(stderr).
 		WithStartFunctions(). // call _start ourselves, after instantiation, to keep the memory
 		WithWalltime(fixedWalltime, sys.ClockResolution(1)).
 		WithNanotime(fixedNanotime, sys.ClockResolution(1))
@@ -158,10 +164,14 @@ func Run(ctx context.Context, wasm, input []byte, timeout time.Duration) (*Resul
 	if ctx.Err() != nil {
 		return nil, ctx.Err() // the caller gave up (Ctrl-C); not a function failure
 	}
-	if ex := classify(callErr, stdout.String(), stderr.String()); ex != nil {
+	if ex := classify(callErr, stdout.String(), stderr.String(), timeout); ex != nil {
 		return nil, ex
 	}
-	output, ex := parseOutput(stdout.Bytes(), stderr.String())
+	if stdout.total > stdout.max {
+		return nil, &Error{Kind: KindOutputTooLarge, Online: onlineOutputLimit, Stderr: stderr.String(),
+			Message: fmt.Sprintf("output is %d KB; the limit is %d KB", stdout.total/1024, OutputLimitKB)}
+	}
+	output, ex := parseOutput(stdout.buf.Bytes(), stderr.String())
 	if ex != nil {
 		return nil, ex
 	}
@@ -173,6 +183,35 @@ func Run(ctx context.Context, wasm, input []byte, timeout time.Duration) (*Resul
 		Limits:     onlineLimits(timeout),
 		Fidelity:   Fidelity{Memory: "exact", Stack: "approx", Fuel: "timeout_approx", Clock: "fixed"},
 	}, nil
+}
+
+// cappedBuffer keeps the first max bytes written to it and counts the rest,
+// so a runaway function cannot exhaust memory through stdout or stderr.
+// Writes never fail: the function sees its output accepted, as online.
+type cappedBuffer struct {
+	buf   bytes.Buffer
+	max   int
+	total int
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	c.total += len(p)
+	if room := c.max - c.buf.Len(); room > 0 {
+		if len(p) > room {
+			c.buf.Write(p[:room])
+		} else {
+			c.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+// String is the kept bytes, with a note when some were dropped.
+func (c *cappedBuffer) String() string {
+	if c.total <= c.max {
+		return c.buf.String()
+	}
+	return c.buf.String() + fmt.Sprintf("\n[truncated: %d more bytes]", c.total-c.buf.Len())
 }
 
 // The online WASI context has fixed clocks: time never advances.
@@ -257,7 +296,7 @@ func deepStackTrap(msg string) bool {
 // classify maps the _start outcome, in this order: success, timeout, stack
 // overflow, out of memory, non-zero exit, any other trap. nil = it returned
 // (or exited 0); the output is checked next.
-func classify(callErr error, stdout, stderr string) *Error {
+func classify(callErr error, stdout, stderr string, timeout time.Duration) *Error {
 	if callErr == nil {
 		return nil
 	}
@@ -269,8 +308,13 @@ func classify(callErr error, stdout, stderr string) *Error {
 	fail := func(kind, msg, hint string) *Error { return abnormal(kind, msg, hint, stdout, stderr) }
 	switch {
 	case isExit && (exit.ExitCode() == sys.ExitCodeDeadlineExceeded || exit.ExitCode() == sys.ExitCodeContextCanceled):
-		return fail(KindFuelExhausted, "the function did not finish within the timeout (the local stand-in for the fuel budget)",
-			"look for unbounded loops (Date.now() never advances online). "+hintEmptyOutput)
+		// wazero has no fuel, so a wall-clock timeout cannot be told apart
+		// from fuel exhaustion here; it is reported under the online kind.
+		return fail(KindFuelExhausted,
+			fmt.Sprintf("the function did not finish within the local %d ms wall-clock limit; "+
+				"fuel cannot be measured locally, so this stands in for running out of fuel online", timeout.Milliseconds()),
+			"look for unbounded loops (Date.now() never advances online); if the function is only slow on this machine, "+
+				"retry with a larger --timeout. "+hintEmptyOutput)
 	case strings.Contains(callErr.Error(), "stack overflow"):
 		return fail(KindStackOverflow, "stack overflow: "+firstLine(callErr.Error()), hintStackOverflow)
 	case deepStackTrap(callErr.Error()):
@@ -288,11 +332,9 @@ func classify(callErr error, stdout, stderr string) *Error {
 // it is not JSON, a stderr pointing at a stack or memory failure wins, as
 // online (the error text lands in stderr).
 func parseOutput(stdout []byte, stderr string) (any, *Error) {
-	var v any
-	err := json.Unmarshal(stdout, &v)
+	v, err := decodeJSON(stdout)
 	if s, ok := v.(string); err == nil && ok {
-		v = nil
-		err = json.Unmarshal([]byte(s), &v)
+		v, err = decodeJSON([]byte(s))
 	}
 	if err != nil {
 		if ex := stderrFailure(string(stdout), stderr); ex != nil {
@@ -306,19 +348,22 @@ func parseOutput(stdout []byte, stderr string) (any, *Error) {
 		return nil, &Error{Kind: KindInvalidJSON, Message: msg, Hint: hint,
 			Online: onlineInvalidJSON, Stdout: string(stdout), Stderr: stderr}
 	}
-	if n := encodedLen(v); n > OutputLimitKB*1024 {
-		return nil, &Error{Kind: KindOutputTooLarge, Online: onlineOutputLimit, Stderr: stderr,
-			Message: fmt.Sprintf("output is %d KB; the limit is %d KB", n/1024, OutputLimitKB)}
-	}
 	return v, nil
 }
 
-func encodedLen(v any) int {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return 0
+// decodeJSON decodes exactly one JSON value, keeping numbers as json.Number
+// so large integers (ids, cents) are not rounded through float64.
+func decodeJSON(b []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
 	}
-	return len(b)
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("invalid character after top-level value")
+	}
+	return v, nil
 }
 
 func memoryKB(m api.Memory) uint32 {
