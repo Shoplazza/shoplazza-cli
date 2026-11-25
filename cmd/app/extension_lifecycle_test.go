@@ -94,6 +94,7 @@ func TestRunExtensionDeactivate(t *testing.T) {
 		wantCode   int
 		wantStdout string
 		wantStderr string
+		wantHint   string
 	}{
 		{name: "checkout succeeds at once", ext: lifecycleTarget{Type: "checkout", Name: "upsell-banner"}, wait: true,
 			status: 200, body: map[string]any{"release_id": "742", "app_version": "1.4.0", "status": "succeeded"},
@@ -110,6 +111,30 @@ func TestRunExtensionDeactivate(t *testing.T) {
 			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
 			wantPath: "POST " + extensionsPath + "/function/discount/deactivate", wantStdout: `"status": "running"`,
 			wantStderr: "app release status 742"},
+		{name: "failed at once fetches the release and exits 1", ext: lifecycleTarget{Type: "function", Name: "discount"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "app_version": "1.4.0", "status": "failed"},
+			polls:    []any{failed},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI},
+		{name: "no-wait partial_failed exits 1", ext: lifecycleTarget{Type: "function", Name: "discount"},
+			status: 200, body: map[string]any{"release_id": "742", "status": "partial_failed"},
+			polls:    []any{failed},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI},
+		{name: "failed release that cannot be fetched still exits 1", ext: lifecycleTarget{Type: "function", Name: "discount"},
+			status: 200, body: map[string]any{"release_id": "742", "status": "failed"},
+			polls:    []any{http.StatusInternalServerError},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI, wantStderr: "cannot fetch release 742"},
+		{name: "poll rides out transient errors", ext: lifecycleTarget{Type: "function", Name: "discount"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
+			polls:    []any{http.StatusServiceUnavailable, http.StatusTooManyRequests, running, succeeded},
+			wantPath: "GET " + releasesPath + "/742", wantStdout: `"status": "succeeded"`, wantStderr: "(2/3), retrying"},
+		{name: "poll gives up after repeated transient errors", ext: lifecycleTarget{Type: "function", Name: "discount"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
+			polls:    []any{http.StatusBadGateway},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI, wantHint: "app release status 742"},
+		{name: "poll fails at once on a client error", ext: lifecycleTarget{Type: "function", Name: "discount"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
+			polls:    []any{http.StatusNotFound, succeeded},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI, wantHint: "app release status 742"},
 		{name: "already offline has no release", ext: lifecycleTarget{Type: "theme", Name: "banner"}, wait: true,
 			status: 200, body: map[string]any{"status": "deactivated"},
 			wantPath: "POST " + extensionsPath + "/theme/banner/deactivate", wantStdout: `"status": "deactivated"`},
@@ -140,6 +165,10 @@ func TestRunExtensionDeactivate(t *testing.T) {
 					if len(polls) > 1 {
 						polls = polls[1:]
 					}
+					if code, ok := body.(int); ok { // an int poll answers with that status
+						w.WriteHeader(code)
+						return
+					}
 					writeData(w, body)
 					return
 				}
@@ -165,6 +194,12 @@ func TestRunExtensionDeactivate(t *testing.T) {
 			}
 			if !strings.Contains(errOut.String(), tc.wantStderr) {
 				t.Errorf("stderr %q lacks %q", errOut.String(), tc.wantStderr)
+			}
+			if tc.wantHint != "" {
+				var ee *output.ExitError
+				if !errors.As(err, &ee) || ee.Detail == nil || !strings.Contains(ee.Detail.Hint, tc.wantHint) {
+					t.Errorf("hint of %v lacks %q", err, tc.wantHint)
+				}
 			}
 		})
 	}

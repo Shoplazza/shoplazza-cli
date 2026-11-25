@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -23,6 +24,9 @@ const (
 	// follows its release (function unbinding runs in the background).
 	deactivatePollInterval = 3 * time.Second
 	deactivatePollTimeout  = 10 * time.Minute
+	// maxPollErrors is how many transient errors in a row the release poll
+	// rides out before giving up.
+	maxPollErrors = 3
 
 	codeExtensionNotDeactivated = "Conflict.ExtensionNotDeactivated"
 )
@@ -167,7 +171,12 @@ Non-interactive callers must pass --yes.`,
 				cmdutil.PromptField{Flag: "name", Title: "Extension to deactivate", Picker: localExtensionOptions}); err != nil {
 				return err
 			}
-			locals, _ := lifecycleLocals(cmd) // a missing project fails in resolveReleaseTarget below
+			// Outside a project there are no locals (a missing project fails in
+			// resolveReleaseTarget below); a malformed toml is a real error.
+			locals, err := lifecycleLocals(cmd)
+			if err != nil {
+				return err
+			}
 			ext, ex := resolveLifecycleTarget(locals, name, typ)
 			if ex != nil {
 				return ex
@@ -214,7 +223,10 @@ Non-interactive callers must pass --yes.`,
 				cmdutil.PromptField{Flag: "name", Title: "Extension to delete", Picker: localExtensionOptions}); err != nil {
 				return err
 			}
-			locals, _ := lifecycleLocals(cmd)
+			locals, err := lifecycleLocals(cmd)
+			if err != nil {
+				return err
+			}
 			ext, ex := resolveLifecycleTarget(locals, name, typ)
 			if ex != nil {
 				return ex
@@ -260,16 +272,22 @@ func runExtensionDeactivate(ctx context.Context, t releaseTarget, ext lifecycleT
 		"app_version": resp.AppVersion,
 		"status":      resp.Status,
 	}
-	if resp.ReleaseID == "" || !opts.Wait || !releaseInFlight(resp.Status) {
+	var rel *app.Release
+	switch {
+	case resp.ReleaseID != "" && releaseFailed(resp.Status):
+		// Failed at once: no wait, but the exit code must say so (--no-wait too).
+		rel = failedRelease(ctx, t, resp, errW)
+	case resp.ReleaseID == "" || !opts.Wait || !releaseInFlight(resp.Status):
 		if releaseInFlight(resp.Status) && resp.ReleaseID != "" {
 			fmt.Fprintf(errW, "notice: release %s is still processing installed stores; check progress with: shoplazza app release status %s\n",
 				resp.ReleaseID, resp.ReleaseID)
 		}
 		return output.PrintAPISuccess(w, data, format, "")
-	}
-	rel, ex := waitRelease(ctx, t, string(resp.ReleaseID), opts, errW)
-	if ex != nil {
-		return ex
+	default:
+		var ex *output.ExitError
+		if rel, ex = waitRelease(ctx, t, string(resp.ReleaseID), opts, errW); ex != nil {
+			return ex
+		}
 	}
 	if ex := app.ReleaseOutcome(rel, errW); ex != nil {
 		return ex
@@ -283,26 +301,70 @@ func releaseInFlight(status string) bool {
 	return status == app.ReleasePending || status == app.ReleaseRunning
 }
 
+func releaseFailed(status string) bool {
+	return status == app.ReleaseFailed || status == app.ReleasePartialFailed
+}
+
+// failedRelease fetches a release the deactivate response reported as
+// failed, for its items (the response carries none). When the fetch fails the
+// release is rebuilt from the response, so the failure is still reported.
+func failedRelease(ctx context.Context, t releaseTarget, resp app.DeactivateResp, errW io.Writer) *app.Release {
+	rel, err := t.d.GetRelease(ctx, t.pid, t.cid, string(resp.ReleaseID))
+	if err != nil {
+		fmt.Fprintf(errW, "warning: cannot fetch release %s for its failed extensions: %v\n", resp.ReleaseID, err)
+		rel = app.Release{ID: resp.ReleaseID, Version: resp.AppVersion, Status: resp.Status}
+	}
+	return &rel
+}
+
 // waitRelease polls a release until it leaves pending/running or the timeout
 // passes, printing progress on errW. On timeout the last state is returned
-// (ReleaseOutcome then points at 'app release status').
+// (ReleaseOutcome then points at 'app release status'). Up to maxPollErrors
+// transient errors in a row are ridden out; a final failure names the release
+// so its progress can still be checked.
 func waitRelease(ctx context.Context, t releaseTarget, id string, opts pollOptions, errW io.Writer) (*app.Release, *output.ExitError) {
 	deadline := time.Now().Add(opts.Timeout)
+	errs := 0
 	for {
 		rel, err := t.d.GetRelease(ctx, t.pid, t.cid, id)
-		if err != nil {
-			return nil, lifecycleAPIError(err)
+		switch {
+		case err == nil:
+			errs = 0
+			if !releaseInFlight(rel.Status) || time.Now().After(deadline) {
+				return &rel, nil
+			}
+			fmt.Fprintf(errW, "release %s: %s%s\n", id, rel.Status, storeProgress(rel))
+		case transientPollError(err) && errs+1 < maxPollErrors:
+			errs++
+			fmt.Fprintf(errW, "warning: checking release %s failed (%d/%d), retrying: %v\n", id, errs, maxPollErrors, err)
+		default:
+			ex := lifecycleAPIError(err)
+			if ex.Detail != nil {
+				hint := fmt.Sprintf("release %s was started; check its progress with: shoplazza app release status %s", id, id)
+				if ex.Detail.Hint != "" {
+					hint = ex.Detail.Hint + "; " + hint
+				}
+				ex.Detail.Hint = hint
+			}
+			return nil, ex
 		}
-		if !releaseInFlight(rel.Status) || time.Now().After(deadline) {
-			return &rel, nil
-		}
-		fmt.Fprintf(errW, "release %s: %s%s\n", id, rel.Status, storeProgress(rel))
 		select {
 		case <-ctx.Done():
 			return nil, output.ErrCanceled()
 		case <-time.After(opts.Interval):
 		}
 	}
+}
+
+// transientPollError reports a poll failure worth retrying: a network error,
+// a 429 or a 5xx.
+func transientPollError(err error) bool {
+	var he *client.HTTPError
+	if errors.As(err, &he) {
+		return he.StatusCode == http.StatusTooManyRequests || he.StatusCode >= http.StatusInternalServerError
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr)
 }
 
 // storeProgress summarizes the installed-store progress of a release's items.

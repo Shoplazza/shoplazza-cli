@@ -201,6 +201,7 @@ func TestExtensionLifecycleCommands_RunE(t *testing.T) {
 	cases := []struct {
 		name     string
 		delete   bool
+		badToml  bool // add an undecodable extensions/broken toml
 		flags    map[string]string
 		routes   map[string]any
 		wantReq  string
@@ -232,10 +233,19 @@ func TestExtensionLifecycleCommands_RunE(t *testing.T) {
 		{name: "delete without --name is refused non-interactively", delete: true,
 			flags:    map[string]string{"yes": "true"},
 			wantCode: output.ExitValidation, wantErr: "--name"},
+		{name: "deactivate reports a malformed extension toml", badToml: true,
+			flags:    map[string]string{"name": "old", "type": "function", "yes": "true"},
+			wantCode: output.ExitValidation, wantErr: "extensions/broken/shoplazza.extension.toml is malformed"},
+		{name: "delete reports a malformed extension toml", delete: true, badToml: true,
+			flags:    map[string]string{"name": "old", "type": "function", "yes": "true"},
+			wantCode: output.ExitValidation, wantErr: "extensions/broken/shoplazza.extension.toml is malformed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f, root, rec := releaseCmdEnv(t, tc.routes)
+			if tc.badToml {
+				writeBrokenExtension(t, root)
+			}
 			cmd := newCmdExtensionDeactivate(f)
 			if tc.delete {
 				cmd = newCmdExtensionDelete(f)
@@ -285,15 +295,21 @@ func TestLocalExtensionOptions(t *testing.T) {
 	}
 
 	// A broken extension toml degrades the picker to an error (manual entry).
+	writeBrokenExtension(t, root)
+	if _, err := localExtensionOptions(context.Background(), cmd, f); err == nil {
+		t.Fatal("expected an error for an undecodable extension toml")
+	}
+}
+
+// writeBrokenExtension adds extensions/broken with an undecodable toml.
+func writeBrokenExtension(t *testing.T, root string) {
+	t.Helper()
 	bad := filepath.Join(root, "extensions", "broken")
 	if err := os.MkdirAll(bad, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(bad, "shoplazza.extension.toml"), []byte("name = \"oops\ntype =\n"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := localExtensionOptions(context.Background(), cmd, f); err == nil {
-		t.Fatal("expected an error for an undecodable extension toml")
 	}
 }
 
