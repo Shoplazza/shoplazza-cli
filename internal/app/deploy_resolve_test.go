@@ -1,0 +1,410 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
+)
+
+// resolveFake is one httptest server playing Dashboard, store-openapi and
+// partner-openapi for the resolve-path deploy tests. It records every hit path
+// and the bodies the assertions need.
+type resolveFake struct {
+	resolveStatus int    // 0 → 200
+	resolveBody   string // raw JSON returned by extensions/resolve
+	remotes       []any  // extension_versions (Diff fallback)
+	generated     []any  // version/generate extensions
+
+	mu          sync.Mutex
+	hits        []string
+	resolveReq  map[string]any
+	themePut    map[string]any
+	themeTask   map[string]any
+	checkoutReq map[string]any
+	functionID  string
+}
+
+func (f *resolveFake) hit(p string) {
+	f.mu.Lock()
+	f.hits = append(f.hits, p)
+	f.mu.Unlock()
+}
+
+func (f *resolveFake) called(p string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, h := range f.hits {
+		if h == p {
+			return true
+		}
+	}
+	return false
+}
+
+func decodeBody(r *http.Request) map[string]any {
+	b, _ := io.ReadAll(r.Body)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+func (f *resolveFake) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	ok := func(w http.ResponseWriter, data any) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": data})
+	}
+	const app = "/api/cli/v2/partners/p1/apps/cid_1"
+	mux := http.NewServeMux()
+	var srv *httptest.Server
+	mux.HandleFunc(app+"/extensions/resolve", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("resolve")
+		body := decodeBody(r)
+		f.mu.Lock()
+		f.resolveReq = body
+		f.mu.Unlock()
+		if f.resolveStatus != 0 {
+			w.WriteHeader(f.resolveStatus)
+		}
+		_, _ = w.Write([]byte(f.resolveBody))
+	})
+	mux.HandleFunc(app+"/extension_versions", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("extension_versions")
+		ok(w, map[string]any{"extensions": f.remotes})
+	})
+	mux.HandleFunc(app+"/version/generate", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("generate")
+		ok(w, map[string]any{"app_version": "9.9.9", "extensions": f.generated})
+	})
+	mux.HandleFunc(app+"/deploy", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("deploy")
+		ok(w, map[string]any{"version": "9.9.9"})
+	})
+	mux.HandleFunc(app+"/dev", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("dev")
+		ok(w, map[string]any{"install_url": "https://install"})
+	})
+	mux.HandleFunc("/openapi/checkout_extensions/file/sign", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"write_host": srv.URL + "/upload", "read_host": "https://read.example/", "policy": "P", "access_id": "AK", "sign": "SG"})
+	})
+	mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	checkout := func(name, id string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			f.hit(name)
+			body := decodeBody(r)
+			f.mu.Lock()
+			f.checkoutReq, _ = body["extension"].(map[string]any)
+			f.mu.Unlock()
+			if got, _ := f.checkoutReq["extension_id"].(string); got != "" {
+				id = got
+			}
+			_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"` + id + `","id":"cv1"}}}`))
+		}
+	}
+	mux.HandleFunc("/openapi/checkout_extensions/create", checkout("checkout_create", "co-new"))
+	mux.HandleFunc("/openapi/checkout_extensions/commit", checkout("checkout_commit", ""))
+	mux.HandleFunc("/openapi/2020-07/theme-extensions", func(w http.ResponseWriter, r *http.Request) {
+		f.hit("theme_put")
+		body := decodeBody(r)
+		f.mu.Lock()
+		f.themePut = body
+		f.mu.Unlock()
+		id, _ := body["extension_id"].(string)
+		if id == "" {
+			id = "th-new"
+		}
+		_, _ = w.Write([]byte(`{"extension_id":"` + id + `"}`))
+	})
+	mux.HandleFunc("/openapi/2020-07/theme-extensions/version-tasks", func(w http.ResponseWriter, r *http.Request) {
+		body := decodeBody(r)
+		f.mu.Lock()
+		f.themeTask = body
+		f.mu.Unlock()
+		_, _ = w.Write([]byte(`{"task_id":"t1"}`))
+	})
+	mux.HandleFunc("/openapi/2020-07/theme-extensions/version-tasks/t1", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"task_id":"t1","state":1,"version_id":"tv1"}`))
+	})
+	mux.HandleFunc(ThemeConnectionPathApp, func(w http.ResponseWriter, r *http.Request) {
+		f.hit("theme_connect")
+		_, _ = w.Write([]byte(`{"code":"Success"}`))
+	})
+	function := func(name string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			f.hit(name)
+			_ = r.ParseMultipartForm(1 << 20)
+			id := r.FormValue("function_id")
+			if id == "" {
+				id = "fn-new"
+			}
+			f.mu.Lock()
+			f.functionID = r.FormValue("function_id")
+			f.mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"` + id + `","version":"1.0.1","version_id":"fv1"}}`))
+		}
+	}
+	mux.HandleFunc("/openapi/2025-06/functions/create", function("function_create"))
+	mux.HandleFunc("/openapi/2025-06/functions/commit", function("function_commit"))
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// newResolveProject writes extensions/<dir>/shoplazza.extension.toml (+ a
+// function entry) so write-back can be asserted on disk.
+func newResolveProject(t *testing.T, l LocalExt) string {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "extensions", l.Dir)
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "name = \"" + l.Name + "\"\ntype = \"" + l.Type + "\"\n"
+	if l.ExtensionID != "" {
+		body = "id = \"" + l.ExtensionID + "\"\n" + body
+	}
+	if err := os.WriteFile(filepath.Join(dir, "shoplazza.extension.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "src", "index.js"), []byte("export default function(i){return i}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func tomlID(t *testing.T, root, dir string) string {
+	t.Helper()
+	var m map[string]any
+	if _, err := toml.DecodeFile(filepath.Join(root, "extensions", dir, "shoplazza.extension.toml"), &m); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := m["id"].(string)
+	return id
+}
+
+func resolveDeps(t *testing.T, srv *httptest.Server, root string, l LocalExt, warn io.Writer) DeployDeps {
+	t.Helper()
+	store := client.New(srv.URL)
+	store.SetBearerToken("store-tok")
+	partner := client.New(srv.URL)
+	partner.Headers["app-client-id"] = "cid_1"
+	artifactDir := t.TempDir()
+	return DeployDeps{
+		Dashboard: NewDashboard(client.New(srv.URL), "ptok"),
+		Store:     store, Partner: partner, HTTPClient: srv.Client(),
+		PartnerID: "p1", ClientID: "cid_1", StoreID: "123", ProjectRoot: root,
+		Locals: []LocalExt{l},
+		Warn:   warn,
+		BuildArtifact: func(ctx context.Context, l LocalExt) (string, *output.ExitError) {
+			p := filepath.Join(artifactDir, l.Dir+".bin")
+			_ = os.WriteFile(p, []byte("artifact"), 0o644)
+			return p, nil
+		},
+		ThemePollInterval: time.Millisecond,
+	}
+}
+
+func resolved(typ, handle, status, id string, needsConnect, stale bool) string {
+	b, _ := json.Marshal(map[string]any{"extensions": []any{map[string]any{
+		"type": typ, "handle": handle, "status": status, "extension_id": id,
+		"needs_connect": needsConnect, "local_id_stale": stale,
+	}}})
+	return string(b)
+}
+
+func genExt(id, version string) []any {
+	return []any{map[string]any{"extension_id": id, "extension_version": version}}
+}
+
+func TestDeploy_ResolveIdentity(t *testing.T) {
+	tests := []struct {
+		name          string
+		local         LocalExt
+		resolveStatus int
+		resolveBody   string
+		remotes       []any
+		generated     []any
+		wantCalled    []string
+		wantNotCalled []string
+		wantTomlID    string
+		wantWarn      string
+		wantErrCode   int
+	}{
+		{
+			name:          "checkout registered with stale local id commits to registered id",
+			local:         LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-old"},
+			resolveBody:   resolved("checkout", "co", "registered", "co-reg", false, true),
+			generated:     genExt("co-reg", "1.0.3"),
+			wantCalled:    []string{"resolve", "checkout_commit", "deploy"},
+			wantNotCalled: []string{"extension_versions", "checkout_create"},
+			wantTomlID:    "co-reg",
+			wantWarn:      "local id co-old is stale; using the registered id co-reg",
+		},
+		{
+			name:          "checkout new creates and writes the id back",
+			local:         LocalExt{Dir: "co", Name: "co", Type: "checkout"},
+			resolveBody:   resolved("checkout", "co", "new", "", false, false),
+			wantCalled:    []string{"resolve", "checkout_create", "deploy"},
+			wantNotCalled: []string{"extension_versions", "checkout_commit"},
+			wantTomlID:    "co-new",
+		},
+		{
+			name:          "renamed checkout: stale local id is not reused",
+			local:         LocalExt{Dir: "co", Name: "co2", Type: "checkout", ExtensionID: "co-old"},
+			resolveBody:   resolved("checkout", "co2", "new", "", false, true),
+			generated:     genExt("co-old", "1.0.3"),
+			wantCalled:    []string{"checkout_create"},
+			wantNotCalled: []string{"checkout_commit"},
+			wantTomlID:    "co-new",
+			wantWarn:      "local id co-old is not registered under this name",
+		},
+		{
+			name:          "function registered commits without a local id",
+			local:         LocalExt{Dir: "fn", Name: "fn", Type: "function"},
+			resolveBody:   resolved("function", "fn", "registered", "fn-reg", false, false),
+			generated:     genExt("fn-reg", "1.0.1"),
+			wantCalled:    []string{"function_commit", "deploy"},
+			wantNotCalled: []string{"function_create"},
+			wantTomlID:    "fn-reg",
+		},
+		{
+			name:          "theme registered and linked updates without connecting",
+			local:         LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-reg"},
+			resolveBody:   resolved("theme", "th", "registered", "th-reg", false, false),
+			generated:     genExt("th-reg", "1.0.2"),
+			wantCalled:    []string{"theme_put", "deploy"},
+			wantNotCalled: []string{"theme_connect"},
+			wantTomlID:    "th-reg",
+		},
+		{
+			name:        "theme registered but not linked updates then connects",
+			local:       LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-reg"},
+			resolveBody: resolved("theme", "th", "registered", "th-reg", true, false),
+			generated:   genExt("th-reg", "1.0.2"),
+			wantCalled:  []string{"theme_put", "theme_connect"},
+			wantTomlID:  "th-reg",
+		},
+		{
+			name:        "theme new creates and connects",
+			local:       LocalExt{Dir: "th", Name: "th", Type: "theme"},
+			resolveBody: resolved("theme", "th", "new", "", true, false),
+			wantCalled:  []string{"theme_put", "theme_connect", "deploy"},
+			wantTomlID:  "th-new",
+		},
+		{
+			name:          "older Dashboard (resolve 404) falls back to extension_versions + Diff",
+			local:         LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"},
+			resolveStatus: http.StatusNotFound,
+			resolveBody:   `404 page not found`,
+			remotes:       []any{map[string]any{"extension_id": "co-1", "extension_name": "co", "extension_type": "checkout"}},
+			generated:     genExt("co-1", "1.0.4"),
+			wantCalled:    []string{"resolve", "extension_versions", "checkout_commit", "deploy"},
+			wantTomlID:    "co-1",
+		},
+		{
+			name:          "identity conflict stops before any upsert",
+			local:         LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-x"},
+			resolveStatus: http.StatusConflict,
+			resolveBody:   `{"code":"Conflict.ExtensionIdentity","message":"co-x is registered as co-other"}`,
+			wantNotCalled: []string{"extension_versions", "generate", "checkout_create", "checkout_commit", "deploy"},
+			wantErrCode:   output.ExitAPI,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &resolveFake{resolveStatus: tt.resolveStatus, resolveBody: tt.resolveBody, remotes: tt.remotes, generated: tt.generated}
+			srv := f.server(t)
+			root := newResolveProject(t, tt.local)
+			var warn bytes.Buffer
+			_, ex := Deploy(context.Background(), resolveDeps(t, srv, root, tt.local, &warn))
+			if tt.wantErrCode != 0 {
+				if ex == nil || ex.Code != tt.wantErrCode {
+					t.Fatalf("Deploy err = %v, want exit %d", ex, tt.wantErrCode)
+				}
+			} else if ex != nil {
+				t.Fatalf("Deploy: %v", ex)
+			}
+			for _, p := range tt.wantCalled {
+				if !f.called(p) {
+					t.Errorf("%s not called; hits = %v", p, f.hits)
+				}
+			}
+			for _, p := range tt.wantNotCalled {
+				if f.called(p) {
+					t.Errorf("%s called unexpectedly; hits = %v", p, f.hits)
+				}
+			}
+			if tt.wantTomlID != "" {
+				if got := tomlID(t, root, tt.local.Dir); got != tt.wantTomlID {
+					t.Errorf("toml id = %q, want %q", got, tt.wantTomlID)
+				}
+			}
+			if !strings.Contains(warn.String(), tt.wantWarn) {
+				t.Errorf("warn = %q, want it to contain %q", warn.String(), tt.wantWarn)
+			}
+			if tt.wantWarn == "" && warn.Len() != 0 {
+				t.Errorf("unexpected warning: %q", warn.String())
+			}
+		})
+	}
+}
+
+// TestDeploy_ResolveRequestShape pins the resolve request body: numeric
+// store_id, is_dev, and one {type, handle, local_id} per local extension.
+func TestDeploy_ResolveRequestShape(t *testing.T) {
+	l := LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"}
+	f := &resolveFake{resolveBody: resolved("checkout", "co", "registered", "co-1", false, false), generated: genExt("co-1", "1.0.1")}
+	srv := f.server(t)
+	if _, ex := DevReport(context.Background(), resolveDeps(t, srv, newResolveProject(t, l), l, nil), "https://tun", "/auth", "/cb"); ex != nil {
+		t.Fatalf("DevReport: %v", ex)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.resolveReq["store_id"] != float64(123) {
+		t.Errorf("store_id = %#v, want JSON number 123", f.resolveReq["store_id"])
+	}
+	if f.resolveReq["is_dev"] != true {
+		t.Errorf("is_dev = %#v, want true", f.resolveReq["is_dev"])
+	}
+	exts, _ := f.resolveReq["extensions"].([]any)
+	if len(exts) != 1 {
+		t.Fatalf("extensions = %#v", f.resolveReq["extensions"])
+	}
+	want := map[string]any{"type": "checkout", "handle": "co", "local_id": "co-1"}
+	got, _ := exts[0].(map[string]any)
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("extensions[0].%s = %#v, want %#v", k, got[k], v)
+		}
+	}
+}
+
+// TestDeploy_ResolveMissingExtension: a response that omits a requested
+// extension is a server error, not a silent create.
+func TestDeploy_ResolveMissingExtension(t *testing.T) {
+	l := LocalExt{Dir: "co", Name: "co", Type: "checkout"}
+	f := &resolveFake{resolveBody: `{"extensions":[]}`}
+	srv := f.server(t)
+	_, ex := Deploy(context.Background(), resolveDeps(t, srv, newResolveProject(t, l), l, nil))
+	if ex == nil || ex.Code != output.ExitAPI || !strings.Contains(ex.Error(), "missing from the resolve response") {
+		t.Fatalf("Deploy err = %v, want API error naming the missing extension", ex)
+	}
+	if f.called("checkout_create") {
+		t.Fatal("checkout create must not run when resolve omits the extension")
+	}
+}

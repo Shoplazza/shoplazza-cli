@@ -79,7 +79,7 @@ func TestUpsertTheme_CreatePath(t *testing.T) {
 	partnerClient := client.New(partnerSrv.URL)
 
 	ext := Extension{ExtensionName: "th", ResourceURL: "http://x/a.zip"}
-	res, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, time.Millisecond, 10)
+	res, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, true, time.Millisecond, 10)
 	if err != nil {
 		t.Fatalf("upsertTheme: %v", err)
 	}
@@ -115,12 +115,35 @@ func TestUpsertTheme_UpdatePath(t *testing.T) {
 	partnerClient := client.New(partnerSrv.URL)
 
 	ext := Extension{ExtensionID: "ext1", ExtensionVersion: "2.0.0", ExtensionName: "th", ResourceURL: "http://x/a.zip"}
-	res, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, time.Millisecond, 10)
+	res, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, false, time.Millisecond, 10)
 	if err != nil {
 		t.Fatalf("upsertTheme: %v", err)
 	}
 	if res.ExtensionID != "ext1" || res.ExtensionVersion != "2.0.0" || res.ExtensionVersionID != "v2" {
 		t.Fatalf("result = %+v, want {ext1, 2.0.0, v2}", res)
+	}
+}
+
+// TestUpsertTheme_CreateWithoutConnect: a theme re-created on another store
+// (no id, needsConnect=false) registers a new private source but must not
+// connect again — it publishes to the app's existing link.
+func TestUpsertTheme_CreateWithoutConnect(t *testing.T) {
+	store := newThemeStore("v1", `{"task_id":"t1","state":1,"version_id":"v1"}`)
+	storeSrv := httptest.NewServer(store.handler())
+	defer storeSrv.Close()
+	partnerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("connection must NOT be called when needsConnect=false; got %s %s", r.Method, r.URL.Path)
+		_, _ = w.Write([]byte(`{"code":"Success"}`))
+	}))
+	defer partnerSrv.Close()
+
+	ext := Extension{ExtensionName: "th", ExtensionVersion: "1.0.5", ResourceURL: "http://x/a.zip"}
+	res, err := upsertTheme(context.Background(), ext, client.New(storeSrv.URL), client.New(partnerSrv.URL), false, time.Millisecond, 10)
+	if err != nil {
+		t.Fatalf("upsertTheme: %v", err)
+	}
+	if res.ExtensionID != "ext1" || res.ExtensionVersion != "1.0.5" {
+		t.Fatalf("result = %+v, want {ext1, 1.0.5}", res)
 	}
 }
 
@@ -141,7 +164,7 @@ func TestUpsertTheme_TaskFailed(t *testing.T) {
 	partnerClient := client.New(partnerSrv.URL)
 
 	ext := Extension{ExtensionName: "th", ResourceURL: "http://x/a.zip"}
-	_, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, time.Millisecond, 10)
+	_, err := upsertTheme(context.Background(), ext, storeClient, partnerClient, true, time.Millisecond, 10)
 	if err == nil {
 		t.Fatalf("upsertTheme: expected error on task state=2")
 	}

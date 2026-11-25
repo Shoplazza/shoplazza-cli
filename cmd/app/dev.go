@@ -114,6 +114,11 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if scanErr != nil {
 				return scanErr
 			}
+			// The extension name is its identity on the server: reject empty,
+			// malformed or same-type duplicate names before anything is built.
+			if vErr := app.ValidateLocalHandles(locals); vErr != nil {
+				return vErr
+			}
 
 			// Load <root>/.env so NGROK_AUTHTOKEN / NGROK_DOMAIN are available to
 			// the ngrok tunnel fallback. Best-effort: never overrides real env, and
@@ -195,6 +200,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				StoreID:     storeID,
 				ProjectRoot: p.Root,
 				Locals:      locals,
+				Warn:        cmd.ErrOrStderr(),
 				IsDev:       true,
 				Progress:    prog,
 				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {

@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -39,6 +41,8 @@ type DeployDeps struct {
 	// default to v1's 1s / 10 (tests inject fast values).
 	ThemePollInterval time.Duration
 	ThemePollMaxRetry int
+	// Warn receives one-line notices (stale local id, …) on stderr. nil drops them.
+	Warn io.Writer
 	// Progress, when non-nil, reports the build/upload/upsert and report steps as
 	// live timed lines. nil disables reporting (the default for tests).
 	Progress *output.Progress
@@ -93,6 +97,84 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 	return DeployResult{Version: appVersion, Extensions: deployed}, nil
 }
 
+// matchExtensions pairs each local extension with its server identity. It asks
+// extensions/resolve first; a 404 there means an older Dashboard without the
+// endpoint, so it falls back to extension_versions + Diff (previous behavior).
+func matchExtensions(ctx context.Context, deps DeployDeps) ([]Pair, *output.ExitError) {
+	if len(deps.Locals) == 0 {
+		return nil, nil
+	}
+	items := make([]ResolveItem, 0, len(deps.Locals))
+	for _, l := range deps.Locals {
+		items = append(items, ResolveItem{Type: l.Type, Handle: l.Name, LocalID: l.ExtensionID})
+	}
+	resStep := deps.Progress.Begin("Resolving extensions")
+	res, err := deps.Dashboard.ResolveExtensions(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, deps.IsDev, items)
+	if err == nil {
+		resStep.Done()
+		return pairsFromResolve(deps, res)
+	}
+	var he *client.HTTPError
+	if !errors.As(err, &he) || he.StatusCode != http.StatusNotFound {
+		resStep.Fail()
+		return nil, apiOrInternal(err)
+	}
+	resStep.Done()
+
+	q := map[string]any{}
+	if deps.IsDev {
+		q["is_dev"] = "1"
+	}
+	verStep := deps.Progress.Begin("Fetching extension versions")
+	remote, err := deps.Dashboard.GetExtensionVersions(ctx, deps.PartnerID, deps.ClientID, q)
+	if err != nil {
+		verStep.Fail()
+		return nil, apiOrInternal(err)
+	}
+	verStep.Done()
+	return Diff(deps.Locals, remote.Extensions)
+}
+
+// pairsFromResolve maps resolve results back onto the locals by (type, handle)
+// and reports a stale local id on stderr (the toml is rewritten after upsert).
+func pairsFromResolve(deps DeployDeps, res ResolveResp) ([]Pair, *output.ExitError) {
+	byKey := make(map[string]ResolvedExt, len(res.Extensions))
+	for _, r := range res.Extensions {
+		byKey[r.Type+"/"+r.Handle] = r
+	}
+	pairs := make([]Pair, 0, len(deps.Locals))
+	for _, l := range deps.Locals {
+		r, ok := byKey[l.Type+"/"+l.Name]
+		if !ok {
+			return nil, output.Errorf(output.ExitAPI, output.TypeAPI,
+				"extension %q (%s): missing from the resolve response", l.Name, l.Dir)
+		}
+		if r.LocalIDStale {
+			warnStaleLocalID(deps.Warn, l, r.ExtensionID)
+		}
+		pairs = append(pairs, Pair{
+			Local:        l,
+			Remote:       &Extension{ExtensionID: r.ExtensionID, ExtensionName: r.Handle, ExtensionType: r.Type},
+			Resolved:     true,
+			NeedsConnect: r.NeedsConnect,
+		})
+	}
+	return pairs, nil
+}
+
+func warnStaleLocalID(w io.Writer, l LocalExt, registeredID string) {
+	if w == nil {
+		return
+	}
+	if registeredID == "" {
+		fmt.Fprintf(w, "warning: extension %q (extensions/%s): local id %s is not registered under this name; a new extension will be created and the toml id replaced\n",
+			l.Name, l.Dir, l.ExtensionID)
+		return
+	}
+	fmt.Fprintf(w, "warning: extension %q (extensions/%s): local id %s is stale; using the registered id %s and updating the toml\n",
+		l.Name, l.Dir, l.ExtensionID, registeredID)
+}
+
 // versionOrDefault returns "1.0.0" when v is empty. On a first deploy
 // GenerateVersion returns no per-extension versions, so update-path extensions
 // (theme/function, which already carry an extension_id) end up with an empty
@@ -128,20 +210,9 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	if maxRetry == 0 {
 		maxRetry = 10
 	}
-	q := map[string]any{}
-	if deps.IsDev {
-		q["is_dev"] = "1"
-	}
-	verStep := deps.Progress.Begin("Fetching extension versions")
-	remote, err := deps.Dashboard.GetExtensionVersions(ctx, deps.PartnerID, deps.ClientID, q)
-	if err != nil {
-		verStep.Fail()
-		return nil, "", apiOrInternal(err)
-	}
-	verStep.Done()
-	pairs, dx := Diff(deps.Locals, remote.Extensions)
-	if dx != nil {
-		return nil, "", dx
+	pairs, mx := matchExtensions(ctx, deps)
+	if mx != nil {
+		return nil, "", mx
 	}
 
 	// generateVersion-first: build newVers[extension_id] = extension_version from
@@ -170,9 +241,10 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 
 	deployed := make([]DeployedExt, 0, len(pairs)) // non-nil so a no-extension deploy reports "[]", not null
 	for _, p := range pairs {
-		// extID is the existing extension id (remote match, else the local toml
-		// id). For an update (extID set) the version comes from the generated
-		// newVers map; for an add (no extID) it is "1.0.0" (create path).
+		// extID is the existing extension id: the resolved id on the resolve
+		// path; on the Diff path the remote match, else the local toml id. For an
+		// update (extID set) the version comes from the generated newVers map;
+		// for an add (no extID) it is "1.0.0" (create path).
 		extID := p.Local.ExtensionID
 		if p.Remote != nil {
 			extID = p.Remote.ExtensionID
@@ -259,7 +331,13 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 				ExtensionVersion: version,
 				ResourceURL:      resourceURL,
 			}
-			r, tErr := upsertTheme(ctx, ext, deps.Store, deps.Partner, pollInterval, maxRetry)
+			// Resolve path: connect when the server says the theme has no app
+			// link yet. Diff path (older Dashboard): connect on create, as before.
+			needsConnect := !(extID != "" && version != "")
+			if p.Resolved {
+				needsConnect = p.NeedsConnect
+			}
+			r, tErr := upsertTheme(ctx, ext, deps.Store, deps.Partner, needsConnect, pollInterval, maxRetry)
 			if tErr != nil {
 				ups.Fail()
 				return nil, "", wrapExtErr(p.Local, tErr)

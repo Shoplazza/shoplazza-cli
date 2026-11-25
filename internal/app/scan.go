@@ -3,8 +3,12 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
@@ -102,4 +106,47 @@ func readV1ExtConfig(path string) (v1ExtConfig, error) {
 		return v1ExtConfig{}, err
 	}
 	return c, nil
+}
+
+// handlePattern is the extension-name rule the Dashboard enforces for an
+// extension's identity (type + name). It is wider than the `app generate`
+// rule so names of existing (v1) projects keep resolving.
+var handlePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+
+// ValidateLocalHandles checks that every local extension has a usable name and
+// that no two extensions of the same type share one: the name is the
+// extension's identity on the server, so a duplicate would map two directories
+// onto one extension. All problems are reported together, naming the dirs.
+func ValidateLocalHandles(locals []LocalExt) *output.ExitError {
+	var problems []string
+	dirsByKey := map[string][]string{}
+	var keys []string
+	for _, l := range locals {
+		switch {
+		case l.Name == "":
+			problems = append(problems, fmt.Sprintf("extensions/%s: name is empty", l.Dir))
+			continue
+		case !handlePattern.MatchString(l.Name):
+			problems = append(problems, fmt.Sprintf("extensions/%s: name %q must match %s", l.Dir, l.Name, handlePattern))
+			continue
+		}
+		k := l.Type + "/" + l.Name
+		if _, seen := dirsByKey[k]; !seen {
+			keys = append(keys, k)
+		}
+		dirsByKey[k] = append(dirsByKey[k], "extensions/"+l.Dir)
+	}
+	for _, k := range keys {
+		if dirs := dirsByKey[k]; len(dirs) > 1 {
+			typ, name, _ := strings.Cut(k, "/")
+			sort.Strings(dirs)
+			problems = append(problems, fmt.Sprintf("%s extension name %q is used by %s", typ, name, strings.Join(dirs, " and ")))
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+		"invalid extension names: "+strings.Join(problems, "; "),
+		"give each extension a unique `name` in its shoplazza.extension.toml; the name identifies the extension, so renaming it creates a new one")
 }

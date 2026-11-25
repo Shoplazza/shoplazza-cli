@@ -159,6 +159,20 @@ func (d *Dashboard) GetExtensionVersions(ctx context.Context, partnerID, clientI
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
 }
 
+// 10b — resolve each local extension's identity by (type, handle) before
+// dev/deploy. Read-only on the server: a "new" status means the caller creates
+// the extension through the existing upsert path. An older Dashboard without
+// this endpoint answers 404; the caller falls back to extension_versions + Diff.
+func (d *Dashboard) ResolveExtensions(ctx context.Context, partnerID, clientID, storeID string, isDev bool, items []ResolveItem) (ResolveResp, error) {
+	var out ResolveResp
+	p := fmt.Sprintf("%s/partners/%s/apps/%s/extensions/resolve", base, partnerID, clientID)
+	body := map[string]any{"is_dev": isDev, "extensions": items}
+	if n, err := strconv.ParseUint(storeID, 10, 64); err == nil {
+		body["store_id"] = n // numeric, like the /deploy body
+	}
+	return out, d.c.PostJSON(ctx, p, body, &out)
+}
+
 // 11 — needs ?store_id so the backend can resolve/create the (dev) store;
 // without it the backend defaults to store 0 and 500s (v1 sent store_id too).
 func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string) (GenerateVersionResp, error) {

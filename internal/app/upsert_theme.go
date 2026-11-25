@@ -121,15 +121,17 @@ func RegisterThemeExtension(ctx context.Context, ext Extension, store *client.Cl
 	return UpsertResult{ExtensionID: extensionID, ExtensionVersion: version, ExtensionVersionID: versionID}, nil
 }
 
-// upsertTheme = RegisterThemeExtension + (create path only) ConnectTheme. Used by
-// app deploy; preserves v1 behavior (update path does NOT connect).
-func upsertTheme(ctx context.Context, ext Extension, store, partner *client.Client, pollInterval time.Duration, maxRetry int) (UpsertResult, *output.ExitError) {
-	update := ext.ExtensionID != "" && ext.ExtensionVersion != ""
+// upsertTheme = RegisterThemeExtension + ConnectTheme when needsConnect. Used by
+// app deploy/dev. The caller decides needsConnect: the server's resolve answer
+// (the theme has no app link yet), or "create path" against an older Dashboard.
+// A theme re-created on another store must NOT connect again — it publishes to
+// the app's existing link.
+func upsertTheme(ctx context.Context, ext Extension, store, partner *client.Client, needsConnect bool, pollInterval time.Duration, maxRetry int) (UpsertResult, *output.ExitError) {
 	r, err := RegisterThemeExtension(ctx, ext, store, pollInterval, maxRetry)
 	if err != nil {
 		return UpsertResult{}, err
 	}
-	if update {
+	if !needsConnect {
 		return r, nil
 	}
 	if cerr := ConnectTheme(ctx, partner, ext.ExtensionName, r.ExtensionID, ThemeConnectionPathApp); cerr != nil {

@@ -26,6 +26,13 @@ type LocalExt struct {
 type Pair struct {
 	Local  LocalExt
 	Remote *Extension
+	// Resolved marks a pair built from extensions/resolve: Remote is always set
+	// and Remote.ExtensionID is authoritative (empty = create it here); the
+	// local toml id is never used as a fallback.
+	Resolved bool
+	// NeedsConnect (resolve path, theme only) asks for the app connection after
+	// the theme is registered. The Diff path connects on create instead.
+	NeedsConnect bool
 }
 
 // Diff matches local extensions to remote extension_versions deterministically

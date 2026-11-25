@@ -208,3 +208,52 @@ func TestScanLocalExtensions_MalformedToml_Validation(t *testing.T) {
 		t.Fatalf("error should name the file, got %q", err.Error())
 	}
 }
+
+func TestValidateLocalHandles(t *testing.T) {
+	tests := []struct {
+		name    string
+		locals  []LocalExt
+		wantErr []string // substrings; nil = valid
+	}{
+		{name: "unique names", locals: []LocalExt{
+			{Dir: "a", Name: "banner", Type: "theme"},
+			{Dir: "b", Name: "banner", Type: "checkout"}, // same name, different type
+			{Dir: "c", Name: "Legacy_v1", Type: "function"},
+		}},
+		{name: "no extensions", locals: nil},
+		{name: "same type duplicate names both dirs", locals: []LocalExt{
+			{Dir: "banner", Name: "banner", Type: "theme"},
+			{Dir: "banner-copy", Name: "banner", Type: "theme"},
+		}, wantErr: []string{`theme extension name "banner"`, "extensions/banner and extensions/banner-copy"}},
+		{name: "empty name", locals: []LocalExt{{Dir: "x", Type: "checkout"}},
+			wantErr: []string{"extensions/x: name is empty"}},
+		{name: "irregular name", locals: []LocalExt{{Dir: "x", Name: "my banner", Type: "theme"}},
+			wantErr: []string{`extensions/x: name "my banner" must match`}},
+		{name: "too long name", locals: []LocalExt{{Dir: "x", Name: strings.Repeat("a", 129), Type: "theme"}},
+			wantErr: []string{"extensions/x: name"}},
+		{name: "all problems reported together", locals: []LocalExt{
+			{Dir: "x", Type: "checkout"},
+			{Dir: "f1", Name: "fn", Type: "function"},
+			{Dir: "f2", Name: "fn", Type: "function"},
+		}, wantErr: []string{"extensions/x: name is empty", "extensions/f1 and extensions/f2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ex := ValidateLocalHandles(tt.locals)
+			if tt.wantErr == nil {
+				if ex != nil {
+					t.Fatalf("ValidateLocalHandles = %v, want nil", ex)
+				}
+				return
+			}
+			if ex == nil || ex.Code != output.ExitValidation {
+				t.Fatalf("ValidateLocalHandles = %v, want validation error", ex)
+			}
+			for _, s := range tt.wantErr {
+				if !strings.Contains(ex.Error(), s) {
+					t.Errorf("error %q missing %q", ex.Error(), s)
+				}
+			}
+		})
+	}
+}

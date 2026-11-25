@@ -99,6 +99,30 @@ type DeployResp struct {
 	Version string `json:"version"`
 	Name    string `json:"name"`
 }
+
+// ResolveItem is one local extension sent to extensions/resolve.
+type ResolveItem struct {
+	Type    string `json:"type"`
+	Handle  string `json:"handle"`
+	LocalID string `json:"local_id"`
+}
+
+// ResolvedExt is one extensions/resolve result. ExtensionID is the id to use
+// for this run; empty means "create it here" (status "new", or a theme whose
+// private source does not exist on the current store yet).
+type ResolvedExt struct {
+	Type         string `json:"type"`
+	Handle       string `json:"handle"`
+	Status       string `json:"status"` // registered | new
+	ExtensionID  string `json:"extension_id"`
+	NeedsConnect bool   `json:"needs_connect"`
+	LocalIDStale bool   `json:"local_id_stale"`
+}
+
+type ResolveResp struct {
+	Extensions []ResolvedExt `json:"extensions"`
+}
+
 type GenerateVersionResp struct {
 	AppVersion string      `json:"app_version"`
 	Extensions []Extension `json:"extensions"`

@@ -91,6 +91,11 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 			if scanErr != nil {
 				return scanErr
 			}
+			// The extension name is its identity on the server: reject empty,
+			// malformed or same-type duplicate names before anything is built.
+			if vErr := app.ValidateLocalHandles(locals); vErr != nil {
+				return vErr
+			}
 			// v1-compat: warn + drop ids for extensions whose legacy config names a
 			// different app than the one being deployed to.
 			locals = reconcileExtensionApps(warnWriter(f), locals, cid)
@@ -105,6 +110,7 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 				StoreID:     storeID,
 				ProjectRoot: p.Root,
 				Locals:      locals,
+				Warn:        cmd.ErrOrStderr(),
 				Progress:    output.NewProgress(cmd.ErrOrStderr()),
 				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
 					return app.BuildArtifactFor(ctx, p.Root, l, debug)
