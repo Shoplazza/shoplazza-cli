@@ -548,6 +548,24 @@ func TestDevReport_ThemeDevOnly(t *testing.T) {
 	}
 }
 
+// TestDevReport_ThemeDevVersionMissing: a registered theme whose dev version
+// the server does not list fails instead of reporting an empty version.
+func TestDevReport_ThemeDevVersionMissing(t *testing.T) {
+	local := LocalExt{Dir: "th", Name: "th", Type: "theme", ExtensionID: "th-2"}
+	f := &resolveFake{
+		resolveBody: resolved("theme", "th", "registered", "th-2", false, false),
+		remotes:     []any{map[string]any{"extension_id": "th-1", "extension_type": "theme", "extension_version": "1.0.4"}},
+	}
+	srv := f.server(t)
+	_, ex := DevReport(context.Background(), resolveDeps(t, srv, newResolveProject(t, local), local, nil), "https://tun", "/auth", "/cb")
+	if ex == nil || ex.Code != output.ExitAPI || !strings.Contains(ex.Error(), "th-2 has no dev version") {
+		t.Fatalf("DevReport err = %v, want an API error naming th-2", ex)
+	}
+	if f.called("dev") {
+		t.Fatal("/dev must not be called with an unknown version")
+	}
+}
+
 // TestDeploy_StoreSwitchNotice: when resolve reports an origin store other than
 // the current one, stderr says what stays behind on the origin store.
 func TestDeploy_StoreSwitchNotice(t *testing.T) {

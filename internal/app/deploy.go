@@ -536,5 +536,10 @@ func (v *devThemeVersions) of(ctx context.Context, deps DeployDeps, p Pair, extI
 			v.byID[e.ExtensionID] = e
 		}
 	}
-	return v.byID[extID], nil
+	e, ok := v.byID[extID]
+	if !ok {
+		return Extension{}, output.Errorf(output.ExitAPI, output.TypeAPI,
+			"theme extension %s has no dev version on the server", extID)
+	}
+	return e, nil
 }
