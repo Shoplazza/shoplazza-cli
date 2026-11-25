@@ -120,7 +120,6 @@ func TestNewFilter_NestedPathSkippedWithNote(t *testing.T) {
 	}
 }
 
-
 // devDocServer answers dev-doc calls, failing the paths in fail, and records
 // "METHOD location" per call plus whether a full dev-doctree push happened.
 type devDocServer struct {
@@ -170,6 +169,7 @@ func TestSyncBatch(t *testing.T) {
 	cases := []struct {
 		name        string
 		files       map[string][]byte
+		synced      map[string][]byte // recorded as already pushed
 		changes     []watch.Change
 		failLocs    map[string]bool
 		wantCalls   int
@@ -187,6 +187,16 @@ func TestSyncBatch(t *testing.T) {
 			files:     map[string][]byte{"assets/logo.png": binary, "blocks/a.liquid": []byte("a")},
 			changes:   []watch.Change{{Op: watch.OpUpdate, RelPath: "assets/logo.png"}, {Op: watch.OpUpdate, RelPath: "blocks/a.liquid"}},
 			wantCalls: 1, wantDoctree: 1, wantRefresh: true},
+		{name: "unchanged binary file is skipped",
+			files:     map[string][]byte{"assets/logo.png": binary, "blocks/a.liquid": []byte("a")},
+			synced:    map[string][]byte{"assets/logo.png": binary},
+			changes:   []watch.Change{{Op: watch.OpUpdate, RelPath: "assets/logo.png"}, {Op: watch.OpUpdate, RelPath: "blocks/a.liquid"}},
+			wantCalls: 1, wantRefresh: true},
+		{name: "changed binary file still re-pushes",
+			files:       map[string][]byte{"assets/logo.png": binary},
+			synced:      map[string][]byte{"assets/logo.png": {0xff}},
+			changes:     []watch.Change{{Op: watch.OpUpdate, RelPath: "assets/logo.png"}},
+			wantDoctree: 1, wantRefresh: true},
 		{name: "too many failures re-push the whole tree",
 			files: map[string][]byte{"blocks/1.liquid": []byte("1"), "blocks/2.liquid": []byte("2"),
 				"blocks/3.liquid": []byte("3"), "blocks/4.liquid": []byte("4")},
@@ -214,8 +224,12 @@ func TestSyncBatch(t *testing.T) {
 			srv := httptest.NewServer(s.handler(t))
 			defer srv.Close()
 			var log strings.Builder
+			dedup := doc.NewDeduper()
+			for rel, b := range tc.synced {
+				dedup.Record(rel, b)
+			}
 			tg := Target{Store: client.New(srv.URL), HTTPClient: srv.Client(), ExtensionID: "tex_1", Name: "banner",
-				SrcDir: src, OutDir: t.TempDir(), Dedup: doc.NewDeduper(), Filter: NewFilter(&log)}
+				SrcDir: src, OutDir: t.TempDir(), Dedup: dedup, Filter: NewFilter(&log)}
 			got := SyncBatch(context.Background(), tg, tc.changes, &log)
 			if got != tc.wantRefresh {
 				t.Errorf("refresh = %v, want %v (log %q)", got, tc.wantRefresh, log.String())
@@ -228,3 +242,49 @@ func TestSyncBatch(t *testing.T) {
 }
 
 func jsonDecode(r *http.Request, v any) error { return json.NewDecoder(r.Body).Decode(v) }
+
+// TestPushFull_RemovesZip: the zip of a full re-push is removed whether the
+// push succeeds or fails.
+func TestPushFull_RemovesZip(t *testing.T) {
+	cases := []struct {
+		name    string
+		failAt  string // path suffix answering 500; "" = success
+		wantErr bool
+	}{
+		{name: "success"},
+		{name: "upload sign fails", failAt: "/file/sign", wantErr: true},
+		{name: "dev-doctree fails", failAt: "/dev-doctree", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(src, "blocks"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(src, "blocks", "a.liquid"), []byte("a"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			s := &devDocServer{}
+			ok := s.handler(t)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.failAt != "" && strings.HasSuffix(r.URL.Path, tc.failAt) {
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = w.Write([]byte(`{"message":"boom"}`))
+					return
+				}
+				ok(w, r)
+			}))
+			defer srv.Close()
+			out := t.TempDir()
+			tg := Target{Store: client.New(srv.URL), HTTPClient: srv.Client(), ExtensionID: "tex_1", Name: "banner",
+				SrcDir: src, OutDir: out, MaxPolls: 1}
+			if ex := PushFull(context.Background(), tg); (ex != nil) != tc.wantErr {
+				t.Fatalf("PushFull = %v, wantErr %v", ex, tc.wantErr)
+			}
+			left, _ := filepath.Glob(filepath.Join(out, "*.zip"))
+			if len(left) != 0 {
+				t.Fatalf("zip left behind: %v", left)
+			}
+		})
+	}
+}

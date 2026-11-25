@@ -106,13 +106,15 @@ func syncFile(ctx context.Context, store *client.Client, extensionID, srcDir, op
 			_, _ = fmt.Fprintf(errW, "read %s: %v\n", rel, rErr)
 			return syncFailed
 		}
+		// Checked first so an unchanged binary file (a metadata-only event)
+		// does not force a full re-push.
+		if dedup.Unchanged(rel, content) {
+			return syncUnchanged
+		}
 		// Invalid UTF-8 (binary asset) must NEVER ride the JSON dev-doc body —
 		// every non-UTF-8 byte would be mangled to U+FFFD on the wire.
 		if !utf8.Valid(content) {
 			return syncBinary
-		}
-		if dedup.Unchanged(rel, content) {
-			return syncUnchanged
 		}
 		// Upsert: PATCH, and create-on-missing. The watcher can't reliably tell
 		// create from update for atomic-save editors, and the bulk dev-doctree push
@@ -199,6 +201,7 @@ func PushFull(ctx context.Context, t Target) *output.ExitError {
 	if err != nil {
 		return output.ErrInternal("zip theme extension %q: %v", t.Name, err)
 	}
+	defer func() { _ = os.Remove(zipPath) }()
 	httpc := t.HTTPClient
 	if httpc == nil {
 		httpc = &http.Client{Timeout: uploadTimeout}
@@ -208,6 +211,5 @@ func PushFull(ctx context.Context, t Target) *output.ExitError {
 	if ex != nil {
 		return ex
 	}
-	_ = os.Remove(zipPath)
 	return app.PushDevDoctree(ctx, t.Store, t.ExtensionID, resourceURL, t.PollInterval, t.MaxPolls)
 }
