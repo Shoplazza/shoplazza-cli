@@ -53,6 +53,17 @@ func changeOp(op fsnotify.Op) string {
 	return ""
 }
 
+// mergeOp folds a new event into the one still pending for the same path. A
+// pending Create survives later Write/Chmod events (a new file's content write
+// would otherwise turn it into an update); Remove/Rename still win.
+func mergeOp(prev fsnotify.Op, hasPrev bool, next fsnotify.Op) fsnotify.Op {
+	if hasPrev && prev&fsnotify.Create == fsnotify.Create &&
+		next&(fsnotify.Remove|fsnotify.Rename) == 0 {
+		return prev | next
+	}
+	return next
+}
+
 // Callback holds the event handlers. Each fires sequentially from one internal
 // goroutine, so keep them quick or events may be dropped. The same relPath may
 // fire 1-3 times within the debounce window on editor save-then-rename. OnError
@@ -140,7 +151,8 @@ func Watch(srcDir string, opts WatchOptions, cb Callback) (func(), error) {
 					}
 				}
 				mu.Lock()
-				pendingMap[relSlash] = pending{op: ev.Op, t: time.Now()}
+				prev, ok := pendingMap[relSlash]
+				pendingMap[relSlash] = pending{op: mergeOp(prev.op, ok, ev.Op), t: time.Now()}
 				mu.Unlock()
 			case <-ticker.C:
 				now := time.Now()
