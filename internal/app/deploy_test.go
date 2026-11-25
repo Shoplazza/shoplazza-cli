@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -974,5 +975,85 @@ func TestDeploy_UpsertFailure_NamesExtension(t *testing.T) {
 	}
 	if ex.Detail == nil || !strings.Contains(ex.Detail.Message, "co") {
 		t.Fatalf("deploy error must name the failing extension; message = %q", ex.Error())
+	}
+}
+
+// deployOnlyServer answers version/generate and /deploy for a no-extension
+// deploy, recording the /deploy body.
+func deployOnlyServer(t *testing.T, deployResp map[string]any, gotBody *map[string]any) *Dashboard {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "1.3.0", "extensions": []any{}}})
+	})
+	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(gotBody)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": deployResp})
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return NewDashboard(client.New(srv.URL), "ptok")
+}
+
+func TestDeploy_NoRelease_SendsReleaseFalse(t *testing.T) {
+	cases := []struct {
+		name        string
+		noRelease   bool
+		resp        map[string]any
+		wantRelease any // nil = key absent
+		wantWarn    bool
+	}{
+		{"default sends no release key", false, map[string]any{"version": "1.3.0", "released": true}, nil, false},
+		{"no-release sends release=false", true, map[string]any{"version": "1.3.0", "released": false}, false, false},
+		{"old server ignores no-release", true, map[string]any{}, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]any
+			var warn bytes.Buffer
+			d := deployOnlyServer(t, tc.resp, &body)
+			_, ex := Deploy(context.Background(), DeployDeps{
+				Dashboard: d, PartnerID: "p1", ClientID: "cid_1", StoreID: "1", NoRelease: tc.noRelease, Warn: &warn,
+			})
+			if ex != nil {
+				t.Fatalf("Deploy: %v", ex)
+			}
+			got, present := body["release"]
+			if tc.wantRelease == nil && present {
+				t.Fatalf("release key must be absent, body = %v", body)
+			}
+			if tc.wantRelease != nil && got != tc.wantRelease {
+				t.Fatalf("release = %#v, want %#v", got, tc.wantRelease)
+			}
+			if _, present := body["partial"]; present {
+				t.Fatalf("a whole-app deploy must not send partial, body = %v", body)
+			}
+			if gotWarn := strings.Contains(warn.String(), "does not support --no-release"); gotWarn != tc.wantWarn {
+				t.Fatalf("warning = %q, want warning=%v", warn.String(), tc.wantWarn)
+			}
+		})
+	}
+}
+
+func TestDeploy_PartialFailure_NamesExtension(t *testing.T) {
+	var body map[string]any
+	d := deployOnlyServer(t, map[string]any{"version": "1.3.0", "released": true, "release": map[string]any{
+		"id": "742", "version": "1.3.0", "status": "partial_failed",
+		"items": []any{
+			map[string]any{"type": "checkout", "handle": "upsell", "status": "succeeded"},
+			map[string]any{"type": "theme", "handle": "banner", "status": "failed",
+				"error": map[string]any{"code": "extension_publish_failed", "message": "not linked"}},
+		},
+	}}, &body)
+	res, ex := Deploy(context.Background(), DeployDeps{Dashboard: d, PartnerID: "p1", ClientID: "cid_1", StoreID: "1"})
+	if ex == nil || ex.Code != output.ExitAPI {
+		t.Fatalf("expected ExitAPI on partial_failed, got %v", ex)
+	}
+	msg := ex.Error()
+	if !strings.Contains(msg, "theme banner (extension_publish_failed)") || strings.Contains(msg, "upsell") {
+		t.Fatalf("message must name only the failed extension and its code: %q", msg)
+	}
+	if res.Release == nil || res.Release.ID != "742" {
+		t.Fatalf("result must carry the release, got %+v", res.Release)
 	}
 }

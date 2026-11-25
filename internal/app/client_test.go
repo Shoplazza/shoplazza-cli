@@ -94,7 +94,7 @@ func TestExtensionDeploy_StoreIDIsJSONNumber(t *testing.T) {
 
 	d := NewDashboard(client.New(srv.URL), "ptok")
 	if _, err := d.ExtensionDeploy(context.Background(), "p1", "cid_1", "365580",
-		map[string]any{"version": "1.0.0", "extensions": []any{}}); err != nil {
+		map[string]any{"version": "1.0.0", "extensions": []any{}}, DeployOptions{}); err != nil {
 		t.Fatalf("ExtensionDeploy: %v", err)
 	}
 	// encoding/json decodes a JSON number into float64; a string would decode to
@@ -161,5 +161,33 @@ func TestDashboard_UpdateApp_PatchesGivenKeysOnly(t *testing.T) {
 	}
 	if out.AppURL != "https://n.dev/auth" || out.RedirectURL != "https://old.dev/cb" || out.PartnerID != "p1" {
 		t.Fatalf("out = %+v", out)
+	}
+}
+
+func TestDeployRequestBody_ReleaseSwitches(t *testing.T) {
+	cases := []struct {
+		name        string
+		opts        DeployOptions
+		wantRelease any // nil = key absent
+		wantPartial any
+	}{
+		{"default body unchanged", DeployOptions{}, nil, nil},
+		{"no-release", DeployOptions{NoRelease: true}, false, nil},
+		{"partial release", DeployOptions{Partial: true}, nil, true},
+		{"partial, register only", DeployOptions{NoRelease: true, Partial: true}, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := deployRequestBody(map[string]any{"version": "1.0.0"}, "1", tc.opts)
+			for key, want := range map[string]any{"release": tc.wantRelease, "partial": tc.wantPartial} {
+				got, present := b[key]
+				if want == nil && present {
+					t.Fatalf("%s must be absent, body = %v", key, b)
+				}
+				if want != nil && got != want {
+					t.Fatalf("%s = %#v, want %#v", key, got, want)
+				}
+			}
+		})
 	}
 }

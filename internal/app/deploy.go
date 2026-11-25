@@ -37,6 +37,8 @@ type DeployDeps struct {
 	Locals        []LocalExt
 	BuildArtifact func(ctx context.Context, l LocalExt) (string, *output.ExitError)
 	IsDev         bool
+	// NoRelease registers the new version without releasing it to stores.
+	NoRelease bool
 	// ThemePollInterval/MaxRetry drive upsertTheme's task polling. Zero values
 	// default to v1's 1s / 10 (tests inject fast values).
 	ThemePollInterval time.Duration
@@ -63,6 +65,10 @@ type DeployedExt struct {
 type DeployResult struct {
 	Version    string        `json:"version"`
 	Extensions []DeployedExt `json:"extensions"`
+	// Released/Release echo the server's release result; both are absent from
+	// servers without release orchestration.
+	Released *bool    `json:"released,omitempty"`
+	Release  *Release `json:"release,omitempty"`
 }
 
 // Deploy runs the chain: remote extension_versions -> diff -> per-type build ->
@@ -89,12 +95,25 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 	}
 	appPayload := map[string]any{"version": appVersion, "extensions": exts}
 	depStep := deps.Progress.Begin("Deploying app")
-	if _, err := deps.Dashboard.ExtensionDeploy(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, appPayload); err != nil {
+	resp, err := deps.Dashboard.ExtensionDeploy(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, appPayload,
+		DeployOptions{NoRelease: deps.NoRelease})
+	if err != nil {
 		depStep.Fail()
 		return DeployResult{}, apiOrInternal(err)
 	}
 	depStep.Done()
-	return DeployResult{Version: appVersion, Extensions: deployed}, nil
+	res := DeployResult{Version: appVersion, Extensions: deployed, Released: resp.Released, Release: resp.Release}
+	return res, CheckDeployRelease(resp, deps.NoRelease, deps.Warn)
+}
+
+// CheckDeployRelease applies the release exit-code rule to a /deploy response.
+// A server without release orchestration sends no "released" field and always
+// releases, so a --no-release request gets a stderr warning that it did.
+func CheckDeployRelease(resp DeployResp, noRelease bool, warn io.Writer) *output.ExitError {
+	if resp.Released == nil && noRelease && warn != nil {
+		fmt.Fprintln(warn, "warning: the server does not support --no-release; this version has been released")
+	}
+	return ReleaseOutcome(resp.Release, warn)
 }
 
 // matchExtensions pairs each local extension with its server identity. It asks

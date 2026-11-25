@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strconv"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
@@ -128,11 +129,33 @@ func (d *Dashboard) ExtensionDev(ctx context.Context, partnerID, clientID, store
 	return out, d.c.PostJSON(ctx, p, deployBody(appPayload, storeID), &out)
 }
 
+// DeployOptions are the /deploy switches beyond the app payload.
+type DeployOptions struct {
+	// NoRelease registers the version without releasing it to stores.
+	NoRelease bool
+	// Partial builds the new app version on top of the released one, replacing
+	// or adding only the extensions in the payload (`app function release`).
+	Partial bool
+}
+
 // 9
-func (d *Dashboard) ExtensionDeploy(ctx context.Context, partnerID, clientID, storeID string, appPayload any) (DeployResp, error) {
+func (d *Dashboard) ExtensionDeploy(ctx context.Context, partnerID, clientID, storeID string, appPayload any, opts DeployOptions) (DeployResp, error) {
 	var out DeployResp
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/deploy", base, partnerID, clientID)
-	return out, d.c.PostJSON(ctx, p, deployBody(appPayload, storeID), &out)
+	return out, d.c.PostJSON(ctx, p, deployRequestBody(appPayload, storeID, opts), &out)
+}
+
+// deployRequestBody adds the release switches to deployBody. Both keys are sent
+// only when set, so a default deploy sends exactly the body older servers know.
+func deployRequestBody(appPayload any, storeID string, opts DeployOptions) map[string]any {
+	body := deployBody(appPayload, storeID)
+	if opts.NoRelease {
+		body["release"] = false
+	}
+	if opts.Partial {
+		body["partial"] = true
+	}
+	return body
 }
 
 // deployBody builds the /deploy and /dev request body. v1 (cli.js
@@ -191,4 +214,37 @@ func (d *Dashboard) GetVersions(ctx context.Context, partnerID, clientID string,
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/versions", base, partnerID, clientID)
 	q := map[string]any{"offset": offset, "limit": limit}
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
+}
+
+func (d *Dashboard) releasesPath(partnerID, clientID string) string {
+	return fmt.Sprintf("%s/partners/%s/apps/%s/releases", base, partnerID, clientID)
+}
+
+// 13 — release (or roll back to) an existing app version.
+func (d *Dashboard) CreateRelease(ctx context.Context, partnerID, clientID, version string) (Release, error) {
+	var out ReleaseResp
+	err := d.c.PostJSON(ctx, d.releasesPath(partnerID, clientID), map[string]any{"version": version}, &out)
+	return out.Release, err
+}
+
+// 14
+func (d *Dashboard) GetReleases(ctx context.Context, partnerID, clientID string, offset, limit int) (ReleasesResp, error) {
+	var out ReleasesResp
+	q := map[string]any{"offset": offset, "limit": limit}
+	return out, d.c.GetJSONWithQuery(ctx, d.releasesPath(partnerID, clientID), q, &out)
+}
+
+// 15
+func (d *Dashboard) GetRelease(ctx context.Context, partnerID, clientID, releaseID string) (Release, error) {
+	var out ReleaseResp
+	err := d.c.GetJSON(ctx, d.releasesPath(partnerID, clientID)+"/"+url.PathEscape(releaseID), &out)
+	return out.Release, err
+}
+
+// 16 — redo only the failed extensions and stores of a release.
+func (d *Dashboard) RetryRelease(ctx context.Context, partnerID, clientID, releaseID string) (Release, error) {
+	var out ReleaseResp
+	p := d.releasesPath(partnerID, clientID) + "/" + url.PathEscape(releaseID) + "/retry"
+	err := d.c.PostJSON(ctx, p, nil, &out)
+	return out.Release, err
 }

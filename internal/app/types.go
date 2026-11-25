@@ -101,6 +101,61 @@ type ExtensionsResp struct {
 type DeployResp struct {
 	Version string `json:"version"`
 	Name    string `json:"name"`
+	// Released is nil when the server predates release orchestration (it then
+	// always releases and sends neither field).
+	Released *bool    `json:"released"`
+	Release  *Release `json:"release"`
+}
+
+// Release statuses reported by the releases endpoints.
+const (
+	ReleasePending       = "pending"
+	ReleaseRunning       = "running"
+	ReleaseSucceeded     = "succeeded"
+	ReleasePartialFailed = "partial_failed"
+	ReleaseFailed        = "failed"
+)
+
+// Release is one release of an app version: every extension the release
+// activates or deactivates, with its own result.
+type Release struct {
+	ID      flexStr       `json:"id"`
+	Version string        `json:"version"`
+	Status  string        `json:"status"`
+	Source  string        `json:"source,omitempty"`
+	Attempt int           `json:"attempt,omitempty"`
+	Items   []ReleaseItem `json:"items"`
+}
+
+type ReleaseItem struct {
+	Type        string         `json:"type"`
+	Handle      string         `json:"handle"`
+	ExtensionID string         `json:"extension_id"`
+	Version     string         `json:"version"`
+	Action      string         `json:"action,omitempty"` // activate | deactivate
+	Status      string         `json:"status"`           // pending|running|binding|succeeded|failed
+	Error       *ReleaseError  `json:"error,omitempty"`
+	Stores      *ReleaseStores `json:"stores,omitempty"` // installed-store progress (function, new checkout)
+}
+
+type ReleaseError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type ReleaseStores struct {
+	Total     int `json:"total"`
+	Succeeded int `json:"succeeded"`
+	Failed    int `json:"failed"`
+}
+
+type ReleaseResp struct {
+	Release Release `json:"release"`
+}
+
+type ReleasesResp struct {
+	Releases []Release `json:"releases"`
+	HasMore  bool      `json:"has_more"`
 }
 
 // ResolveItem is one local extension sent to extensions/resolve.
@@ -134,8 +189,9 @@ type GenerateVersionResp struct {
 	Extensions []Extension `json:"extensions"`
 }
 type VersionItem struct {
-	ID      int    `json:"id"`
-	Version string `json:"version"`
+	ID        int    `json:"id"`
+	Version   string `json:"version"`
+	IsCurrent bool   `json:"is_current"` // the version currently released to stores
 }
 type VersionsResp struct {
 	Versions []VersionItem `json:"versions"`
