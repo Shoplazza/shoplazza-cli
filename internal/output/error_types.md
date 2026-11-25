@@ -17,7 +17,8 @@ new types may be introduced.
 | v1 error source                                          | v2 type      | code | notes                                       |
 |----------------------------------------------------------|--------------|------|---------------------------------------------|
 | not authenticated / keychain miss / OAuth refresh fail   | auth         | 3    | hint runs `shoplazza auth login`            |
-| HTTP 401 / 403                                           | auth         | 3    | token-class regardless of message           |
+| HTTP 401 / 403 with no code or a login/scope code         | auth         | 3    | `PermissionDenied`, `PermissionDenied.ScopeNotGranted`, `Unauthorized*` |
+| HTTP 403 with any other code (e.g. extension not owned)  | api          | 1    | server's own hint shown, no re-login hint   |
 | flag/arg validation (`--theme-id` missing, format error) | validation   | 2    | local; immediate                            |
 | HTTP 400 / 422 server-side business validation           | validation   | 2    | service rejected user input                 |
 | local-path validation (ParseThemeFile, .themeignore)     | validation   | 2    | local guard                                 |

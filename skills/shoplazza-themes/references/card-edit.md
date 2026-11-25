@@ -158,6 +158,6 @@ re-read shows (field `label`s, old → new), not what was sent. `success` but th
 | `the edit was promoted to the theme draft but publishing failed: …`, `promoted:true, published:false` | Saved, not live | Don't redo ops; retry publish alone, as the hint says: `themes publish --params '{"theme_id":"<theme_id>"}'` (plus the hint's `--data` on a funnel page) once (same consent) |
 | 404 `b_record_not_found` on a call with `--session` | `-t` isn't the theme the session was opened on | Pass that theme's id |
 | `b_invalid_themeid` | `-t` doesn't match the session, or the session is gone | Check `-t` is the session's theme; if it is, handle it as the next row |
-| 403 `b_invalid_request` (hint says log in again) or `SESSION_NOT_FOUND` | Session unknown or expired — not an auth problem | Tell the user its drafts are gone; with their OK, open a new session (`+page` without `--session`) and redo the changes |
+| 403 `b_invalid_request` or `SESSION_NOT_FOUND` | Session unknown or expired — not an auth problem | Tell the user its drafts are gone; with their OK, open a new session (`+page` without `--session`) and redo the changes |
 | 5xx / timeout | Unknown whether it applied | Re-read first; resend only what didn't land, once |
 

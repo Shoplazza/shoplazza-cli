@@ -322,3 +322,113 @@ func TestErrInternal_ExitCodeAndMessage(t *testing.T) {
 		t.Errorf("message should contain 'boom': %s", err.Error())
 	}
 }
+
+// A 403 is a login problem only when it carries no code or a login/scope code;
+// any other code (e.g. an extension created by another store) is a business
+// refusal shown as an api error with the server's own hint.
+func TestErrAPI_403Classification(t *testing.T) {
+	const reLogin = "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission."
+	cases := []struct {
+		name     string
+		body     string
+		wantExit int
+		wantType string
+		wantHint string
+	}{
+		{"no code", `{"message":"forbidden"}`, output.ExitAuth, output.TypeAuth, reLogin},
+		{"empty body", ``, output.ExitAuth, output.TypeAuth, reLogin},
+		{"generic PermissionDenied", `{"code":"PermissionDenied","message":"forbidden"}`, output.ExitAuth, output.TypeAuth, reLogin},
+		{"scope not granted", `{"code":"PermissionDenied.ScopeNotGranted","message":"missing scope"}`, output.ExitAuth, output.TypeAuth, reLogin},
+		{"unauthorized class", `{"code":"Unauthorized.InvalidToken","message":"bad token"}`, output.ExitAuth, output.TypeAuth, reLogin},
+		{"server hint ignored on login 403", `{"code":"PermissionDenied","message":"forbidden","hint":"x"}`, output.ExitAuth, output.TypeAuth, reLogin},
+		{"extension not owned", `{"code":"PermissionDenied.ExtensionNotOwned","message":"extension belongs to another store","hint":"run app dev on the store that created it, or recreate the extension"}`,
+			output.ExitAPI, output.TypeAPI, "run app dev on the store that created it, or recreate the extension"},
+		{"other business code without hint", `{"code":"b_invalid_request","message":"session expired"}`, output.ExitAPI, output.TypeAPI, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := output.ErrAPI(403, c.body, "req-1")
+			if err.Code != c.wantExit || err.Detail.Type != c.wantType {
+				t.Errorf("exit/type = %d/%s, want %d/%s", err.Code, err.Detail.Type, c.wantExit, c.wantType)
+			}
+			if err.Detail.Hint != c.wantHint {
+				t.Errorf("Hint = %q, want %q", err.Detail.Hint, c.wantHint)
+			}
+			if ctx := err.Detail.Detail; ctx == nil || ctx.StatusCode != 403 || ctx.RequestID != "req-1" {
+				t.Errorf("context = %+v", ctx)
+			}
+		})
+	}
+}
+
+// Optional hint / extension fields from the server: the hint is surfaced, the
+// extension name prefixes the message and the reference lands in
+// error.extension; when absent, behaviour is unchanged.
+func TestErrAPI_HintAndExtension(t *testing.T) {
+	cases := []struct {
+		name        string
+		status      int
+		body        string
+		wantMsg     string
+		wantHint    string
+		wantCode    string
+		wantExtJSON string // "" = no error.extension
+	}{
+		{"422 with extension and hint", 422,
+			`{"code":"UnprocessableEntity.ExtensionPublishFailed","message":"publish failed","hint":"fix it","extension":{"type":"checkout","handle":"my-ext","id":"e-1"}}`,
+			`extension "my-ext" (checkout): publish failed`, "fix it", "UnprocessableEntity.ExtensionPublishFailed",
+			`{"type":"checkout","handle":"my-ext","id":"e-1"}`},
+		{"404 extension without handle uses id", 404,
+			`{"code":"ResourceNotFound.ExtensionVersion","message":"version not found","extension":{"type":"function","id":123456789012345678}}`,
+			`extension "123456789012345678" (function): version not found`, "", "ResourceNotFound.ExtensionVersion",
+			`{"type":"function","id":123456789012345678}`},
+		{"5xx keeps server message and extension", 500,
+			`{"code":"UnknownError","message":"boom","extension":{"handle":"fn-a"}}`,
+			`extension "fn-a": boom`, "", "UnknownError", `{"handle":"fn-a"}`},
+		{"403 not owned names extension", 403,
+			`{"code":"PermissionDenied.ExtensionNotOwned","message":"not owned","hint":"h","extension":{"type":"theme","handle":"t-ext","id":"x"}}`,
+			`extension "t-ext" (theme): not owned`, "h", "PermissionDenied.ExtensionNotOwned",
+			`{"type":"theme","handle":"t-ext","id":"x"}`},
+		{"old server: no new fields", 422, `{"code":"UnprocessableEntity","message":"bad"}`, "bad", "", "UnprocessableEntity", ""},
+		{"null extension ignored", 422, `{"message":"bad","extension":null}`, "bad", "", "", ""},
+		{"empty extension ignored", 422, `{"message":"bad","extension":{}}`, "bad", "", "", ""},
+		{"null id ignored", 422, `{"message":"bad","extension":{"id":null}}`, "bad", "", "", ""},
+		{"malformed hint/extension still parse message", 422, `{"code":"X","message":"bad","hint":1,"extension":"oops"}`, "bad", "", "X", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := output.ErrAPI(c.status, c.body, "")
+			if err.Detail.Message != c.wantMsg {
+				t.Errorf("Message = %q, want %q", err.Detail.Message, c.wantMsg)
+			}
+			if err.Detail.Hint != c.wantHint {
+				t.Errorf("Hint = %q, want %q", err.Detail.Hint, c.wantHint)
+			}
+			if err.Detail.Code != c.wantCode {
+				t.Errorf("Code = %q, want %q", err.Detail.Code, c.wantCode)
+			}
+			var buf bytes.Buffer
+			output.WriteErrorEnvelope(&buf, err)
+			var env struct {
+				Error map[string]json.RawMessage `json:"error"`
+			}
+			if jsonErr := json.Unmarshal(buf.Bytes(), &env); jsonErr != nil {
+				t.Fatalf("envelope not JSON: %v\n%s", jsonErr, buf.String())
+			}
+			got := string(env.Error["extension"])
+			if c.wantExtJSON == "" {
+				if got != "" {
+					t.Errorf("error.extension = %s, want absent", got)
+				}
+				return
+			}
+			var compact bytes.Buffer
+			if cErr := json.Compact(&compact, env.Error["extension"]); cErr != nil {
+				t.Fatalf("compact: %v", cErr)
+			}
+			if compact.String() != c.wantExtJSON {
+				t.Errorf("error.extension = %s, want %s", compact.String(), c.wantExtJSON)
+			}
+		})
+	}
+}

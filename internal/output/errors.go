@@ -198,34 +198,59 @@ func ErrInternal(format string, args ...any) *ExitError {
 	return Errorf(ExitInternal, TypeInternal, format, args...)
 }
 
+// Server error codes that a 403 may carry and still mean "your login/scope is
+// insufficient". A 403 with any other non-empty code is a business refusal
+// (e.g. an extension owned by another store) and is shown as a plain API error.
+const (
+	codePermissionDenied  = "PermissionDenied"
+	codeScopeNotGranted   = "PermissionDenied.ScopeNotGranted"
+	codeUnauthorizedClass = "Unauthorized"
+)
+
+// isLoginForbidden reports whether a 403 with the given server code should be
+// read as a login/scope problem: no code at all (older servers, store APIs) or
+// one of the login-class codes.
+func isLoginForbidden(code string) bool {
+	return code == "" || code == codePermissionDenied || code == codeScopeNotGranted ||
+		code == codeUnauthorizedClass || strings.HasPrefix(code, codeUnauthorizedClass+".")
+}
+
 // ErrAPI creates an api-class ExitError from a non-2xx store API response: as
-// ErrHTTP, except that 403 is reclassified to auth-class with a re-login hint.
-// statusCode + requestID land in error.detail for triage.
+// ErrHTTP, except that a login-class 403 (no code, or a login/scope code) is
+// reclassified to auth-class with a re-login hint. Any other 403 stays
+// api-class and shows the server's own hint. statusCode + requestID land in
+// error.detail for triage.
 func ErrAPI(statusCode int, body, requestID string) *ExitError {
 	if statusCode == 403 {
-		code, msg := parseAPIErrorBody(body)
+		b := parseAPIErrorBody(body)
+		if !isLoginForbidden(b.Code) {
+			return ErrHTTP(statusCode, body, requestID)
+		}
+		msg := b.Message
 		if msg == "" {
 			msg = "forbidden — your access token lacks the required scope"
 		}
-		return &ExitError{
+		return withExtension(&ExitError{
 			Code: ExitAuth,
 			Detail: &ErrDetail{
 				Type:    TypeAuth,
-				Code:    code,
+				Code:    b.Code,
 				Message: msg,
 				Hint:    "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission.",
 				Detail:  newErrorContext(statusCode, requestID),
 			},
-		}
+		}, b.Extension)
 	}
 	return ErrHTTP(statusCode, body, requestID)
 }
 
 // ErrHTTP creates an api-class ExitError from a non-2xx response of a service
 // that needs no login, so a 403 stays api-class. The message is the
-// server-parsed one, else the raw body (serverErrorMessage for a 5xx).
+// server-parsed one, else the raw body (serverErrorMessage for a 5xx). A
+// server-supplied hint and extension reference are carried through.
 func ErrHTTP(statusCode int, body, requestID string) *ExitError {
-	code, msg := parseAPIErrorBody(body)
+	b := parseAPIErrorBody(body)
+	msg := b.Message
 	ctx := newErrorContext(statusCode, requestID)
 
 	if statusCode >= 500 {
@@ -234,10 +259,10 @@ func ErrHTTP(statusCode int, body, requestID string) *ExitError {
 		if msg == "" {
 			msg = serverErrorMessage
 		}
-		return &ExitError{
+		return withExtension(&ExitError{
 			Code:   ExitAPI,
-			Detail: &ErrDetail{Type: TypeAPI, Code: code, Message: msg, Detail: ctx},
-		}
+			Detail: &ErrDetail{Type: TypeAPI, Code: b.Code, Message: msg, Hint: b.Hint, Detail: ctx},
+		}, b.Extension)
 	}
 
 	if msg == "" {
@@ -245,17 +270,61 @@ func ErrHTTP(statusCode int, body, requestID string) *ExitError {
 			msg = fmt.Sprintf("request failed with status %d", statusCode)
 		}
 	}
-	return &ExitError{
+	return withExtension(&ExitError{
 		Code:   ExitAPI,
-		Detail: &ErrDetail{Type: TypeAPI, Code: code, Message: msg, Detail: ctx},
+		Detail: &ErrDetail{Type: TypeAPI, Code: b.Code, Message: msg, Hint: b.Hint, Detail: ctx},
+	}, b.Extension)
+}
+
+// ExtensionRef names the app extension a server error is about. It is echoed
+// as error.extension in the envelope and its name prefixes the message.
+type ExtensionRef struct {
+	Type   string `json:"type,omitempty"`
+	Handle string `json:"handle,omitempty"`
+	// ID is a string or a number; kept raw so a large numeric id is neither
+	// rounded nor re-formatted.
+	ID json.RawMessage `json:"id,omitempty"`
+}
+
+// name is the human label of the extension: its handle, else its id.
+func (r *ExtensionRef) name() string {
+	if r.Handle != "" {
+		return r.Handle
 	}
+	var s string
+	if json.Unmarshal(r.ID, &s) == nil {
+		return s
+	}
+	if id := string(r.ID); id != "null" {
+		return id
+	}
+	return ""
+}
+
+// withExtension prefixes e's message with the extension name and attaches the
+// reference as error.extension. A no-op when ref is nil or names nothing.
+func withExtension(e *ExitError, ref *ExtensionRef) *ExitError {
+	if ref == nil {
+		return e
+	}
+	name := ref.name()
+	if name == "" {
+		return e
+	}
+	label := fmt.Sprintf("extension %q", name)
+	if ref.Type != "" {
+		label += " (" + ref.Type + ")"
+	}
+	e.Detail.Message = label + ": " + e.Detail.Message
+	return e.WithField("extension", ref)
 }
 
 // ErrAPIAuthHint builds an auth-class ExitError from a non-2xx auth/token
 // exchange response: like ErrAPI but keeping the auth type and a caller-supplied
 // recovery hint alongside the clean server-parsed message + code + status_code.
 func ErrAPIAuthHint(statusCode int, body, requestID, hint string) *ExitError {
-	code, msg := parseAPIErrorBody(body)
+	b := parseAPIErrorBody(body)
+	msg := b.Message
 	if msg == "" {
 		if msg = strings.TrimSpace(body); msg == "" {
 			msg = fmt.Sprintf("request failed with status %d", statusCode)
@@ -265,7 +334,7 @@ func ErrAPIAuthHint(statusCode int, body, requestID, hint string) *ExitError {
 		Code: ExitAuth,
 		Detail: &ErrDetail{
 			Type:    TypeAuth,
-			Code:    code,
+			Code:    b.Code,
 			Message: msg,
 			Hint:    hint,
 			Detail:  newErrorContext(statusCode, requestID),
@@ -280,36 +349,56 @@ func newErrorContext(statusCode int, requestID string) *ErrorContext {
 	return &ErrorContext{StatusCode: statusCode, RequestID: requestID}
 }
 
+// apiErrorBody is the parsed shape of a server error body. Hint and Extension
+// are optional; servers that don't send them leave both empty.
+type apiErrorBody struct {
+	Code      string
+	Message   string
+	Hint      string
+	Extension *ExtensionRef
+}
+
 // parseAPIErrorBody pulls a clean human-readable message out of a server error
 // body. It recognizes {code,message}, {message}, {error:"..."}, and
-// {errors:["a","b"]}, returning the first that's populated. Empty message when
-// none matches (callers fall back to the raw body).
-func parseAPIErrorBody(body string) (code, message string) {
+// {errors:["a","b"]}, returning the first that's populated, plus the optional
+// top-level hint and extension. Empty message when none matches (callers fall
+// back to the raw body).
+func parseAPIErrorBody(body string) apiErrorBody {
 	var env struct {
 		Code    string   `json:"code"`
 		Message string   `json:"message"`
 		Error   string   `json:"error"`
 		Errors  []string `json:"errors"`
+		// Optional fields are decoded leniently: a body whose hint/extension has
+		// an unexpected shape must still yield its code and message.
+		Hint      json.RawMessage `json:"hint"`
+		Extension json.RawMessage `json:"extension"`
 	}
 	if err := json.Unmarshal([]byte(body), &env); err == nil {
+		out := apiErrorBody{Code: env.Code}
+		_ = json.Unmarshal(env.Hint, &out.Hint)
+		var ref ExtensionRef
+		if json.Unmarshal(env.Extension, &ref) == nil {
+			out.Extension = &ref
+		}
 		switch {
 		case env.Message != "":
-			return env.Code, env.Message
+			out.Message = env.Message
 		case env.Error != "":
-			return env.Code, env.Error
+			out.Message = env.Error
 		case len(env.Errors) > 0:
-			return env.Code, strings.Join(env.Errors, "; ")
+			out.Message = strings.Join(env.Errors, "; ")
 		}
-		return env.Code, ""
+		return out
 	}
 	// Some endpoints return a bare JSON string body (e.g. "Unauthorized").
 	// Unwrap it so the message doesn't surface with literal surrounding quotes.
 	// Non-JSON plain text falls through to the caller's raw-body fallback.
 	var str string
 	if err := json.Unmarshal([]byte(body), &str); err == nil && str != "" {
-		return "", str
+		return apiErrorBody{Message: str}
 	}
-	return "", ""
+	return apiErrorBody{}
 }
 
 // ErrCanceled reports a prompt the user aborted. Detail is nil, so nothing is
