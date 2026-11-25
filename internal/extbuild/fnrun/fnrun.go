@@ -50,18 +50,20 @@ const (
 	KindWasmTooLarge      = "wasm_too_large"
 	KindUnsupportedImport = "unsupported_import"
 
-	KindTimeout        = "timeout"
-	KindStackOverflow  = "stack_overflow"
-	KindMemoryExceeded = "memory_exceeded"
-	KindExitCode       = "exit_code"
-	KindTrap           = "trap"
-	KindInvalidJSON    = "invalid_json"
-	KindOutputTooLarge = "output_too_large"
+	// The online engine's EngineOperationAbnormal kinds.
+	KindStackOverflow   = "stack_overflow"
+	KindLinearMemoryOOM = "linear_memory_oom"
+	KindFuelExhausted   = "fuel_exhausted" // locally: the timeout standing in for fuel
+	KindFunctionError   = "function_error" // the function's own failure: non-zero exit, other traps
+
+	// Outcomes the online engine reports outside EngineOperationAbnormal.
+	KindInvalidJSON    = "invalid_json"     // InvalidJsonOutput
+	KindOutputTooLarge = "output_too_large" // HTTP 422
 )
 
 // Online outcomes, as the engine's run API reports them.
 const (
-	onlineAbnormal    = "EngineOperationAbnormal (HTTP 200); the cart treats it as an empty output"
+	onlineAbnormal    = "EngineOperationAbnormal with kind %s (HTTP 200); the cart treats it as an empty output"
 	onlineInvalidJSON = "InvalidJsonOutput (HTTP 200); the cart treats it as an empty output"
 	onlineInputLimit  = "HTTP 400: input_json exceeds the input length limit"
 	onlineOutputLimit = "HTTP 422: the output exceeds the output length limit"
@@ -95,7 +97,7 @@ type Limits struct {
 // approximately, so a local pass is not read as an online guarantee.
 type Fidelity struct {
 	Memory string `json:"memory"` // exact
-	Stack  string `json:"stack"`  // javy_only: javy's JS stack check; no native stack cap
+	Stack  string `json:"stack"`  // approx: no native stack cap; deep recursion fails when the module's own stack runs out
 	Fuel   string `json:"fuel"`   // timeout_approx: wall-clock timeout instead of fuel
 	Clock  string `json:"clock"`  // fixed: clocks never advance, as online
 }
@@ -169,7 +171,7 @@ func Run(ctx context.Context, wasm, input []byte, timeout time.Duration) (*Resul
 		MemoryKB:   memoryKB(mod.Memory()),
 		DurationMS: elapsed.Milliseconds(),
 		Limits:     onlineLimits(timeout),
-		Fidelity:   Fidelity{Memory: "exact", Stack: "javy_only", Fuel: "timeout_approx", Clock: "fixed"},
+		Fidelity:   Fidelity{Memory: "exact", Stack: "approx", Fuel: "timeout_approx", Clock: "fixed"},
 	}, nil
 }
 
@@ -218,20 +220,38 @@ const (
 	hintStackOverflow = "reduce recursion depth. " + hintEmptyOutput
 )
 
+// Keywords the online engine looks for in stderr when there is no trap, in
+// priority order: QuickJS's stack overflow, and the out-of-memory line.
+const (
+	stderrStackOverflow = "stack overflow"
+	stderrOutOfMemory   = "InternalError:out of memory;"
+)
+
+// abnormal builds a failure the online engine reports as EngineOperationAbnormal.
+func abnormal(kind, msg, hint, stdout, stderr string) *Error {
+	return &Error{Kind: kind, Message: msg, Hint: hint, Online: fmt.Sprintf(onlineAbnormal, kind), Stdout: stdout, Stderr: stderr}
+}
+
 // stderrFailure reads a stack or memory failure the function reported on
-// stderr (QuickJS "stack overflow" / "out of memory"); nil when there is none.
+// stderr, as the online engine does without a trap; nil when there is none.
 func stderrFailure(stdout, stderr string) *Error {
-	fail := func(kind, msg, hint string) *Error {
-		return &Error{Kind: kind, Message: msg, Hint: hint, Online: onlineAbnormal, Stdout: stdout, Stderr: stderr}
-	}
 	switch {
-	case strings.Contains(stderr, "stack overflow"):
-		return fail(KindStackOverflow, "stack overflow", hintStackOverflow)
-	case strings.Contains(stderr, "out of memory"):
-		return fail(KindMemoryExceeded, "out of memory",
-			fmt.Sprintf("linear memory is capped at %d KB. %s", MemoryKB, hintEmptyOutput))
+	case strings.Contains(stderr, stderrStackOverflow):
+		return abnormal(KindStackOverflow, "stack overflow", hintStackOverflow, stdout, stderr)
+	case strings.Contains(stderr, stderrOutOfMemory):
+		return abnormal(KindLinearMemoryOOM, "out of memory",
+			fmt.Sprintf("linear memory is capped at %d KB. %s", MemoryKB, hintEmptyOutput), stdout, stderr)
 	}
 	return nil
+}
+
+// deepStackTrap reports a wazero trap that comes from running out of stack
+// although wazero has no native stack cap: deep recursion exhausts the
+// module's own C stack in linear memory first (out of bounds memory access),
+// and wazero truncates the long call trace. The online engine, with a 512 KB
+// native stack, traps earlier with "call stack exhausted" for the same code.
+func deepStackTrap(msg string) bool {
+	return strings.Contains(msg, "out of bounds memory access") && strings.Contains(msg, "omitted frames")
 }
 
 // classify maps the _start outcome, in this order: success, timeout, stack
@@ -246,22 +266,21 @@ func classify(callErr error, stdout, stderr string) *Error {
 	if isExit && exit.ExitCode() == 0 {
 		return nil
 	}
-	fail := func(kind, msg, hint string) *Error {
-		return &Error{Kind: kind, Message: msg, Hint: hint, Online: onlineAbnormal, Stdout: stdout, Stderr: stderr}
-	}
+	fail := func(kind, msg, hint string) *Error { return abnormal(kind, msg, hint, stdout, stderr) }
 	switch {
 	case isExit && (exit.ExitCode() == sys.ExitCodeDeadlineExceeded || exit.ExitCode() == sys.ExitCodeContextCanceled):
-		return fail(KindTimeout, "the function did not finish within the timeout",
-			"online the instruction budget runs out instead; look for unbounded loops (Date.now() never advances online). "+hintEmptyOutput)
+		return fail(KindFuelExhausted, "the function did not finish within the timeout (the local stand-in for the fuel budget)",
+			"look for unbounded loops (Date.now() never advances online). "+hintEmptyOutput)
 	case strings.Contains(callErr.Error(), "stack overflow"):
 		return fail(KindStackOverflow, "stack overflow: "+firstLine(callErr.Error()), hintStackOverflow)
+	case deepStackTrap(callErr.Error()):
+		return fail(KindStackOverflow, "stack overflow: the stack ran out ("+firstLine(callErr.Error())+")", hintStackOverflow)
 	case stderrFailure(stdout, stderr) != nil:
 		return stderrFailure(stdout, stderr)
 	case isExit:
-		return fail(KindExitCode, fmt.Sprintf("module exited with code: %d", exit.ExitCode()), hintEmptyOutput)
+		return fail(KindFunctionError, fmt.Sprintf("module exited with code: %d", exit.ExitCode()), hintEmptyOutput)
 	default:
-		return fail(KindTrap, "wasm trap: "+firstLine(callErr.Error()),
-			"an out of bounds memory access during deep recursion usually means the stack ran out. "+hintEmptyOutput)
+		return fail(KindFunctionError, "wasm trap: "+firstLine(callErr.Error()), hintEmptyOutput)
 	}
 }
 
@@ -279,13 +298,13 @@ func parseOutput(stdout []byte, stderr string) (any, *Error) {
 		if ex := stderrFailure(string(stdout), stderr); ex != nil {
 			return nil, ex
 		}
-		ex := &Error{Kind: KindInvalidJSON, Message: "stdout is not JSON: " + err.Error(),
-			Hint:   "console.log writes to stdout and corrupts the output; use console.error for logs. " + hintEmptyOutput,
-			Online: onlineInvalidJSON, Stdout: string(stdout), Stderr: stderr}
-		if stderr != "" {
-			ex.Online = onlineAbnormal
+		msg := "stdout is not JSON: " + err.Error()
+		hint := "console.log writes to stdout and corrupts the output; use console.error for logs. " + hintEmptyOutput
+		if stderr != "" { // online: stderr set → EngineOperationAbnormal
+			return nil, abnormal(KindFunctionError, msg, hint, string(stdout), stderr)
 		}
-		return nil, ex
+		return nil, &Error{Kind: KindInvalidJSON, Message: msg, Hint: hint,
+			Online: onlineInvalidJSON, Stdout: string(stdout), Stderr: stderr}
 	}
 	if n := encodedLen(v); n > OutputLimitKB*1024 {
 		return nil, &Error{Kind: KindOutputTooLarge, Online: onlineOutputLimit, Stderr: stderr,

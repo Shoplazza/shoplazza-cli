@@ -34,9 +34,14 @@ stdout must hold the JSON output.
 
 Linear memory (10240 KB) is enforced exactly. The online native stack
 (512 KB) and instruction budget (11,000,000 fuel) cannot be reproduced here:
-only javy's own JS stack check applies, and --timeout stands in for the fuel
-budget. Clocks never advance, as online. The result's "fidelity" field says
-so; a local pass is not a guarantee online.
+deep recursion fails only once the module's own stack runs out, and --timeout
+stands in for the fuel budget. Clocks never advance, as online. The result's
+"fidelity" field says so; a local pass is not a guarantee online.
+
+A failed run exits 1 with error type "function"; its subtype is the online
+engine's kind (stack_overflow, linear_memory_oom, fuel_exhausted,
+function_error) or invalid_json / output_too_large, and "online" says what the
+engine returns for it.
 
 --name compiles extensions/<name> first (like 'app function compile');
 --wasm runs an existing file. No login or network is needed beyond the first

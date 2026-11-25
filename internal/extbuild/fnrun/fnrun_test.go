@@ -32,17 +32,19 @@ func TestRun(t *testing.T) {
 			wantOutput: map[string]any{}},
 		{name: "proc_exit(0) is success", wasm: fnruntest.Exit(`{"ok":true}`, 0),
 			wantOutput: map[string]any{"ok": true}},
-		{name: "proc_exit(1)", wasm: fnruntest.Exit(`{}`, 1), wantKind: KindExitCode},
+		{name: "proc_exit(1)", wasm: fnruntest.Exit(`{}`, 1), wantKind: KindFunctionError},
 		{name: "infinite recursion", wasm: fnruntest.Recurse(), timeout: 10 * time.Second, wantKind: KindStackOverflow},
 		{name: "memory grows to 160 pages only", wasm: fnruntest.GrowAll(),
 			wantOutput: map[string]any{}, wantMemKB: MemoryKB},
-		{name: "infinite loop times out", wasm: fnruntest.Spin(), timeout: 100 * time.Millisecond, wantKind: KindTimeout},
+		{name: "infinite loop times out", wasm: fnruntest.Spin(), timeout: 100 * time.Millisecond, wantKind: KindFuelExhausted},
 		{name: "non-JSON output, empty stderr", wasm: fnruntest.Stdout("trigger test..."),
 			wantKind: KindInvalidJSON, wantOnline: onlineInvalidJSON},
 		{name: "non-JSON output, stderr set", wasm: fnruntest.StdoutStderr("log{}", "oops"),
-			wantKind: KindInvalidJSON, wantOnline: onlineAbnormal},
+			wantKind: KindFunctionError, wantOnline: "EngineOperationAbnormal with kind function_error (HTTP 200); the cart treats it as an empty output"},
 		{name: "QuickJS out of memory on stderr", wasm: fnruntest.StdoutStderr("x", "InternalError:out of memory;"),
-			wantKind: KindMemoryExceeded},
+			wantKind: KindLinearMemoryOOM},
+		{name: "QuickJS stack overflow on stderr", wasm: fnruntest.StdoutStderr("x", "InternalError: stack overflow"),
+			wantKind: KindStackOverflow},
 		{name: "dynamic import", wasm: fnruntest.EnvImport(), wantKind: KindUnsupportedImport, wantValid: true},
 		{name: "not wasm", wasm: []byte("nope"), wantKind: KindInvalidArgument, wantValid: true},
 		{name: "input too large", wasm: fnruntest.Echo(), input: strings.Repeat("x", InputLimitKB*1024+1),
@@ -85,6 +87,23 @@ func TestRun(t *testing.T) {
 				t.Errorf("fidelity/limits = %+v / %+v", res.Fidelity, res.Limits)
 			}
 		})
+	}
+}
+
+func TestDeepStackTrap(t *testing.T) {
+	deep := "wasm error: out of bounds memory access\nwasm stack trace:\n\t.$9()\n\t... maybe followed by omitted frames"
+	cases := map[string]bool{
+		deep: true,
+		"wasm error: out of bounds memory access\nwasm stack trace:\n\t.$9()": false, // shallow: a real bad access
+		"wasm error: unreachable\n\t... maybe followed by omitted frames":    false,
+	}
+	for msg, want := range cases {
+		if got := deepStackTrap(msg); got != want {
+			t.Errorf("deepStackTrap(%q) = %v, want %v", msg, got, want)
+		}
+	}
+	if ex := classify(errors.New(deep), "", ""); ex == nil || ex.Kind != KindStackOverflow {
+		t.Fatalf("deep out-of-bounds trap should classify as stack_overflow, got %+v", ex)
 	}
 }
 

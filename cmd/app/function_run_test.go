@@ -53,7 +53,7 @@ func TestFunctionRun(t *testing.T) {
 		{name: "dynamic module", args: []string{"--wasm", dynamic, "--input", input},
 			wantCode: output.ExitValidation, wantType: output.TypeValidation, wantSubtype: "unsupported_import"},
 		{name: "non-zero exit is a function error", args: []string{"--wasm", exit1, "--input", input},
-			wantCode: output.ExitAPI, wantType: output.TypeFunction, wantSubtype: "exit_code"},
+			wantCode: output.ExitAPI, wantType: output.TypeFunction, wantSubtype: "function_error"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
