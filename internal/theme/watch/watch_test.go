@@ -1,8 +1,10 @@
 package watch
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -253,28 +255,45 @@ func TestWatch_DirCreateNotDispatched(t *testing.T) {
 	r := &recorder{}
 	stop, _ := Watch(root, WatchOptions{}, r.cb())
 	defer stop()
-	time.Sleep(100 * time.Millisecond)
 
 	newDir := filepath.Join(root, "assets", "icons")
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(400 * time.Millisecond)
 
+	// The new dir must still be WATCHED: a file created inside it fires. The
+	// watcher adds the dir asynchronously, so a file written before that is not
+	// seen; keep creating new files until one fires instead of guessing a delay.
+	n := 0
+	waitUntil(t, eventWait(), "an event for a file inside the new dir", func() bool {
+		r.mu.Lock()
+		// A create coalesced with a later write within the debounce window is
+		// reported as an update; either proves the file was seen.
+		for _, e := range append(append([]string(nil), r.create...), r.update...) {
+			if strings.HasPrefix(e, "assets/icons/star-") {
+				r.mu.Unlock()
+				return true
+			}
+		}
+		r.mu.Unlock()
+		if n%10 == 0 { // every ~200ms
+			_ = os.WriteFile(filepath.Join(newDir, fmt.Sprintf("star-%d.svg", n/10)), []byte("<svg/>"), 0o644)
+		}
+		n++
+		return false
+	})
+
+	// The dir event preceded the file event, so had it been queued it would
+	// have been dispatched by now.
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	for _, list := range [][]string{r.create, r.update, r.delete} {
 		for _, e := range list {
 			if e == "assets/icons" {
-				r.mu.Unlock()
 				t.Fatal("directory create must not be dispatched to callbacks")
 			}
 		}
 	}
-	r.mu.Unlock()
-
-	// The new dir must still be WATCHED: a file created inside it fires.
-	_ = os.WriteFile(filepath.Join(newDir, "star.svg"), []byte("<svg/>"), 0o644)
-	r.waitFor(t, "create", "assets/icons/star.svg", eventWait())
 }
 
 // TestWatch_TinyDebounceDoesNotPanic: a sub-millisecond DebounceWindow must not
@@ -301,7 +320,11 @@ type batchRecorder struct {
 	batches [][]Change
 }
 
-func (b *batchRecorder) on(c []Change) { b.mu.Lock(); defer b.mu.Unlock(); b.batches = append(b.batches, c) }
+func (b *batchRecorder) on(c []Change) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.batches = append(b.batches, c)
+}
 
 func (b *batchRecorder) snapshot() [][]Change {
 	b.mu.Lock()
