@@ -26,6 +26,11 @@ type WatchOptions struct {
 	OnBatch func([]Change)
 }
 
+// maxBatchWaitFactor caps how long batch dispatch waits for quiet: once the
+// oldest pending change is this many debounce windows old, the batch is sent
+// even though files are still changing (e.g. a build writing continuously).
+const maxBatchWaitFactor = 20
+
 // Change ops reported to OnBatch.
 const (
 	OpCreate = "create"
@@ -152,7 +157,12 @@ func Watch(srcDir string, opts WatchOptions, cb Callback) (func(), error) {
 				}
 				mu.Lock()
 				prev, ok := pendingMap[relSlash]
-				pendingMap[relSlash] = pending{op: mergeOp(prev.op, ok, ev.Op), t: time.Now()}
+				now := time.Now()
+				first := now
+				if ok {
+					first = prev.first
+				}
+				pendingMap[relSlash] = pending{op: mergeOp(prev.op, ok, ev.Op), t: now, first: first}
 				mu.Unlock()
 			case <-ticker.C:
 				now := time.Now()
@@ -201,8 +211,9 @@ func Watch(srcDir string, opts WatchOptions, cb Callback) (func(), error) {
 
 // pending is a path change waiting out the debounce window.
 type pending struct {
-	op fsnotify.Op
-	t  time.Time
+	op    fsnotify.Op
+	t     time.Time // last event
+	first time.Time // first event since the path became pending
 }
 
 // takeSettled removes and returns the paths whose last event is at least
@@ -220,11 +231,20 @@ func takeSettled(m map[string]pending, now time.Time, debounce time.Duration) ma
 
 // takeQuiet removes and returns every pending path once none changed for
 // debounce (batch dispatch): a save touching several files is one batch.
+// Changes that never go quiet are still sent once the oldest pending one has
+// waited maxBatchWaitFactor debounce windows.
 func takeQuiet(m map[string]pending, now time.Time, debounce time.Duration) map[string]pending {
+	quiet, overdue := true, false
 	for _, v := range m {
 		if now.Sub(v.t) < debounce {
-			return nil
+			quiet = false
 		}
+		if now.Sub(v.first) >= maxBatchWaitFactor*debounce {
+			overdue = true
+		}
+	}
+	if !quiet && !overdue {
+		return nil
 	}
 	ready := make(map[string]pending, len(m))
 	for k, v := range m {
