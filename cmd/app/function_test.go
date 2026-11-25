@@ -84,9 +84,17 @@ func TestDigToArrayShapes(t *testing.T) {
 // TestFunction_ExtensionTraversalRejected: --extension is joined under
 // extensions/, so path-y values must fail validation before any FS access.
 func TestFunction_ExtensionTraversalRejected(t *testing.T) {
-	for _, newCmd := range []func(*cmdutil.Factory) *cobra.Command{newCmdFunctionCompile, newCmdFunctionRelease} {
+	input := filepath.Join(t.TempDir(), "in.json")
+	if err := os.WriteFile(input, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, newCmd := range []func(*cmdutil.Factory) *cobra.Command{newCmdFunctionCompile, newCmdFunctionRun, newCmdFunctionRelease} {
 		cmd := newCmd(&cmdutil.Factory{})
-		cmd.SetArgs([]string{"--name", "../../etc", "--path", t.TempDir()})
+		args := []string{"--name", "../../etc", "--path", t.TempDir()}
+		if cmd.Use == "run" {
+			args = append(args, "--input", input)
+		}
+		cmd.SetArgs(args)
 		err := cmd.Execute()
 		var ee *output.ExitError
 		if !errors.As(err, &ee) || ee.Detail == nil || ee.Detail.Type != output.TypeValidation {
@@ -165,7 +173,7 @@ func TestFunctionGroupRegistered(t *testing.T) {
 		t.Fatalf("app function --help: %v", err)
 	}
 	out := buf.String()
-	for _, sub := range []string{"compile", "release", "list"} {
+	for _, sub := range []string{"compile", "run", "release", "list"} {
 		if !strings.Contains(out, sub) {
 			t.Errorf("expected %q in `app function --help`, got:\n%s", sub, out)
 		}

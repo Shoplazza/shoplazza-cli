@@ -24,4 +24,7 @@ const (
 	TypeAuth       = "auth"
 	TypeNetwork    = "network"
 	TypeInternal   = "internal"
+	// TypeFunction is a function extension that failed when run locally
+	// (`app function run`), as opposed to a remote API error.
+	TypeFunction = "function"
 )

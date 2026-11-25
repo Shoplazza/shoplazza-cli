@@ -63,6 +63,7 @@ argument) come through this envelope — stderr is always parseable JSON.
 |------|--------------|----------------------------------|
 | 0    | —            | success                          |
 | 1    | `api`        | API / generic error              |
+| 1    | `function`   | `app function run`: the function failed (subtype = kind, plus `online`, `stdout`, `stderr`) |
 | 2    | `validation` | invalid flag or argument         |
 | 3    | `auth`       | unauthenticated / token expired  |
 | 4    | `network`    | network unreachable / timeout    |

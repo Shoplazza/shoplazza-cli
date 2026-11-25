@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -27,17 +28,19 @@ import (
 func newCmdFunction(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "function",
-		Short: "Create, compile, release and list app function extensions",
+		Short: "Compile, run locally, release and list app function extensions",
 		Long: `Manage function (cart_transform) extensions of the current app.
 
 These commands operate on a function extension under the app project's
 extensions/<name>/ directory and use the current app's token.
 
+  Run locally:         shoplazza app function run --name <name> --input cart.json
   Whole-app publish:   shoplazza app deploy
   Single function:     shoplazza app function release --extension <name>`,
 	}
 	cmd.AddCommand(
 		newCmdFunctionCompile(f),
+		newCmdFunctionRun(f),
 		newCmdFunctionRelease(f),
 		newCmdFunctionList(f),
 	)
@@ -57,6 +60,41 @@ func requireExtensionName(name string) error {
 		return output.ErrValidation("invalid --name %q: must be a bare directory name under extensions/, without path separators", name)
 	}
 	return nil
+}
+
+// compileFunction compiles extensions/<name>/src/index.js under the project at
+// path to WASM in app-deploy/, reporting progress on errW. Shared by compile
+// and run.
+func compileFunction(ctx context.Context, path, name string, errW io.Writer) (string, error) {
+	p, err := openProject(path)
+	if err != nil {
+		return "", err
+	}
+	entry := filepath.Join(p.Root, project.ExtensionsDir, name, "src", "index.js")
+	if _, statErr := os.Stat(entry); statErr != nil {
+		return "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+			"function entry not found: "+entry,
+			"check --name matches a directory under extensions/, or scaffold it with 'shoplazza app extension create --type function --name "+name+"'")
+	}
+	// Per-step progress on stderr (javy toolchain fetch + WASM compile
+	// both block) so the result JSON on stdout stays pipe-clean.
+	prog := output.NewProgress(errW)
+	ensureStep := prog.Begin("[compile] preparing javy toolchain")
+	javyPath, jErr := javy.Ensure(ctx)
+	if jErr != nil {
+		ensureStep.Fail()
+		return "", jErr
+	}
+	ensureStep.Done()
+	outDir := filepath.Join(p.Root, "app-deploy")
+	buildStep := prog.Begin("[compile] compiling " + name + " to WASM")
+	outPath, bErr := javy.Build(ctx, javyPath, entry, outDir, name)
+	if bErr != nil {
+		buildStep.Fail()
+		return "", bErr
+	}
+	buildStep.Done()
+	return outPath, nil
 }
 
 // nextPatchVersion bumps the last dotted numeric component of v ("1.0.0" →
@@ -99,35 +137,10 @@ func newCmdFunctionCompile(f *cmdutil.Factory) *cobra.Command {
 			if err := requireExtensionName(name); err != nil {
 				return err
 			}
-			ctx := cmd.Context()
-			p, err := openProject(path)
+			outPath, err := compileFunction(cmd.Context(), path, name, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			entry := filepath.Join(p.Root, project.ExtensionsDir, name, "src", "index.js")
-			if _, statErr := os.Stat(entry); statErr != nil {
-				return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
-					"function entry not found: "+entry,
-					"check --name matches a directory under extensions/, or scaffold it with 'shoplazza app extension create --type function --name "+name+"'")
-			}
-			// Per-step progress on stderr (javy toolchain fetch + WASM compile
-			// both block) so the result JSON on stdout stays pipe-clean.
-			prog := output.NewProgress(cmd.ErrOrStderr())
-			ensureStep := prog.Begin("[compile] preparing javy toolchain")
-			javyPath, jErr := javy.Ensure(ctx)
-			if jErr != nil {
-				ensureStep.Fail()
-				return jErr
-			}
-			ensureStep.Done()
-			outDir := filepath.Join(p.Root, "app-deploy")
-			buildStep := prog.Begin("[compile] compiling " + name + " to WASM")
-			outPath, bErr := javy.Build(ctx, javyPath, entry, outDir, name)
-			if bErr != nil {
-				buildStep.Fail()
-				return bErr
-			}
-			buildStep.Done()
 			return output.PrintBody(cmd.OutOrStdout(), map[string]any{
 				"extension": name,
 				"wasm":      outPath,

@@ -189,6 +189,7 @@ shoplazza app extension delete --name my-checkout --yes
 
 # Function 扩展（单独编译/发布）
 shoplazza app function compile --name my-fn
+shoplazza app function run --name my-fn --input cart.json   # 按线上内存限制在本地运行
 shoplazza app function release --name my-fn     # 生成只替换该函数的新 App 版本并发布；--no-release 只登记
 shoplazza app function list
 ```

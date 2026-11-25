@@ -1,8 +1,8 @@
 # Error type mapping reference
 
-v2 `internal/output` defines exactly 5 error envelope types. All shortcut /
+v2 `internal/output` defines 6 error envelope types. All shortcut /
 internal packages MUST classify their error paths into one of these — no
-new types may be introduced.
+new types may be introduced without updating this table and AGENTS.md.
 
 | `Type*`        | exit code | meaning                                            |
 |----------------|-----------|----------------------------------------------------|
@@ -11,6 +11,7 @@ new types may be introduced.
 | `TypeAuth`     | 3         | unauthenticated, 401/403, OAuth refresh failed     |
 | `TypeNetwork`  | 4         | timeout / DNS / dial / TLS / live-server bind     |
 | `TypeInternal` | 5         | OS resource / panic / unexpected crash             |
+| `TypeFunction` | 1         | `app function run`: the local function run failed (not a remote API) |
 
 ## v1 → v2 mapping (theme module, source of truth)
 

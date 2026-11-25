@@ -190,6 +190,7 @@ shoplazza app extension delete --name my-checkout --yes
 
 # Function extensions (compile/release individually)
 shoplazza app function compile --name my-fn
+shoplazza app function run --name my-fn --input cart.json   # Run locally under the online memory limit
 shoplazza app function release --name my-fn     # New app version with only this function changed; --no-release to register only
 shoplazza app function list
 ```
