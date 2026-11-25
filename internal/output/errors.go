@@ -207,6 +207,11 @@ const (
 	codeUnauthorizedClass = "Unauthorized"
 )
 
+// forbiddenAccessHint is the hint of a 403 that is not clearly a login
+// problem and carries no server hint.
+const forbiddenAccessHint = "Check that the app is authorized for this store and the token has the required scope; " +
+	"run 'shoplazza auth status' to see the granted scopes."
+
 // isLoginForbidden reports whether a 403 with the given server code should be
 // read as a login/scope problem: no code at all (older servers, store APIs) or
 // one of the login-class codes.
@@ -224,7 +229,13 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 	if statusCode == 403 {
 		b := parseAPIErrorBody(body)
 		if !isLoginForbidden(b.Code) {
-			return ErrHTTP(statusCode, body, requestID)
+			// The full set of 403 codes store APIs send is not known, so a
+			// business 403 without its own hint still points at access.
+			ex := ErrHTTP(statusCode, body, requestID)
+			if ex.Detail.Hint == "" {
+				ex.Detail.Hint = forbiddenAccessHint
+			}
+			return ex
 		}
 		msg := b.Message
 		if msg == "" {

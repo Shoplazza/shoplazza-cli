@@ -325,9 +325,12 @@ func TestErrInternal_ExitCodeAndMessage(t *testing.T) {
 
 // A 403 is a login problem only when it carries no code or a login/scope code;
 // any other code (e.g. an extension created by another store) is a business
-// refusal shown as an api error with the server's own hint.
+// refusal shown as an api error with the server's own hint, else a hint to
+// check the app's access.
 func TestErrAPI_403Classification(t *testing.T) {
 	const reLogin = "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission."
+	const accessHint = "Check that the app is authorized for this store and the token has the required scope; " +
+		"run 'shoplazza auth status' to see the granted scopes."
 	cases := []struct {
 		name     string
 		body     string
@@ -343,7 +346,9 @@ func TestErrAPI_403Classification(t *testing.T) {
 		{"server hint ignored on login 403", `{"code":"PermissionDenied","message":"forbidden","hint":"x"}`, output.ExitAuth, output.TypeAuth, reLogin},
 		{"extension not owned", `{"code":"PermissionDenied.ExtensionNotOwned","message":"extension belongs to another store","hint":"run app dev on the store that created it, or recreate the extension"}`,
 			output.ExitAPI, output.TypeAPI, "run app dev on the store that created it, or recreate the extension"},
-		{"other business code without hint", `{"code":"b_invalid_request","message":"session expired"}`, output.ExitAPI, output.TypeAPI, ""},
+		{"other business code without hint points at access", `{"code":"b_invalid_request","message":"session expired"}`, output.ExitAPI, output.TypeAPI, accessHint},
+		{"store api app not allowed", `{"code":"PermissionDenied.AppNotAllow","message":"app not allowed"}`, output.ExitAPI, output.TypeAPI, accessHint},
+		{"store api token and app mismatch", `{"code":"PermissionDenied.ParamsNotMatch","message":"params not match"}`, output.ExitAPI, output.TypeAPI, accessHint},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
