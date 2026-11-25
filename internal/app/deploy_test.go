@@ -559,8 +559,16 @@ func TestDeploy_ThemeLeg(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"task_id":"t1"}`))
 	})
+	// The task finishes on the 11th poll: past the old 10-poll budget, so this
+	// also guards that an unset ThemePollMaxRetry means ThemeVersionTaskMaxPolls.
+	var taskPolls int
 	mux.HandleFunc("/openapi/2020-07/theme-extensions/version-tasks/t1", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		taskPolls++
+		if taskPolls < 11 {
+			_, _ = w.Write([]byte(`{"task_id":"t1","state":0}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"task_id":"t1","state":1,"version_id":"tv1"}`))
 	})
 	// Dashboard deploy.

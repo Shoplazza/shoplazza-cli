@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/ossupload"
@@ -93,7 +94,7 @@ func newCmdServe(f *cmdutil.Factory) *cobra.Command {
 
 				if cfg.ExtensionID == "" {
 					reg := prog.Begin("Registering extension")
-					res, rErr := te.Register(ctx, store, root, cfg.Name, resourceURL, "", "", time.Second, 10)
+					res, rErr := te.Register(ctx, store, root, cfg.Name, resourceURL, "", "", app.ThemeVersionTaskPollInterval, app.ThemeVersionTaskMaxPolls)
 					if rErr != nil {
 						reg.Fail()
 						return rErr
@@ -105,7 +106,7 @@ func newCmdServe(f *cmdutil.Factory) *cobra.Command {
 				}
 
 				push := prog.Begin("Pushing dev doctree")
-				if ex := te.PushDevDoctree(ctx, store, cfg.ExtensionID, resourceURL, time.Second, 120); ex != nil {
+				if ex := te.PushDevDoctree(ctx, store, cfg.ExtensionID, resourceURL, app.ThemeVersionTaskPollInterval, app.ThemeVersionTaskMaxPolls); ex != nil {
 					push.Fail()
 					return ex
 				}

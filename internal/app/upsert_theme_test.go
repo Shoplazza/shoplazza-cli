@@ -194,6 +194,10 @@ func TestPollThemeVersionTask_TimeoutIsAPIClass(t *testing.T) {
 	if !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("expected a timeout message, got %q", err.Error())
 	}
+	// The server may still finish the task: point at versions, not a new number.
+	if !strings.Contains(err.Error(), "theme-extension versions") {
+		t.Fatalf("timeout message should point at theme-extension versions, got %q", err.Error())
+	}
 }
 
 func TestRegisterThemeExtensionDoesNotConnect(t *testing.T) {

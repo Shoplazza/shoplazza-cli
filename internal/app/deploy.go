@@ -40,7 +40,8 @@ type DeployDeps struct {
 	// NoRelease registers the new version without releasing it to stores.
 	NoRelease bool
 	// ThemePollInterval/MaxRetry drive upsertTheme's task polling. Zero values
-	// default to v1's 1s / 10 (tests inject fast values).
+	// default to ThemeVersionTaskPollInterval / ThemeVersionTaskMaxPolls
+	// (tests inject fast values).
 	ThemePollInterval time.Duration
 	ThemePollMaxRetry int
 	// Warn receives one-line notices (stale local id, …) on stderr. nil drops them.
@@ -243,11 +244,11 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	// No local extensions is valid for both deploy and dev (v1 parity).
 	pollInterval := deps.ThemePollInterval
 	if pollInterval == 0 {
-		pollInterval = 1 * time.Second
+		pollInterval = ThemeVersionTaskPollInterval
 	}
 	maxRetry := deps.ThemePollMaxRetry
 	if maxRetry == 0 {
-		maxRetry = 10
+		maxRetry = ThemeVersionTaskMaxPolls
 	}
 	pairs, mx := matchExtensions(ctx, deps)
 	if mx != nil {

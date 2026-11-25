@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/ossupload"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
@@ -93,7 +94,7 @@ func newCmdBuild(f *cmdutil.Factory) *cobra.Command {
 			// Register = PUT theme-extensions + POST version-tasks + poll the task
 			// until the server finishes processing the bundle into the version.
 			regStep := prog.Begin("[build] creating version " + version + " (server processing)")
-			res, rErr := te.Register(ctx, store, root, cfg.Name, resourceURL, version, description, time.Second, 10)
+			res, rErr := te.Register(ctx, store, root, cfg.Name, resourceURL, version, description, app.ThemeVersionTaskPollInterval, app.ThemeVersionTaskMaxPolls)
 			if rErr != nil {
 				regStep.Fail()
 				return rErr

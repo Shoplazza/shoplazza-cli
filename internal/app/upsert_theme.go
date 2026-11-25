@@ -140,6 +140,13 @@ func upsertTheme(ctx context.Context, ext Extension, store, partner *client.Clie
 	return r, nil
 }
 
+// Theme version-task polling: 120 x 1s, the budget te serve already gives the
+// dev doctree push. The server finishes big packages after the old 10s budget.
+const (
+	ThemeVersionTaskPollInterval = time.Second
+	ThemeVersionTaskMaxPolls     = 120
+)
+
 // PollThemeVersionTask polls GET version-tasks/{taskID} up to maxRetry times,
 // waiting pollInterval between polls. state 1 → success (version_id); state 2 →
 // failure (message); exhausting the retries → timeout. Polls before sleeping so
@@ -177,7 +184,7 @@ func PollThemeVersionTask(ctx context.Context, store *client.Client, extRef, tas
 		}
 	}
 	return "", output.Errorf(output.ExitAPI, output.TypeAPI,
-		"theme extension %q version task timed out after %d polls", extRef, maxRetry)
+		"theme extension %q version task timed out after %d polls; the server may still finish it — run `shoplazza theme-extension versions` before retrying with the same --version", extRef, maxRetry)
 }
 
 // Theme-extension connection endpoints — two flows, each matching its v1 source:
