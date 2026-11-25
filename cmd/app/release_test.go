@@ -123,6 +123,9 @@ func TestRunReleaseStatus(t *testing.T) {
 		{name: "by id shows store progress", id: "742", wantReq: releasesPath + "/742", wantOut: `"failed": 2`},
 		{name: "latest by default", releases: []any{releaseJSON("running", binding)}, wantReq: releasesPath + "?limit=1&offset=0", wantOut: `"succeeded": 300`},
 		{name: "no releases yet", releases: []any{}, wantReq: releasesPath + "?limit=1&offset=0", wantErr: true},
+		{name: "shows the release failure reason", releases: []any{map[string]any{"id": "9", "status": "failed",
+			"error_code": "ScriptCheckFailed", "error_message": "script tag missing"}},
+			wantReq: releasesPath + "?limit=1&offset=0", wantOut: `"error_message": "script tag missing"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -21,6 +21,9 @@ func ReleaseOutcome(rel *Release, warn io.Writer) *output.ExitError {
 	case ReleasePartialFailed, ReleaseFailed:
 		failed := failedItems(rel)
 		msg := fmt.Sprintf("release %s of version %s %s", rel.ID, rel.Version, rel.Status)
+		if reason := releaseErrorText(rel); reason != "" {
+			msg += " (" + reason + ")"
+		}
 		if len(failed) > 0 {
 			msg += ": " + strings.Join(failed, ", ")
 		}
@@ -34,6 +37,17 @@ func ReleaseOutcome(rel *Release, warn io.Writer) *output.ExitError {
 		}
 	}
 	return nil
+}
+
+// releaseErrorText renders the release-level failure as "code: message".
+func releaseErrorText(rel *Release) string {
+	switch {
+	case rel.ErrorCode != "" && rel.ErrorMessage != "":
+		return rel.ErrorCode + ": " + rel.ErrorMessage
+	case rel.ErrorCode != "":
+		return rel.ErrorCode
+	}
+	return rel.ErrorMessage
 }
 
 // failedItems renders each failed item as "type handle (error.code)".

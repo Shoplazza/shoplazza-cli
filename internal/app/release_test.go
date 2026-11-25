@@ -31,6 +31,11 @@ func TestReleaseOutcome(t *testing.T) {
 			Items: []ReleaseItem{{Type: "checkout", Handle: "upsell", Status: ReleaseSucceeded}, failedTheme}},
 			true, "theme banner (extension_publish_failed)", false},
 		{"failed without items still fails", &Release{ID: "1", Version: "1.3.0", Status: ReleaseFailed}, true, "failed", false},
+		{"release-level code and message", &Release{ID: "1", Version: "1.3.0", Status: ReleaseFailed,
+			ErrorCode: "ScriptCheckFailed", ErrorMessage: "script tag missing"}, true, "failed (ScriptCheckFailed: script tag missing)", false},
+		{"release-level code only", &Release{ID: "1", Status: ReleaseFailed, ErrorCode: "Timeout"}, true, "failed (Timeout)", false},
+		{"release-level message only", &Release{ID: "1", Status: ReleasePartialFailed, ErrorMessage: "stores failed",
+			Items: []ReleaseItem{failedTheme}}, true, "partial_failed (stores failed): theme banner", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

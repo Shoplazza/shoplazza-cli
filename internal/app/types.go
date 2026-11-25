@@ -119,12 +119,15 @@ const (
 // Release is one release of an app version: every extension the release
 // activates or deactivates, with its own result.
 type Release struct {
-	ID      flexStr       `json:"id"`
-	Version string        `json:"version"`
-	Status  string        `json:"status"`
-	Source  string        `json:"source,omitempty"`
-	Attempt int           `json:"attempt,omitempty"`
-	Items   []ReleaseItem `json:"items"`
+	ID      flexStr `json:"id"`
+	Version string  `json:"version"`
+	Status  string  `json:"status"`
+	Source  string  `json:"source,omitempty"`
+	Attempt int     `json:"attempt,omitempty"`
+	// ErrorCode/ErrorMessage say why the release as a whole failed.
+	ErrorCode    string        `json:"error_code,omitempty"`
+	ErrorMessage string        `json:"error_message,omitempty"`
+	Items        []ReleaseItem `json:"items"`
 }
 
 type ReleaseItem struct {
