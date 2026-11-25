@@ -119,6 +119,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if vErr := app.ValidateLocalHandles(locals); vErr != nil {
 				return vErr
 			}
+			fmt.Fprint(cmd.ErrOrStderr(), devStoreRiskNotice(locals, targetStore))
 
 			// Load <root>/.env so NGROK_AUTHTOKEN / NGROK_DOMAIN are available to
 			// the ngrok tunnel fallback. Best-effort: never overrides real env, and
@@ -247,6 +248,20 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			"Saved to <project>/.env as NGROK_AUTHTOKEN and reused on later runs, so you only pass it once. "+
 			"Used ONLY as a fallback when the primary cloudflared tunnel can't start.")
 	return cmd
+}
+
+// devStoreRiskNotice warns that checkout and function extensions are published
+// to the store for real (they have no dev-only channel): its buyers see the
+// change at once. Theme extensions only reach the preview, so a theme-only
+// project gets no notice.
+func devStoreRiskNotice(locals []app.LocalExt, store string) string {
+	for _, l := range locals {
+		if l.Type == "checkout" || l.Type == "function" {
+			return fmt.Sprintf("notice: checkout and function extension changes are published to store %s; "+
+				"real buyers on that store see them at once. Use a development store.\n\n", store)
+		}
+	}
+	return ""
 }
 
 // writeDevURLs merges the tunnel URLs into configName's [dashboard].

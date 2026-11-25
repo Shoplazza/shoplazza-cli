@@ -3,6 +3,7 @@ package checkoutext
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -39,6 +40,17 @@ func ParseDevIDs(raw []string, allFlag bool) ([]string, *output.ExitError) {
 	}
 	return ids, nil
 }
+
+// localExtensionHint tells the developer how to make the checkout page load
+// the local dev server: it does so only when localStorage LOCAL_EXTENSION is
+// "true", and nothing on the page turns that on.
+const localExtensionHint = `
+To load your local extensions, open the browser console on the checkout page,
+run this line, then reload the page (only your own browser is affected):
+  localStorage.setItem('LOCAL_EXTENSION', 'true')
+To turn it off, click "Close Dev Mode" at the bottom right of the page.
+
+`
 
 func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 	var ids []string
@@ -89,6 +101,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if err := c.Start(); err != nil {
 				return output.ErrInternal("failed to start dev server: %s", err.Error())
 			}
+			fmt.Fprint(cmd.ErrOrStderr(), localExtensionHint)
 			go func() {
 				for sig := range sigCh {
 					if c.Process != nil {
