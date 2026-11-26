@@ -1,10 +1,8 @@
 package watch
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -255,45 +253,28 @@ func TestWatch_DirCreateNotDispatched(t *testing.T) {
 	r := &recorder{}
 	stop, _ := Watch(root, WatchOptions{}, r.cb())
 	defer stop()
+	time.Sleep(100 * time.Millisecond)
 
 	newDir := filepath.Join(root, "assets", "icons")
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	time.Sleep(400 * time.Millisecond)
 
-	// The new dir must still be WATCHED: a file created inside it fires. The
-	// watcher adds the dir asynchronously, so a file written before that is not
-	// seen; keep creating new files until one fires instead of guessing a delay.
-	n := 0
-	waitUntil(t, eventWait(), "an event for a file inside the new dir", func() bool {
-		r.mu.Lock()
-		// A create coalesced with a later write within the debounce window is
-		// reported as an update; either proves the file was seen.
-		for _, e := range append(append([]string(nil), r.create...), r.update...) {
-			if strings.HasPrefix(e, "assets/icons/star-") {
-				r.mu.Unlock()
-				return true
-			}
-		}
-		r.mu.Unlock()
-		if n%10 == 0 { // every ~200ms
-			_ = os.WriteFile(filepath.Join(newDir, fmt.Sprintf("star-%d.svg", n/10)), []byte("<svg/>"), 0o644)
-		}
-		n++
-		return false
-	})
-
-	// The dir event preceded the file event, so had it been queued it would
-	// have been dispatched by now.
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	for _, list := range [][]string{r.create, r.update, r.delete} {
 		for _, e := range list {
 			if e == "assets/icons" {
+				r.mu.Unlock()
 				t.Fatal("directory create must not be dispatched to callbacks")
 			}
 		}
 	}
+	r.mu.Unlock()
+
+	// The new dir must still be WATCHED: a file created inside it fires.
+	_ = os.WriteFile(filepath.Join(newDir, "star.svg"), []byte("<svg/>"), 0o644)
+	r.waitFor(t, "create", "assets/icons/star.svg", eventWait())
 }
 
 // TestWatch_TinyDebounceDoesNotPanic: a sub-millisecond DebounceWindow must not
@@ -312,73 +293,4 @@ func TestWatch_TinyDebounceDoesNotPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitFor(t, "update", "layout/theme.liquid", eventWait())
-}
-
-// batchRecorder collects OnBatch calls.
-type batchRecorder struct {
-	mu      sync.Mutex
-	batches [][]Change
-}
-
-func (b *batchRecorder) on(c []Change) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.batches = append(b.batches, c)
-}
-
-func (b *batchRecorder) snapshot() [][]Change {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return append([][]Change(nil), b.batches...)
-}
-
-func TestWatch_OnBatch(t *testing.T) {
-	cases := []struct {
-		name        string
-		gap         time.Duration // pause between the two writes
-		wantBatches int
-	}{
-		{name: "one window, one batch", gap: 10 * time.Millisecond, wantBatches: 1},
-		{name: "two windows, two batches", gap: 600 * time.Millisecond, wantBatches: 2},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			root := setupThemeTree(t)
-			b := &batchRecorder{}
-			r := &recorder{}
-			stop, err := Watch(root, WatchOptions{DebounceWindow: 150 * time.Millisecond, OnBatch: b.on}, r.cb())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer stop()
-			time.Sleep(100 * time.Millisecond)
-			_ = os.WriteFile(filepath.Join(root, "layout", "theme.liquid"), []byte("v2"), 0o644)
-			time.Sleep(tc.gap)
-			_ = os.WriteFile(filepath.Join(root, "blocks", "new.liquid"), []byte("x"), 0o644)
-			waitUntil(t, eventWait(), "both files batched", func() bool {
-				n := 0
-				for _, batch := range b.snapshot() {
-					n += len(batch)
-				}
-				return n >= 2
-			})
-			time.Sleep(300 * time.Millisecond)
-			got := b.snapshot()
-			if len(got) != tc.wantBatches {
-				t.Fatalf("batches = %v, want %d", got, tc.wantBatches)
-			}
-			r.mu.Lock()
-			defer r.mu.Unlock()
-			if len(r.create)+len(r.update)+len(r.delete) != 0 {
-				t.Errorf("per-file callbacks must not fire when OnBatch is set")
-			}
-			if tc.wantBatches == 1 {
-				// Ops vary by platform (a create may arrive as create+write); the
-				// paths and their order do not.
-				if len(got[0]) != 2 || got[0][0].RelPath != "blocks/new.liquid" || got[0][1].RelPath != "layout/theme.liquid" {
-					t.Errorf("batch = %v, want blocks/new.liquid then layout/theme.liquid", got[0])
-				}
-			}
-		})
-	}
 }

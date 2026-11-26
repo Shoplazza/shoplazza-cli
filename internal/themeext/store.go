@@ -90,10 +90,35 @@ func ZipThemeApp(root string) (string, error) {
 	return app.ZipTheme(srcDir, filepath.Join(root, ".te-build"), "theme-app")
 }
 
-// PushDevDoctree pushes the full dev tree; see app.PushDevDoctree (it lives
-// there so app dev can push without importing this package).
+// PushDevDoctree pushes the full dev tree (PATCH /theme-extensions/{id}/dev-doctree)
+// — a dev-state push, not a formal version (no version explosion via
+// POST /version-tasks). resourceURL is the OSS url of the freshly zipped
+// theme-app/.
+//
+// The push is async: the PATCH response carries {task_id}. We poll that task to
+// completion at GET /version-tasks/{id} (state 1 = done, 2 = failed) — the same
+// task-status endpoint v1's serve polls. Polling at that path does not mint a
+// formal version (that requires a POST to /version-tasks). pollInterval/maxRetry
+// bound the wait. A response without task_id is treated as a synchronous 2xx
+// success (defensive; live data always carries one).
 func PushDevDoctree(ctx context.Context, store *client.Client, extensionID, resourceURL string, pollInterval time.Duration, maxRetry int) *output.ExitError {
-	return app.PushDevDoctree(ctx, store, extensionID, resourceURL, pollInterval, maxRetry)
+	var resp struct {
+		TaskID string `json:"task_id"`
+	}
+	body := map[string]any{"resource_url": resourceURL}
+	if err := store.PatchJSON(ctx, "/openapi/2020-07/theme-extensions/"+extensionID+"/dev-doctree", body, &resp); err != nil {
+		return apiOrInternalTE(err)
+	}
+	if resp.TaskID == "" {
+		return nil
+	}
+	// Reuse the shared version-task poller (same GET /version-tasks/{id} endpoint
+	// and state semantics); the returned version_id is empty for a dev push and
+	// intentionally ignored.
+	if _, err := app.PollThemeVersionTask(ctx, store, extensionID, resp.TaskID, pollInterval, maxRetry); err != nil {
+		return err
+	}
+	return nil
 }
 
 // devDocPath is the per-file dev-doc endpoint for an extension (incremental serve).

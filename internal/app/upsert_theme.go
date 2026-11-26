@@ -140,33 +140,6 @@ func upsertTheme(ctx context.Context, ext Extension, store, partner *client.Clie
 	return r, nil
 }
 
-// PushDevDoctree pushes the full dev tree (PATCH /theme-extensions/{id}/dev-doctree)
-// — a dev-state push, not a formal version (no version explosion via
-// POST /version-tasks). resourceURL is the OSS url of the freshly zipped
-// theme sources.
-//
-// The push is async: the PATCH response carries {task_id}. We poll that task to
-// completion at GET /version-tasks/{id} (state 1 = done, 2 = failed) — the same
-// task-status endpoint v1's serve polls. Polling at that path does not mint a
-// formal version (that requires a POST to /version-tasks). pollInterval/maxRetry
-// bound the wait. A response without task_id is treated as a synchronous 2xx
-// success (defensive; live data always carries one).
-func PushDevDoctree(ctx context.Context, store *client.Client, extensionID, resourceURL string, pollInterval time.Duration, maxRetry int) *output.ExitError {
-	var resp struct {
-		TaskID string `json:"task_id"`
-	}
-	body := map[string]any{"resource_url": resourceURL}
-	if err := store.PatchJSON(ctx, "/openapi/2020-07/theme-extensions/"+extensionID+"/dev-doctree", body, &resp); err != nil {
-		return apiOrInternal(err)
-	}
-	if resp.TaskID == "" {
-		return nil
-	}
-	// The returned version_id is empty for a dev push and intentionally ignored.
-	_, err := PollThemeVersionTask(ctx, store, extensionID, resp.TaskID, pollInterval, maxRetry)
-	return err
-}
-
 // Theme version-task polling: 120 x 1s, the budget te serve already gives the
 // dev doctree push. The server finishes big packages after the old 10s budget.
 const (
