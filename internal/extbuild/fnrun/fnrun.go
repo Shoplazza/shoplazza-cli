@@ -69,7 +69,7 @@ const (
 
 // Online outcomes, as the engine's run API reports them.
 const (
-	onlineAbnormal    = "EngineOperationAbnormal (HTTP 200, %s); the cart treats it as an empty output"
+	onlineAbnormal    = "EngineOperationAbnormal (HTTP 200; local kind: %s); the cart treats it as an empty output"
 	onlineInvalidJSON = "InvalidJsonOutput (HTTP 200); the cart treats it as an empty output"
 	onlineInputLimit  = "HTTP 400: input_json exceeds the input length limit"
 	onlineOutputLimit = "HTTP 422: the output exceeds the output length limit"
