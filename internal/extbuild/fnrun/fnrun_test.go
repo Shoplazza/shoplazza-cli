@@ -47,7 +47,7 @@ func TestRun(t *testing.T) {
 		{name: "non-JSON output, empty stderr", wasm: fnruntest.Stdout("trigger test..."),
 			wantKind: KindInvalidJSON, wantOnline: onlineInvalidJSON},
 		{name: "non-JSON output, stderr set", wasm: fnruntest.StdoutStderr("log{}", "oops"),
-			wantKind: KindFunctionError, wantOnline: "EngineOperationAbnormal with kind function_error (HTTP 200); the cart treats it as an empty output"},
+			wantKind: KindFunctionError, wantOnline: "EngineOperationAbnormal (HTTP 200, function_error); the cart treats it as an empty output"},
 		{name: "QuickJS out of memory on stderr", wasm: fnruntest.StdoutStderr("x", "InternalError:out of memory;"),
 			wantKind: KindLinearMemoryOOM},
 		{name: "QuickJS stack overflow on stderr", wasm: fnruntest.StdoutStderr("x", "InternalError: stack overflow"),

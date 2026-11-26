@@ -55,7 +55,8 @@ const (
 	KindWasmTooLarge      = "wasm_too_large"
 	KindUnsupportedImport = "unsupported_import"
 
-	// The online engine's EngineOperationAbnormal kinds.
+	// Failures the online engine reports as EngineOperationAbnormal. The online
+	// response does not carry these names yet; they classify the local run.
 	KindStackOverflow   = "stack_overflow"
 	KindLinearMemoryOOM = "linear_memory_oom"
 	KindFuelExhausted   = "fuel_exhausted" // locally: the timeout standing in for fuel
@@ -68,7 +69,7 @@ const (
 
 // Online outcomes, as the engine's run API reports them.
 const (
-	onlineAbnormal    = "EngineOperationAbnormal with kind %s (HTTP 200); the cart treats it as an empty output"
+	onlineAbnormal    = "EngineOperationAbnormal (HTTP 200, %s); the cart treats it as an empty output"
 	onlineInvalidJSON = "InvalidJsonOutput (HTTP 200); the cart treats it as an empty output"
 	onlineInputLimit  = "HTTP 400: input_json exceeds the input length limit"
 	onlineOutputLimit = "HTTP 422: the output exceeds the output length limit"
