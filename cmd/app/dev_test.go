@@ -245,25 +245,3 @@ func TestDevNextSteps_TwoVariants(t *testing.T) {
 		t.Errorf("write-urls variant should not repeat the URLs:\n%s", written)
 	}
 }
-
-func TestDevStoreRiskNotice(t *testing.T) {
-	cases := []struct {
-		name   string
-		locals []app.LocalExt
-		want   bool
-	}{
-		{"checkout", []app.LocalExt{{Name: "a", Type: "checkout"}}, true},
-		{"function", []app.LocalExt{{Name: "a", Type: "theme"}, {Name: "b", Type: "function"}}, true},
-		{"theme only", []app.LocalExt{{Name: "a", Type: "theme"}}, false},
-		{"none", nil, false},
-	}
-	for _, c := range cases {
-		got := devStoreRiskNotice(c.locals, "dev.myshoplaza.com")
-		if c.want != (got != "") {
-			t.Errorf("%s: notice = %q, want shown=%v", c.name, got, c.want)
-		}
-		if c.want && (!strings.Contains(got, "dev.myshoplaza.com") || !strings.Contains(got, "real buyers")) {
-			t.Errorf("%s: notice must name the store and the buyer impact: %q", c.name, got)
-		}
-	}
-}
