@@ -180,27 +180,21 @@ func checkBodyFields(c registry.Command, spec *registry.Spec, body any, binder *
 	for _, f := range c.Body.Fields {
 		top[f.Name] = true
 	}
-	var misplaced, flags []string
+	var misplaced, set []string
 	for _, p := range commandParams(c) {
 		if _, given := m[p.Name]; !given || top[p.Name] {
 			continue
 		}
 		misplaced = append(misplaced, p.Name)
-		if flag := binder.flagFor(p.Name); flag != "" {
-			flags = append(flags, flag)
-		}
+		set = append(set, binder.setHint(p.Name))
 	}
 	if len(misplaced) > 0 {
-		hint := "pass " + plural(misplaced, "it", "them") + " in --params"
-		if len(flags) == len(misplaced) {
-			hint = "pass " + plural(misplaced, "it", "them") + " as " + strings.Join(flags, ", ")
-		}
 		return output.ErrValidation("%s %s of this command, not %s", strings.Join(misplaced, ", "),
 			plural(misplaced, "is a path/query parameter", "are path/query parameters"),
 			plural(misplaced, "a request-body field", "request-body fields")).
 			WithParam(misplaced[0]).
 			WithSubtype(output.SubtypeMisplacedParam).
-			WithHint(hint + "; " + schemaHint + " for details")
+			WithHint("pass " + plural(misplaced, "it", "them") + " as " + strings.Join(set, ", ") + "; " + schemaHint + " for details")
 	}
 
 	var unknown, near []string
@@ -335,12 +329,8 @@ func checkRequiredParams(c registry.Command, params map[string]any, binder *para
 			continue
 		}
 		names = append(names, name)
-		if flag := binder.flagFor(name); flag != "" {
-			set = append(set, flag)
-		} else {
-			flagged = false
-			set = append(set, fmt.Sprintf("--params '{%q: \"<value>\"}'", name))
-		}
+		set = append(set, binder.setHint(name))
+		flagged = flagged && binder.flagFor(name) != ""
 	}
 	if len(names) == 0 {
 		return nil

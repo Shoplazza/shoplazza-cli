@@ -160,14 +160,21 @@ func (b *paramBinder) flagFor(param string) string {
 	return ""
 }
 
-// overlay writes each flag the caller set over the same key of params.
+func (b *paramBinder) setHint(param string) string {
+	if flag := b.flagFor(param); flag != "" {
+		return flag
+	}
+	return paramsJSON(param)
+}
+
+func paramsJSON(param string) string {
+	return fmt.Sprintf("--params '{%q: \"<value>\"}'", param)
+}
+
 func (b *paramBinder) overlay(cmd *cobra.Command, params map[string]any) {
 	for _, bp := range b.bound {
-		if !cmd.Flags().Changed(bp.flag) {
-			continue
-		}
-		if v, ok := bp.value.get(); ok {
-			params[bp.param.Name] = v
+		if cmd.Flags().Changed(bp.flag) {
+			params[bp.param.Name] = bp.value.get()
 		}
 	}
 }
@@ -179,7 +186,7 @@ func (b *paramBinder) paramsOnlyHelp() string {
 	var sb strings.Builder
 	sb.WriteString("\nParameters set via --params (the flag name is taken):\n")
 	for _, p := range b.paramsOnly {
-		fmt.Fprintf(&sb, "  %s: --params '{%q: \"<value>\"}'\n", p.param.Name, p.param.Name)
+		fmt.Fprintf(&sb, "  %s: %s\n", p.param.Name, paramsJSON(p.param.Name))
 		if usage := paramUsage(p.param); usage != "" {
 			fmt.Fprintf(&sb, "      %s\n", strings.ReplaceAll(usage, "\n", "\n      "))
 		}
@@ -308,15 +315,14 @@ func (v *paramValue) Set(s string) error {
 	return nil
 }
 
-// get returns the value to send, or false when the flag was given nothing to send.
-func (v *paramValue) get() (any, bool) {
+func (v *paramValue) get() any {
 	switch v.kind {
 	case "array":
-		return v.list, len(v.list) > 0
+		return append([]any{}, v.list...)
 	case "boolean":
-		return v.text == "true", true
+		return v.text == "true"
 	case "integer", "number":
-		return json.Number(v.text), true
+		return json.Number(v.text)
 	}
-	return v.text, v.text != ""
+	return v.text
 }

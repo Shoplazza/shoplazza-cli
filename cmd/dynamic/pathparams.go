@@ -75,8 +75,7 @@ func promptedValue(p registry.Parameter, input string) (any, error) {
 	if err := value.Set(input); err != nil {
 		return nil, fmt.Errorf("%s %w", p.Name, err)
 	}
-	v, _ := value.get()
-	return v, nil
+	return value.get(), nil
 }
 
 // pathParamNames returns the {name} segments of a path template, in order.
