@@ -159,7 +159,7 @@ func subcommandSuggestions(c *cobra.Command, args []string) []string {
 
 // suggestFlag appends c's near-named flags to an unknown --flag error, ranked by
 // cobra's subcommand rules through a throwaway command with one child per flag.
-// The flag a snake_case name spells comes first.
+// The flag a snake_case name spells comes first; --id is answered with c's id flags.
 func suggestFlag(c *cobra.Command, err error) error {
 	var notExist *pflag.NotExistError
 	if !errors.As(err, &notExist) || notExist.GetSpecifiedShortnames() != "" {
@@ -176,6 +176,17 @@ func suggestFlag(c *cobra.Command, err error) error {
 	if kebab := strings.ReplaceAll(given, "_", "-"); kebab != given {
 		if f := c.Flags().Lookup(kebab); f != nil && !f.Hidden {
 			near = append([]string{f.Name}, near...)
+		}
+	}
+	if given == "id" {
+		var ids []string
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if !f.Hidden && (strings.HasSuffix(f.Name, "-id") || strings.HasPrefix(f.Name, "id")) {
+				ids = append(ids, f.Name)
+			}
+		})
+		if len(ids) > 0 {
+			near = ids
 		}
 	}
 	var names []string

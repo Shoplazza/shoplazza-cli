@@ -621,6 +621,9 @@ func TestUnknownSubcommand_IsUsageError(t *testing.T) {
 		{"flag near name", []string{"customers", "+search", "--emial", "a@b.c"}, unknownFlag, "unknown flag: --emial" + mean + "--email", "--help"},
 		{"spec leaf flag near name", []string{"orders", "list", "--param", "{}"}, unknownFlag, "unknown flag: --param" + mean + "--params", "--help"},
 		{"spec leaf flag in snake_case", []string{"orders", "list", "--source_name_created_at_min", "x"}, unknownFlag, "unknown flag: --source_name_created_at_min" + mean + "--source-name-created-at-min", "--help"},
+		{"--id where the id flag has a longer name", []string{"products", "get", "--id", "5"}, unknownFlag, "unknown flag: --id" + mean + "--product-id", "--help"},
+		{"--id where several flags end in -id", []string{"products", "images", "get", "--id", "5"}, unknownFlag, "unknown flag: --id" + mean + "--image-id\n\t--product-id", "--help"},
+		{"--id next to --ids", []string{"products", "suppliers", "list", "--id", "5"}, unknownFlag, "unknown flag: --id" + mean + "--ids", "--help"},
 		{"deprecated alias points at its canonical flag", []string{"discounts", "+percent-code", "--percnt", "10"}, unknownFlag, "unknown flag: --percnt" + mean + "--percent-off", "--help"},
 		{"flag with no near name", []string{"customers", "+search", "--xyz"}, unknownFlag, "unknown flag: --xyz", "--help"},
 	}

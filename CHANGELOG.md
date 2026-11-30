@@ -11,7 +11,7 @@
 - Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
 - A spec leaf's missing-parameter error names the flags to set.
 - A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
-- An unknown flag written in snake_case suggests its kebab-case flag whatever its length.
+- An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
 
 ## 2.2.8 - 2026-11-26
 
