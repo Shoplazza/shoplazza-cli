@@ -478,6 +478,9 @@ func TestRunE_ParamFlags(t *testing.T) {
 		{"a repeated array flag", items,
 			[]string{"--location-id", "l1", "--variant-ids", "v1", "--variant-ids", "v2,v3"},
 			"", "/locations/l1/items", map[string]string{"variant_ids": "v1|v2|v3"}, ""},
+		{"array items in brackets that are not JSON", items,
+			[]string{"--location-id", "l1", "--variant-ids", "[v1],[v2]"},
+			"", "/locations/l1/items", map[string]string{"variant_ids": "[v1]|[v2]"}, ""},
 		{"a flag overrides the same --params key", items,
 			[]string{"--params", `{"location_id":"l0","variant_ids":["a","b","c"],"page_size":1,"keyword":"k"}`, "--page-size", "9", "--variant-ids", "x"},
 			"", "/locations/l0/items", map[string]string{"variant_ids": "x", "page_size": "9", "keyword": "k"}, ""},
@@ -528,6 +531,8 @@ func TestRunE_ParamFlags(t *testing.T) {
 			"", "", nil, `for "--since-ids" flag: "08" must be an integer`},
 		{"integer array with a word", items, []string{"--location-id", "l1", "--since-ids", "7,x"},
 			"", "", nil, `for "--since-ids" flag: "x" must be an integer`},
+		{"array written as a JSON array", items, []string{"--location-id", "l1", "--variant-ids", `["v1","v2"]`},
+			"", "", nil, `for "--variant-ids" flag: must be comma-separated or repeated, not a JSON array`},
 		{"snake_case flag", items, []string{"--location_id", "l1"},
 			"", "", nil, "unknown flag: --location_id"},
 	}

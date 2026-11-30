@@ -294,6 +294,9 @@ func (v *paramValue) Set(s string) error {
 			return fmt.Errorf("must be true or false")
 		}
 	case "array":
+		if t := strings.TrimSpace(s); strings.HasPrefix(t, "[") && json.Valid([]byte(t)) {
+			return fmt.Errorf("must be comma-separated or repeated, not a JSON array")
+		}
 		for _, item := range strings.Split(s, ",") {
 			if item = strings.TrimSpace(item); item == "" {
 				continue
