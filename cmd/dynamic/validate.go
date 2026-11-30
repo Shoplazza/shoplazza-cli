@@ -168,9 +168,7 @@ func bodyKeys(m map[string]any) string {
 	return "{" + strings.Join(parts, ",") + "}"
 }
 
-// checkBodyFields rejects --data keys the command's body does not declare, at any
-// depth the metadata describes. A top-level key that is a path/query parameter
-// gets its own subtype, so a caller knows to move it rather than fix a typo.
+// checkBodyFields rejects --data keys the body metadata does not declare, at any depth it describes.
 func checkBodyFields(c registry.Command, spec *registry.Spec, body any, binder *paramBinder, schemaHint string) error {
 	m, _ := body.(map[string]any)
 	if c.Body == nil || len(c.Body.Fields) == 0 || spec == nil || len(m) == 0 {
@@ -220,9 +218,6 @@ func checkBodyFields(c registry.Command, spec *registry.Spec, body any, binder *
 		WithHint(hint)
 }
 
-// undeclaredFields walks value against fields and reports each key no field
-// declares. It descends only where the metadata lists a node's fields and the
-// value has that shape.
 func undeclaredFields(spec *registry.Spec, fields []registry.Field, value map[string]any, prefix string, report func(path, key string, siblings []string)) {
 	byName := make(map[string]registry.Field, len(fields))
 	names := make([]string, len(fields))
@@ -259,8 +254,7 @@ func undeclaredFields(spec *registry.Spec, fields []registry.Field, value map[st
 	}
 }
 
-// nestedFields returns the fields the metadata lists under an object or
-// array-of-objects field, or nil when its keys are the caller's to choose.
+// nestedFields returns nil for an object whose keys are free-form.
 func nestedFields(spec *registry.Spec, f registry.Field) []registry.Field {
 	schema := f.Schema
 	if f.Type == "array" && f.Items != nil {

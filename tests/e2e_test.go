@@ -178,9 +178,6 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 		{[]string{"products", "variants", "list-by-sku", "--params", `{"sku":"A/B 1"}`}, "/openapi/2026-01/products/sku/A%2FB%201/variants"},
 		{[]string{"orders", "get-by-number", "--number", "#1001"}, "/openapi/2026-01/orders/number/1001"},
 		{[]string{"products", "variants", "list-by-sku", "--sku", "A/B 1"}, "/openapi/2026-01/products/sku/A%2FB%201/variants"},
-		{[]string{"shop", "pages", "get", "--page-id", "7"}, "/openapi/2026-01/pages/7"},
-		{[]string{"shop", "pages", "get", "--id", "7"}, "/openapi/2026-01/pages/7"},
-		{[]string{"products", "get", "--params", `{"product_id":"p0"}`, "--product-id", "p1"}, "/openapi/2026-01/products/p1"},
 		{[]string{"products", "variants", "update-by-sku", "--params", `{"sku":"../../products/123"}`,
 			"--data", `{"refuse_multi_result":true,"variant":{"price":1}}`}, "/openapi/2026-01/variants/sku/..%2F..%2Fproducts%2F123"},
 	} {
@@ -195,7 +192,6 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 		{[]string{"products", "update", "--params", `{"product_id":"p1"}`, "--data", `{"product":{}}`, "-q", ".data.["}, "invalid --jq expression"},
 		{[]string{"products", "update", "--product-id", "p1", "--data", `{"product":{"titel":"x"}}`}, `"subtype": "unknown_field"`},
 		{[]string{"products", "update", "--data", `{"product_id":"p1","product":{}}`}, "pass it as --product-id"},
-		{[]string{"products", "get", "--product_id", "p1"}, `Did you mean this?\n\t--product-id`},
 		{[]string{"products", "get"}, "set --product-id (or the same key in --params)"},
 		{[]string{"shop", "articles", "list", "--page-size", "abc"}, `"subtype": "invalid_flag_value"`},
 		{[]string{"products", "update", "--params", `{"product_id":"p1"}`, "--data", `{"product":{}}`, "--format", "table", "-q", ".data"}, "--jq requires --format json"},

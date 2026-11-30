@@ -83,8 +83,6 @@ For the developer docs on shoplazza.dev, use 'shoplazza docs search'.`, strings.
 	return cmd
 }
 
-// nameParamFlags fills the flag of each parameter of a leaf command's schema
-// from the flags that leaf registered.
 func nameParamFlags(root *cobra.Command, path string, payload any) {
 	detail, _ := payload.(map[string]any)
 	params, ok := detail["parameters"].([]registry.Parameter)

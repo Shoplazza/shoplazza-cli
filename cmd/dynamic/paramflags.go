@@ -87,8 +87,7 @@ func idFlagName(path string) string {
 	return "id"
 }
 
-// bindParamFlags registers one flag per path/query parameter on cmd, after its
-// own flags. A parameter whose flag name is taken stays reachable through --params.
+// bindParamFlags registers one flag per path/query parameter whose flag name is free.
 func bindParamFlags(cmd *cobra.Command, c registry.Command, reserved *pflag.FlagSet) *paramBinder {
 	cmd.InitDefaultHelpFlag()
 	taken := func(name string) *pflag.Flag {
@@ -245,8 +244,7 @@ var (
 	numberText  = regexp.MustCompile(`^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$`)
 )
 
-// paramValue is the pflag.Value of one parameter flag. Numbers keep the digits
-// the caller typed; a boolean needs its value written out.
+// paramValue keeps a number as the digits the caller typed.
 type paramValue struct {
 	kind  string
 	items string

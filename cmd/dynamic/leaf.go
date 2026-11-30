@@ -11,8 +11,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// buildLeafCommand creates the cobra leaf for a single Command. reserved holds
-// the root's persistent flags, whose names a parameter flag must not take.
+// buildLeafCommand creates the cobra leaf for a single Command; reserved holds the root's persistent flags.
 func buildLeafCommand(c registry.Command, spec *registry.Spec, factory *cmdutil.Factory, moduleName string, reserved *pflag.FlagSet) *cobra.Command {
 	short := c.Summary
 	if short == "" {
@@ -56,8 +55,7 @@ func buildLeafCommand(c registry.Command, spec *registry.Spec, factory *cmdutil.
 	return leaf
 }
 
-// leafUsage renders a spec leaf's usage with its flags grouped: API parameters
-// (required, then optional), the raw JSON inputs, then everything else.
+// leafUsage lists required and optional parameter flags, then --params / --data, then the rest.
 func leafUsage(cmd *cobra.Command, binder *paramBinder) string {
 	groups := map[string]*pflag.FlagSet{}
 	cmd.LocalFlags().VisitAll(func(fl *pflag.Flag) {

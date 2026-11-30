@@ -46,9 +46,6 @@ func makeRunE(c registry.Command, spec *registry.Spec, factory *cmdutil.Factory,
 		}
 		hint := dropHashPrefix(c, params)
 
-		// A human is prompted for any {param} left unset (e.g. theme_id);
-		// non-interactive callers are untouched, so a missing param stays the
-		// structured error below (agents/CI keep fail-fast).
 		if err := fillMissingPathParams(cmd, factory, c, params); err != nil {
 			return err
 		}
