@@ -691,7 +691,7 @@ func TestBlockEdit_ValidationRefusesBeforeAnyRequest(t *testing.T) {
 		{"position-on-update", map[string]any{"session": "ose_x", "id": "gen_aaa", "content": content, "template": "index", "target": "111.blocks[1]", "position": "after:111"}, "only applies when creating"},
 		{"position-first", map[string]any{"session": "ose_x", "content": content, "template": "index", "position": "first"}, "not supported here"},
 		{"position-malformed", map[string]any{"session": "ose_x", "content": content, "template": "index", "position": "top"}, "invalid position"},
-		{"position-literal-header", map[string]any{"session": "ose_x", "content": content, "template": "index", "position": "after:header"}, "not a section id"},
+		{"position-before-fixed-header", map[string]any{"session": "ose_x", "content": content, "template": "index", "position": "before:header"}, "only takes after:header"},
 		{"position-group-keyword", map[string]any{"session": "ose_x", "content": content, "template": "index", "position": "after:footer_sections"}, "not a section id"},
 	}
 	for _, tc := range cases {
