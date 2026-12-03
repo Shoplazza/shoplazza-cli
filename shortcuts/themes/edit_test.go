@@ -1388,10 +1388,13 @@ func TestValidateOps_Table(t *testing.T) {
 		{"add_section block needs type", `[{"op":"add_section","name":"rich_text","value":{"blocks":[{"type":"a"},{"settings":{}}]}}]`, "value.blocks[1].type is required"},
 		{"add_section value ok", `[{"op":"add_section","name":"rich_text","value":{"settings":{"k":"v"},"blocks":[{"type":"a","settings":{}}]}}]`, ""},
 		{"add_section position ok", `[{"op":"add_section","name":"rich_text","position":"after:1752722305773"}]`, ""},
-		// The legacy header/footer section names and the group keywords are not anchors.
-		{"add_section position literal header", `[{"op":"add_section","name":"rich_text","position":"after:header"}]`, "not a section id"},
+		// Group keywords are not anchors; a fixed header/footer only takes
+		// after:header / before:footer on add, and is never a move anchor.
+		{"add_section position fixed header ok", `[{"op":"add_section","name":"rich_text","position":"after:header"}]`, ""},
+		{"add_section position fixed footer ok", `[{"op":"add_section","name":"rich_text","position":"before:footer"}]`, ""},
+		{"add_section position before fixed header", `[{"op":"add_section","name":"rich_text","position":"before:header"}]`, "only takes after:header"},
 		{"add_section position group keyword", `[{"op":"add_section","name":"rich_text","position":"before:header_sections"}]`, "not a section id"},
-		{"move_section position literal footer", `[{"op":"move_section","target":"s","position":"after:footer"}]`, "not a section id"},
+		{"move_section position fixed footer", `[{"op":"move_section","target":"s","position":"before:footer"}]`, "not a move anchor"},
 		{"move needs to_index", `[{"op":"move_section","target":"s"}]`, "to_index"},
 		{"visibility needs visible", `[{"op":"set_visibility","target":"s"}]`, "visible is required"},
 		{"update_pb needs inner ops", `[{"op":"update_pb","target":"s"}]`, "ops is required"},

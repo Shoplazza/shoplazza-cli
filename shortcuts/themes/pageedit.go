@@ -2,9 +2,11 @@ package themes
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
@@ -183,22 +185,63 @@ func areaOf(fixedID string) string {
 
 // sectionsByArea groups a schemas-list payload into page/header/footer/global;
 // the fixed-cards key varies ("sections" or "global_sections") — both fold in.
+// Each area lists cards in render order: a layout-fixed header comes before
+// the header group, a layout-fixed footer after the footer group.
 func sectionsByArea(inner map[string]any) map[string][]map[string]any {
 	out := map[string][]map[string]any{"page": {}, "header": {}, "footer": {}, "global": {}}
 	sec := mapField(inner, "sections")
 	if sec == nil {
 		return out
 	}
-	out["page"] = mapSlice(sec["page_sections"])
-	out["header"] = append(out["header"], mapSlice(sec["header_sections"])...)
-	out["footer"] = append(out["footer"], mapSlice(sec["footer_sections"])...)
+	fixed := map[string][]map[string]any{}
 	for _, key := range []string{"sections", "global_sections"} {
 		for _, m := range mapSlice(sec[key]) { // fixed cards: classify by id
 			a := areaOf(anyToString(m["id"]))
-			out[a] = append(out[a], m)
+			fixed[a] = append(fixed[a], m)
 		}
 	}
+	out["page"] = mapSlice(sec["page_sections"])
+	out["header"] = append(append(out["header"], fixed["header"]...), mapSlice(sec["header_sections"])...)
+	out["footer"] = append(append(out["footer"], mapSlice(sec["footer_sections"])...), fixed["footer"]...)
+	out["global"] = append(out["global"], fixed["global"]...)
 	return out
+}
+
+// isFixedEdge reports whether a card is a layout-fixed header/footer (literal
+// id): the server answers target_not_found when one is used as an anchor.
+func isFixedEdge(m map[string]any) bool {
+	id := anyToString(m["id"])
+	return id == "header" || id == "footer"
+}
+
+// fixedGroupAnchor resolves after:header / before:footer on a theme whose
+// header/footer are layout-fixed cards (literal ids, no group members around
+// them) into an add into header_sections / footer_sections. owl renders the
+// header group right below the fixed header and the footer group right above
+// the fixed footer, so "below the header" is the head of the header group and
+// "above the footer" its tail. hit is false for any other anchor. inner==nil
+// (dry-run) yields the group append.
+func fixedGroupAnchor(inner map[string]any, position string) (target, pos string, hit bool, err error) {
+	kind, anchor, ok := splitPosition(position)
+	if !ok || (anchor != "header" && anchor != "footer") {
+		return "", "", false, nil
+	}
+	group := anchor + "_sections"
+	if inner == nil {
+		return group, "", true, nil
+	}
+	list := sectionsByArea(inner)[anchor]
+	if !slices.ContainsFunc(list, isFixedEdge) {
+		return "", "", true, fmt.Errorf("position %q: %q is not a section id on this theme — its %s is a group member; anchor on that member's id from `themes +page`", position, anchor, anchor)
+	}
+	if kind == "after" { // header: in front of the group's current head
+		for _, m := range list {
+			if !isFixedEdge(m) {
+				return anyToString(m["id"]), "before", true, nil
+			}
+		}
+	}
+	return group, "", true, nil
 }
 
 // allSections flattens every area's sections into one slice.

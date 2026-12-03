@@ -379,7 +379,11 @@ func blockEditExecute(ctx context.Context, in common.ExecInput) (common.ExecResu
 			sid := newSectionID()
 			containerSID = sid
 			container, at, base = sid+".blocks", 0, sid+".blocks"
-			add("add_section", containerAddOp(sid, position))
+			op, err := containerAddOp(inner, sid, position)
+			if err != nil {
+				return common.ExecResult{}, output.ErrValidation("--position: %v", err)
+			}
+			add("add_section", op)
 		}
 		instTarget = fmt.Sprintf("%s[%d]", base, at)
 		instDot = fmt.Sprintf("%s.%d", container, at)
@@ -454,8 +458,8 @@ func blockEditExecute(ctx context.Context, in common.ExecInput) (common.ExecResu
 	if sectionName != "" && !slices.Contains(degraded, "section_name") {
 		inst["section_name"] = sectionName
 	}
-	if kind, anchor, ok := splitPosition(position); ok {
-		// to_index_id as in +edit's add_section.
+	if kind, anchor, ok := splitPosition(position); ok && anchor != "header" && anchor != "footer" {
+		// to_index_id as in +edit's add_section; a group add has no page-flow index.
 		if to, ok := toIndexIDOf(inner, kind, anchor, ""); ok {
 			inst["to_index_id"] = to
 		}
@@ -547,16 +551,27 @@ func revertPlacement(ctx context.Context, c *client.Client, oseid, docID, revert
 }
 
 // containerAddOp adds the "_blocks" container: next to the anchor when a
-// position is given, else at the end of the page flow.
-func containerAddOp(sid, position string) map[string]any {
+// position is given, else at the end of the page flow. after:header /
+// before:footer on a fixed header/footer add into its group (fixedGroupAnchor).
+func containerAddOp(inner map[string]any, sid, position string) (map[string]any, error) {
 	op := map[string]any{
 		"op": "add_section", "section_id": sid,
 		"value": map[string]any{"type": genSectionType, "name": genSectionType, "settings": map[string]any{}, "blocks": []any{}},
 	}
+	if target, pos, hit, err := fixedGroupAnchor(inner, position); hit {
+		if err != nil {
+			return nil, err
+		}
+		op["target"] = target
+		if pos != "" {
+			op["position"] = pos
+		}
+		return op, nil
+	}
 	if kind, anchor, ok := splitPosition(position); ok {
 		op["target"], op["position"] = anchor, kind
 	}
-	return op
+	return op, nil
 }
 
 // containerCName renders --section-name as the container's cname, which sits
@@ -610,7 +625,8 @@ func blockEditDryRunPlans(themeID, oseid, cardType, template, position string, c
 		if ref.SectionID == "" { // no --target: the CLI adds the container first
 			containerSID = phSectionID
 			container, dot = phSectionID+".blocks", phSectionID+".blocks.0"
-			operations = append(operations, containerAddOp(phSectionID, position))
+			op, _ := containerAddOp(nil, phSectionID, position) // dry-run: no page to resolve against
+			operations = append(operations, op)
 		}
 		operations = append(operations, map[string]any{"op": "append_array_item", "target": container, "value": instance})
 	default:
