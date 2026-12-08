@@ -3,6 +3,7 @@ package themes
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -71,7 +72,7 @@ func resolveMoveRef(inner map[string]any, op editOp) (string, string) {
 		if grp == "" {
 			grp = "page"
 		}
-		list := sectionsByArea(inner)[grp]
+		list := movableIn(sectionsByArea(inner)[grp])
 		if len(list) == 0 {
 			return "", ""
 		}
@@ -92,7 +93,7 @@ func resolveMoveRef(inner map[string]any, op editOp) (string, string) {
 	if grp == "" {
 		grp = "page"
 	}
-	list := sectionsByArea(inner)[grp]
+	list := movableIn(sectionsByArea(inner)[grp])
 	n := *op.ToIndex
 	switch {
 	case len(list) == 0:
@@ -104,6 +105,12 @@ func resolveMoveRef(inner map[string]any, op editOp) (string, string) {
 	default:
 		return "before", anyToString(list[n]["id"])
 	}
+}
+
+// movableIn drops the layout-fixed header/footer from an area list: it is not
+// an anchor the server resolves, so first/last and to_index skip it.
+func movableIn(list []map[string]any) []map[string]any {
+	return slices.DeleteFunc(slices.Clone(list), isFixedEdge)
 }
 
 // sectionValue builds the add_section value object for a plain (non-pb) add;
@@ -266,6 +273,18 @@ func translateOps(ops []editOp, inner map[string]any, cards map[int]map[string]a
 				}
 			}
 			entry := map[string]any{"op": "add_section", "value": value}
+			// after:header / before:footer on a fixed header/footer add into its group.
+			if target, pos, hit, err := fixedGroupAnchor(inner, op.Position); hit {
+				if err != nil {
+					return nil, nil, fail(i, "%v", err)
+				}
+				entry["target"] = target
+				if pos != "" {
+					entry["position"] = pos
+				}
+				entries = append(entries, serverOp{entry, i})
+				continue
+			}
 			// With a position the add inserts next to target in its group; "last" appends.
 			if op.Position != "" && op.Position != "last" || op.ToIndex != nil {
 				if pos, ref := resolveMoveRef(inner, op); pos != "" && ref != "" {

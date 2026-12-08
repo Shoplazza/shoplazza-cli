@@ -88,10 +88,15 @@ func validatePosition(pos string) error {
 		if id == "" {
 			return fmt.Errorf("position %q is missing a section id after ':'", pos)
 		}
-		// Group names and legacy header/footer names are not valid anchors.
 		switch id {
-		case "header", "footer", "header_sections", "footer_sections":
-			return fmt.Errorf("position %q: %q is not a section id; anchor on a header/footer member id from `themes +page` — a theme whose header member is literally %q has no header/footer group to add into", pos, id, id)
+		case "header_sections", "footer_sections": // group names are not anchors
+			return fmt.Errorf("position %q: %q is not a section id; anchor on a header/footer member id from `themes +page`", pos, id)
+		case "header", "footer":
+			// A layout-fixed header/footer (literal id) is only an anchor for
+			// adding into its group: below the header, above the footer.
+			if pos != "after:header" && pos != "before:footer" {
+				return fmt.Errorf("position %q: the fixed %s only takes after:header / before:footer — group cards render below the fixed header and above the fixed footer", pos, id)
+			}
 		}
 		return nil
 	}
@@ -239,6 +244,9 @@ func validateOps(ops []editOp) error {
 				if op.Position != "" {
 					if err := validatePosition(op.Position); err != nil {
 						return fail("%v", err)
+					}
+					if _, anchor, ok := splitPosition(op.Position); ok && (anchor == "header" || anchor == "footer") {
+						return fail("position %q: the fixed %s is not a move anchor; anchor on a header/footer member id from `themes +page`", op.Position, anchor)
 					}
 				}
 			}
