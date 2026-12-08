@@ -25,7 +25,7 @@ func pageFlags(t *testing.T, vals map[string]any) common.FlagSet {
 
 // pageServerCounters tracks which endpoints the fake server saw.
 type pageServerCounters struct {
-	list, createSession, schemasList, pbGet, listTemplates atomic.Int32
+	list, createSession, schemasList, pbGet, listTemplates, docGet atomic.Int32
 
 	mu       sync.Mutex
 	pbScopes map[string]string // summary request: template id → "type"
@@ -88,6 +88,15 @@ func pageServer(t *testing.T, counters *pageServerCounters, sectionsPayload []by
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"text": "#0 root \"Canvas\""}})
+		case strings.HasSuffix(p, "/doc"):
+			counters.docGet.Add(1)
+			src, ok := testBlockFiles[r.URL.Query().Get("location")]
+			if r.URL.Query().Get("type") != "blocks" || !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"message":"file not found"}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"theme_file": map[string]any{"content": src}})
 		case strings.HasSuffix(p, "/theme-templates"):
 			counters.listTemplates.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{"theme_templates": []any{
@@ -391,6 +400,108 @@ func TestPage_IncludeSchemaResolvesDeclaredBlocks(t *testing.T) {
 	}
 }
 
+// nestedSchemasPayload mirrors the Funnel theme footer: lp_site_footer declares
+// the container lp_column, which declares its own children (lp_link shipped,
+// lp_menu not placed so not shipped); lp_column also declares itself.
+func nestedSchemasPayload() []byte {
+	payload := map[string]any{"data": map[string]any{
+		"schemas": map[string]any{
+			"lp_site_footer": map[string]any{
+				"blocks": []any{map[string]any{"type": "blocks/lp_column"}},
+			},
+			"blocks/lp_column": map[string]any{
+				"name": "lp_column",
+				"blocks": []any{
+					map[string]any{"type": "blocks/lp_link"},
+					map[string]any{"type": "blocks/lp_menu"},
+					map[string]any{"type": "blocks/lp_column"},
+				},
+			},
+			"blocks/lp_link": map[string]any{
+				"name": "lp_link",
+				"settings": []any{
+					map[string]any{"id": "link_type", "type": "select", "default": "page",
+						"label": map[string]any{"zh-CN": "链接类型"}},
+					map[string]any{"id": "page", "type": "page",
+						"label": map[string]any{"zh-CN": "选择页面"}},
+				},
+			},
+		},
+		"sections": map[string]any{
+			"page_sections": []any{
+				map[string]any{"id": 1.0, "type": "lp_site_footer", "display": true,
+					"settings": map[string]any{}, "blocks": []any{
+						map[string]any{"type": "blocks/lp_column", "blocks": []any{
+							map[string]any{"type": "blocks/lp_link", "settings": map[string]any{"text": "Privacy Policy"}},
+						}},
+					}},
+			},
+			"sections": []any{},
+		},
+	}}
+	b, _ := json.Marshal(payload)
+	return b
+}
+
+// testBlockFiles are the blocks/*.liquid sources the test server serves by
+// location; lp_menu declares lp_icon, which only exists as a file too.
+var testBlockFiles = map[string]string{
+	"lp_menu.liquid": `<nav></nav>
+{% schema %}
+{"name": "lp_menu", "limit": 4,
+ "settings": [{"type": "link_list", "id": "menu", "label": {"zh-CN": "菜单"}}],
+ "blocks": [{"type": "blocks/lp_icon"}],
+ "presets": [{"cname": {"zh-CN": "菜单"}}]}
+{% endschema %}`,
+	"lp_icon.liquid": `{% schema %}{"name": "lp_icon", "settings": [{"type": "image_picker", "id": "icon", "label": {"zh-CN": "图标"}}]}{% endschema %}`,
+}
+
+// TestPage_IncludeSchemaNestedBlocks: a container block's own declarations are
+// projected under it, so the grandchild's fields reach the agent; a block that
+// declares itself is listed once but not expanded again.
+func TestPage_IncludeSchemaNestedBlocks(t *testing.T) {
+	var c pageServerCounters
+	srv := pageServer(t, &c, nestedSchemasPayload())
+	defer srv.Close()
+
+	body, err := pageExec(t, srv, map[string]any{"template": "index", "include": "schema", "area": "page"})
+	if err != nil {
+		t.Fatalf("pageExecute: %v", err)
+	}
+	card := body["schema"].(map[string]any)["lp_site_footer"].(map[string]any)
+	col := card["blocks"].(map[string]any)["blocks/lp_column"].(map[string]any)
+	kids, ok := col["blocks"].(map[string]any)
+	if !ok {
+		t.Fatalf("lp_column = %v, want its declared children under blocks", col)
+	}
+
+	link := kids["blocks/lp_link"].(map[string]any)
+	settings, _ := link["settings"].([]map[string]any)
+	if len(settings) != 2 || settings[1]["id"] != "page" || settings[1]["type"] != "page" {
+		t.Errorf("lp_link settings = %v, want link_type + page", link["settings"])
+	}
+	// lp_menu is declared but not placed: its schema comes from blocks/lp_menu.liquid,
+	// and so does the lp_icon it declares in turn.
+	menu := kids["blocks/lp_menu"].(map[string]any)
+	if menu["schema_missing"] != nil || menu["label"] != "菜单" || fmt.Sprint(menu["limit"]) != "4" {
+		t.Errorf("lp_menu = %v, want the file schema (label 菜单, limit 4)", menu)
+	}
+	if ms, _ := menu["settings"].([]map[string]any); len(ms) != 1 || ms[0]["type"] != "link_list" {
+		t.Errorf("lp_menu settings = %v, want the menu link_list field", menu["settings"])
+	}
+	icon, _ := menu["blocks"].(map[string]any)["blocks/lp_icon"].(map[string]any)
+	if is, _ := icon["settings"].([]map[string]any); len(is) != 1 || is[0]["id"] != "icon" {
+		t.Errorf("lp_icon = %v, want its file schema", icon)
+	}
+	if got := c.docGet.Load(); got != 2 {
+		t.Errorf("doc reads = %d, want 2 (lp_menu, lp_icon; lp_link and lp_column ship in the payload)", got)
+	}
+	self := kids["blocks/lp_column"].(map[string]any)
+	if _, expanded := self["blocks"]; expanded {
+		t.Errorf("self-declared lp_column expanded again: %v", self)
+	}
+}
+
 // pbSectionsPayload crafts a sections payload with one PB custom card.
 func pbSectionsPayload() []byte {
 	payload := map[string]any{"data": map[string]any{
@@ -637,8 +748,8 @@ func TestPage_DryRunZeroCall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pageExecute: %v", err)
 	}
-	if len(res.Plans) != 5 {
-		t.Fatalf("plans = %d, want 5", len(res.Plans))
+	if len(res.Plans) != 6 {
+		t.Fatalf("plans = %d, want 6", len(res.Plans))
 	}
 	joined := ""
 	for _, p := range res.Plans {
