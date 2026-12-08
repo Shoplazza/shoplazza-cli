@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-11-25T05:49:10Z",
+  "generated_at": "2026-12-01T09:49:04Z",
   "modules": [
     {
       "name": "billing",
@@ -3850,7 +3850,7 @@
             "get-async-task"
           ],
           "summary": "Get collection async task",
-          "description": "Retrieves the state of a task started by Asynchronously create a smart collection or Asynchronously update smart collection rules. Pass the task's `async_task_id` as `id` and the collection ID as `source_id`; both are required.",
+          "description": "Retrieves the state of a task started by Asynchronously create a smart collection or Asynchronously update smart collection rules. Pass the task's `async_task_id` as `id` and the collection ID as `source_id`.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -3869,8 +3869,8 @@
               "name": "source_id",
               "in": "query",
               "type": "string",
-              "description": "ID of the collection the task works on. A mismatched ID answers `Record not found`",
-              "required": true
+              "required": true,
+              "description": "ID of the collection the task works on"
             },
             {
               "name": "task_type",
@@ -5246,7 +5246,7 @@
             "set-stock"
           ],
           "summary": "Change inventory quantity",
-          "description": "Adds `stock` to the inventory level of an inventory item at a location: a negative value subtracts, 0 leaves it unchanged, and the result may go below 0. If the item is not stocked at the location yet, the level is created. Despite the endpoint name, it does not set an absolute quantity.",
+          "description": "Adds `stock` to the inventory level of an inventory item at a location: a negative value subtracts, 0 leaves it unchanged, and the result may go below 0. If the item is not stocked at the location yet, the level is created.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5324,8 +5324,8 @@
             "inventory",
             "update-level"
           ],
-          "summary": "Increase inventory quantity",
-          "description": "Adds `stock_adjustment`, which must be greater than 0, to the inventory level of an inventory item at a location; returns 404 if the item is not stocked there. To subtract, use `POST /inventory_levels/set` with a negative `stock`.",
+          "summary": "Adjust inventory quantity",
+          "description": "Adds `stock_adjustment`, which must not be 0, to the inventory level of an inventory item at a location: a negative value subtracts, and the result may go below 0. Returns 404 if the item is not stocked there.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -5354,7 +5354,7 @@
                 "type": "integer",
                 "format": "int32",
                 "required": true,
-                "description": "Amount added to the stock, greater than 0"
+                "description": "Amount added to the stock, not 0; a negative value subtracts"
               }
             ]
           },
@@ -5737,7 +5737,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Filter by status, as a number: 0 or omitted lists all locations, 1 the active ones, 2 the inactive ones"
+              "description": "Filter by status, as a number: `0` or omitted lists all locations, `1` the active ones, `2` the inactive ones"
             },
             {
               "name": "sort_by",
@@ -6624,8 +6624,7 @@
           "description": "Files are media and document assets uploaded to the merchant's store for use across\nproducts, pages, and content. Merchants and apps use the file library to manage shared\nstatic resources.\nProvides endpoints to create and query upload tasks, list files, and retrieve or delete a\nfile by URI."
         },
         "info": {
-          "summary": "Query and update core store settings and shop profile",
-          "description": "A shop represents a merchant's store and holds the account, contact, locale, currency,\ndomain, and subscription settings that other resources reference.\nProvides endpoints to retrieve shop details and update shop attributes."
+          "summary": "Read and update the shop profile and store settings."
         },
         "languages": {
           "summary": "Manage a store's languages: add, enable, disable, publish to markets, and delete",
@@ -6633,7 +6632,7 @@
         },
         "markets": {
           "summary": "Manage a store's markets: their lifecycle, domain, pricing, tax, status, default language, and product assignment",
-          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted and, except for its tax-inclusive setting, cannot be\nmodified.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, delete a market, and manage which products\na market sells along with market-specific fixed prices."
+          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted and, except for its tax-inclusive setting and its\ncountry, cannot be modified.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, switch the primary market's country, delete\na market, and manage which products a market sells along with market-specific fixed prices."
         },
         "menu": {
           "summary": "Manage the store's menus (navigation)",
@@ -6648,6 +6647,9 @@
         },
         "metafields-shop": {
           "summary": "Read and write metafields attached to the shop itself."
+        },
+        "notifications": {
+          "summary": "Read and update the shop's merchant notification switches."
         },
         "pages": {
           "summary": "Manage custom storefront pages such as About and Policy pages",
@@ -8084,10 +8086,10 @@
               "items": {
                 "type": "string"
               },
-              "description": "Specifies which fields to include in the response. Example: ?fields=id\u0026fields=name"
+              "description": "Fields to return, e.g. `?fields=id\u0026fields=wholesale`. Returns all fields when omitted"
             }
           ],
-          "response_schema": "v202506.GetShopResponse"
+          "response_schema": "v202601.GetShopResponse"
         },
         {
           "id": "shop-update",
@@ -8096,7 +8098,7 @@
             "update"
           ],
           "summary": "Update shop details",
-          "description": "Update editable shop attributes.",
+          "description": "Update editable shop attributes and settings. Only the fields sent are updated. The update may partially fail; see the response message for details.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -8118,13 +8120,13 @@
               {
                 "name": "shop",
                 "type": "object",
-                "schema": "v202506.UpdateShopParam",
+                "schema": "v202601.UpdateShopParam",
                 "required": true,
-                "description": "Shop"
+                "description": "Shop fields to update"
               }
             ]
           },
-          "response_schema": "v202506.UpdateShopResponse"
+          "response_schema": "v202601.UpdateShopResponse"
         },
         {
           "id": "language-add",
@@ -8548,6 +8550,21 @@
           "response_schema": "v202601.ListMarketLanguagesResponse"
         },
         {
+          "id": "market-primary-country",
+          "command_path": [
+            "markets",
+            "list-primary-country"
+          ],
+          "summary": "List primary market countries",
+          "description": "List the countries the primary market can switch to, which are the countries that use the primary market's currency. Each country comes with the market it currently belongs to, and the current primary market country is listed first.",
+          "hidden": false,
+          "http": {
+            "method": "GET",
+            "path": "/openapi/2026-01/markets/primary-country"
+          },
+          "response_schema": "v202601.ListPrimaryCountriesResponse"
+        },
+        {
           "id": "market-products",
           "command_path": [
             "markets",
@@ -8835,6 +8852,39 @@
           "response_schema": "v202601.UpdateMarketPriceResponse"
         },
         {
+          "id": "market-primary-country-update",
+          "command_path": [
+            "markets",
+            "update-primary-country"
+          ],
+          "summary": "Update primary market country",
+          "description": "Switch the primary market to another country. Only the country changes and the primary market currency stays the same, so the new country must be one returned by List primary market countries. If the new country belongs to another market, it is moved out of that market; that market is deleted when no country is left, and its local-currency display is turned off when only one country is left. The previous primary market country is not added to any market.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2026-01/markets/primary-country",
+            "body": "*"
+          },
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "country_code",
+                "type": "string",
+                "required": true,
+                "description": "New primary market country, ISO 3166-1 alpha-2 code in upper case (e.g., `CA`). Must be one of the countries returned by List primary market countries",
+                "min_length": 1
+              },
+              {
+                "name": "confirm",
+                "type": "boolean",
+                "description": "Confirmation flag. When `false` (default) and the country is the only country of another market, the request is rejected because that market would be deleted. Resubmit with `true` to proceed; that market will be automatically deleted"
+              }
+            ]
+          },
+          "response_schema": "v202601.UpdatePrimaryCountryResponse"
+        },
+        {
           "id": "market-products-price-update",
           "command_path": [
             "markets",
@@ -8920,7 +8970,7 @@
             "update-tax"
           ],
           "summary": "Update market tax",
-          "description": "Change whether product prices include tax. This is the only update allowed on the primary market.",
+          "description": "Change whether product prices include tax. Apart from switching its country, this is the only update allowed on the primary market.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9969,6 +10019,49 @@
             ]
           },
           "response_schema": "v202506.UpdateShopMetafieldResponse"
+        },
+        {
+          "id": "shop-notifications-get",
+          "command_path": [
+            "notifications",
+            "get"
+          ],
+          "summary": "Get merchant notifications",
+          "description": "Get the notification settings of the current shop.",
+          "hidden": false,
+          "http": {
+            "method": "GET",
+            "path": "/openapi/2026-01/shop/notifications"
+          },
+          "response_schema": "v202601.GetShopNotificationsResponse"
+        },
+        {
+          "id": "shop-notifications-update",
+          "command_path": [
+            "notifications",
+            "update"
+          ],
+          "summary": "Update merchant notifications",
+          "description": "Update the merchant notification switches of the current shop.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2026-01/shop/notifications",
+            "body": "*"
+          },
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "notifications",
+                "type": "object",
+                "schema": "v202601.UpdateShopNotificationsParam",
+                "required": true,
+                "description": "Merchant notification settings to update"
+              }
+            ]
+          },
+          "response_schema": "v202601.UpdateShopNotificationsResponse"
         },
         {
           "id": "custom-page-batch-delete",
@@ -17625,126 +17718,6 @@
         }
       ]
     },
-    "v202506.GetShopResponse": {
-      "fields": [
-        {
-          "name": "account",
-          "type": "string"
-        },
-        {
-          "name": "address1",
-          "type": "string"
-        },
-        {
-          "name": "address2",
-          "type": "string"
-        },
-        {
-          "name": "city",
-          "type": "string"
-        },
-        {
-          "name": "country_code",
-          "type": "string"
-        },
-        {
-          "name": "created_at",
-          "type": "string"
-        },
-        {
-          "name": "currency",
-          "type": "string"
-        },
-        {
-          "name": "customer_email",
-          "type": "string"
-        },
-        {
-          "name": "domain",
-          "type": "string"
-        },
-        {
-          "name": "email",
-          "type": "string"
-        },
-        {
-          "name": "icon",
-          "type": "object",
-          "schema": "v202506.Icon"
-        },
-        {
-          "name": "subscription",
-          "type": "object",
-          "schema": "v202506.SubscriptionStatus"
-        },
-        {
-          "name": "id",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "name",
-          "type": "string"
-        },
-        {
-          "name": "phone",
-          "type": "string"
-        },
-        {
-          "name": "primary_locale",
-          "type": "string"
-        },
-        {
-          "name": "province_code",
-          "type": "string"
-        },
-        {
-          "name": "root_url",
-          "type": "string"
-        },
-        {
-          "name": "shop_owner",
-          "type": "string"
-        },
-        {
-          "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "system_domain",
-          "type": "string"
-        },
-        {
-          "name": "timezone",
-          "type": "string"
-        },
-        {
-          "name": "updated_at",
-          "type": "string"
-        },
-        {
-          "name": "zip",
-          "type": "string"
-        },
-        {
-          "name": "iana_timezone",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset",
-          "type": "string"
-        },
-        {
-          "name": "timezone_abbreviation",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset_minutes",
-          "type": "integer",
-          "format": "int32"
-        }
-      ]
-    },
     "v202506.GetSupplierResponse": {
       "fields": [
         {
@@ -22884,134 +22857,6 @@
         }
       ]
     },
-    "v202506.UpdateShopParam": {
-      "fields": [
-        {
-          "name": "customer_email",
-          "type": "string"
-        }
-      ]
-    },
-    "v202506.UpdateShopResponse": {
-      "fields": [
-        {
-          "name": "account",
-          "type": "string"
-        },
-        {
-          "name": "address1",
-          "type": "string"
-        },
-        {
-          "name": "address2",
-          "type": "string"
-        },
-        {
-          "name": "city",
-          "type": "string"
-        },
-        {
-          "name": "country_code",
-          "type": "string"
-        },
-        {
-          "name": "created_at",
-          "type": "string"
-        },
-        {
-          "name": "currency",
-          "type": "string"
-        },
-        {
-          "name": "customer_email",
-          "type": "string"
-        },
-        {
-          "name": "domain",
-          "type": "string"
-        },
-        {
-          "name": "email",
-          "type": "string"
-        },
-        {
-          "name": "icon",
-          "type": "object",
-          "schema": "v202506.Icon"
-        },
-        {
-          "name": "subscription",
-          "type": "object",
-          "schema": "v202506.SubscriptionStatus"
-        },
-        {
-          "name": "id",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "name",
-          "type": "string"
-        },
-        {
-          "name": "phone",
-          "type": "string"
-        },
-        {
-          "name": "primary_locale",
-          "type": "string"
-        },
-        {
-          "name": "province_code",
-          "type": "string"
-        },
-        {
-          "name": "root_url",
-          "type": "string"
-        },
-        {
-          "name": "shop_owner",
-          "type": "string"
-        },
-        {
-          "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "system_domain",
-          "type": "string"
-        },
-        {
-          "name": "timezone",
-          "type": "string"
-        },
-        {
-          "name": "updated_at",
-          "type": "string"
-        },
-        {
-          "name": "zip",
-          "type": "string"
-        },
-        {
-          "name": "iana_timezone",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset",
-          "type": "string"
-        },
-        {
-          "name": "timezone_abbreviation",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset_minutes",
-          "type": "integer",
-          "format": "int32"
-        }
-      ]
-    },
     "v202506.UpdateSupplierParam": {
       "fields": [
         {
@@ -25161,6 +25006,184 @@
         }
       ]
     },
+    "v202601.GetShopNotificationsResponse": {
+      "fields": [
+        {
+          "name": "notifications",
+          "type": "object",
+          "schema": "v202601.ShopNotifications"
+        }
+      ]
+    },
+    "v202601.GetShopResponse": {
+      "fields": [
+        {
+          "name": "account",
+          "type": "string"
+        },
+        {
+          "name": "address1",
+          "type": "string"
+        },
+        {
+          "name": "address2",
+          "type": "string"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "created_at",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "domain",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202506.Icon"
+        },
+        {
+          "name": "subscription",
+          "type": "object",
+          "schema": "v202506.SubscriptionStatus"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "phone",
+          "type": "string"
+        },
+        {
+          "name": "primary_locale",
+          "type": "string"
+        },
+        {
+          "name": "province_code",
+          "type": "string"
+        },
+        {
+          "name": "root_url",
+          "type": "string"
+        },
+        {
+          "name": "shop_owner",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "system_domain",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "zip",
+          "type": "string"
+        },
+        {
+          "name": "iana_timezone",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset",
+          "type": "string"
+        },
+        {
+          "name": "timezone_abbreviation",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset_minutes",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string"
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.ShopPasswordProtection"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.ShopAntiSpider"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.ShopWholesale"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.ShopOrderNumber"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.ShopCustomerPrivacy"
+        }
+      ]
+    },
     "v202601.GetThemeGlobalConfigResponse": {
       "fields": [
         {
@@ -25500,6 +25523,23 @@
         {
           "name": "has_more",
           "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ListPrimaryCountriesResponse": {
+      "fields": [
+        {
+          "name": "count",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "name": "countries",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202601.PrimaryCountryOption"
+          }
         }
       ]
     },
@@ -27203,6 +27243,30 @@
         }
       ]
     },
+    "v202601.PrimaryCountryOption": {
+      "fields": [
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "market_id",
+          "type": "string"
+        },
+        {
+          "name": "market_name",
+          "type": "string"
+        },
+        {
+          "name": "is_primary",
+          "type": "boolean"
+        },
+        {
+          "name": "market_status",
+          "type": "string"
+        }
+      ]
+    },
     "v202601.PromoteEditSessionResponse": {
       "fields": [
         {
@@ -27665,6 +27729,103 @@
         },
         {
           "name": "delivery_method",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
+    "v202601.ShopAntiSpider": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopCustomerPrivacy": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "privacy_app_status",
+          "type": "string"
+        },
+        {
+          "name": "app_gdpr_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "app_ccpa_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopNotifications": {
+      "fields": [
+        {
+          "name": "order_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "delivered_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "review_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopOrderNumber": {
+      "fields": [
+        {
+          "name": "prefix",
+          "type": "string"
+        },
+        {
+          "name": "suffix",
+          "type": "string"
+        },
+        {
+          "name": "number_type",
+          "type": "string"
+        },
+        {
+          "name": "order_id_type",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.ShopPasswordProtection": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "password",
+          "type": "string"
+        },
+        {
+          "name": "access_tips",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.ShopWholesale": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_min_quantity",
           "type": "integer",
           "format": "int32"
         }
@@ -28199,6 +28360,401 @@
         {
           "name": "extra_info",
           "type": "string"
+        }
+      ]
+    },
+    "v202601.UpdatePrimaryCountryResponse": {},
+    "v202601.UpdateShopAntiSpiderParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopCustomerPrivacyParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopIconParam": {
+      "fields": [
+        {
+          "name": "path",
+          "type": "string",
+          "max_length": 128
+        }
+      ]
+    },
+    "v202601.UpdateShopNotificationsParam": {
+      "fields": [
+        {
+          "name": "order_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "delivered_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "review_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopNotificationsResponse": {
+      "fields": [
+        {
+          "name": "notifications",
+          "type": "object",
+          "schema": "v202601.ShopNotifications"
+        }
+      ]
+    },
+    "v202601.UpdateShopOrderNumberParam": {
+      "fields": [
+        {
+          "name": "prefix",
+          "type": "string",
+          "max_length": 20
+        },
+        {
+          "name": "suffix",
+          "type": "string",
+          "max_length": 20
+        },
+        {
+          "name": "number_type",
+          "type": "string"
+        },
+        {
+          "name": "order_id_type",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.UpdateShopParam": {
+      "fields": [
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "max_length": 64
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "max_length": 255
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "max_length": 3
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string",
+          "max_length": 3
+        },
+        {
+          "name": "province_code",
+          "type": "string",
+          "max_length": 64
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "max_length": 128
+        },
+        {
+          "name": "address1",
+          "type": "string",
+          "max_length": 255
+        },
+        {
+          "name": "zip",
+          "type": "string",
+          "max_length": 32
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "max_length": 32
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "primary_locale",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202601.UpdateShopIconParam"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.UpdateShopPasswordProtectionParam"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.UpdateShopAntiSpiderParam"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.UpdateShopWholesaleParam"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.UpdateShopOrderNumberParam"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.UpdateShopCustomerPrivacyParam"
+        }
+      ]
+    },
+    "v202601.UpdateShopPasswordProtectionParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "max_length": 100
+        },
+        {
+          "name": "access_tips",
+          "type": "string",
+          "max_length": 500
+        }
+      ]
+    },
+    "v202601.UpdateShopResponse": {
+      "fields": [
+        {
+          "name": "account",
+          "type": "string"
+        },
+        {
+          "name": "address1",
+          "type": "string"
+        },
+        {
+          "name": "address2",
+          "type": "string"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "created_at",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "domain",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202506.Icon"
+        },
+        {
+          "name": "subscription",
+          "type": "object",
+          "schema": "v202506.SubscriptionStatus"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "phone",
+          "type": "string"
+        },
+        {
+          "name": "primary_locale",
+          "type": "string"
+        },
+        {
+          "name": "province_code",
+          "type": "string"
+        },
+        {
+          "name": "root_url",
+          "type": "string"
+        },
+        {
+          "name": "shop_owner",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "system_domain",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "zip",
+          "type": "string"
+        },
+        {
+          "name": "iana_timezone",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset",
+          "type": "string"
+        },
+        {
+          "name": "timezone_abbreviation",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset_minutes",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string"
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.ShopPasswordProtection"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.ShopAntiSpider"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.ShopWholesale"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.ShopOrderNumber"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.ShopCustomerPrivacy"
+        }
+      ]
+    },
+    "v202601.UpdateShopWholesaleParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_min_quantity",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },

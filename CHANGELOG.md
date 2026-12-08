@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.3.0 - 2026-11-30
+## 2.3.0 - 2026-12-08
 
 ### Added
 - Spec leaves take each path / query parameter as its own flag (`products get --product-id <id>`, `orders list --page-size 50`), and `--help` lists them by required and optional. A flag overrides the same `--params` key. A parameter named `id` takes its resource's name (`shop pages get --page-id <id>`; `--id` still works).
@@ -11,6 +11,19 @@
 - Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
 - A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
 - An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
+
+## 2.2.9 - 2026-12-08
+
+### Added
+- `shop notifications get` / `update` read and switch the merchant's own alerts: new order (`order_enabled`), order delivered (`delivered_enabled`) and new review (`review_enabled`). They need the `shop` scope.
+- `shop markets list-primary-country` lists the countries the primary market can switch to (those using its currency, each with the market it is in now), and `shop markets update-primary-country` switches to one of them. Only the country changes, never the currency. A country that is the last one in another market deletes that market, so the call needs `"confirm":true`.
+- `shop info update` writes the shop's basic fields (name, emails, company, address, phone, currency, money format, primary locale, timezone, icon) and five settings groups: `password_protection`, `anti_spider`, `wholesale`, `order_number` and `customer_privacy`. Only the fields sent change. `shop info get` returns the groups, and its `fields` takes a group name.
+
+### Changed
+- `shop info update` writes the basic fields and each settings group separately, with no rollback: when a part fails, the error names each failed group and what was already saved.
+- `customer_privacy.enabled` is one switch for GDPR and CCPA together, as in the admin. `timezone` takes a supported IANA name (`Asia/Tokyo`) or the internal code `info get` returns.
+- The API spec built into the CLI is refreshed: `products inventory update-level` adjusts the quantity, so a negative `stock_adjustment` subtracts and 0 is rejected.
+- `shoplazza-shop` covers the shop settings, merchant notifications and the primary market country. `shoplazza-customers`, `shoplazza-orders` and `shoplazza-webhook` send privacy switches, order number format and merchant alerts to it.
 
 ## 2.2.8 - 2026-11-26
 
