@@ -51,7 +51,7 @@ Intent → command, highest-fit tier first. Authoritative flags/params live in
 | SPU / landing-page / UTM breakdown | `shop analytics by-spu` (extra required `type`) / `by-land-page` (required `dimensions`) / `by-utm` |
 | 搜索词分析 / 搜了没结果的词 / on-site search keywords | `shop analytics search-keyword --data '{…,"sort_by":"count","sort_direction":"desc"}'` (`has_result` is a string `"0"`/`"1"`) |
 | 流量渠道 / 流量来源 / traffic by channel | `shop analytics traffic-channel` (required `dimensions` + `metrics`); valid channel names: `shop analytics traffic-channel-options` |
-| **Media library** — 上传文件到素材库 (public URL only) | `shop +upload-file --source-url <url> [--source-url <url> …] [--folder <name>]` |
+| **Media library** — 上传文件到素材库 | `shop +upload-file --source-url <url> [--source-url <url> …]` (http(s) URLs); a local file → `shop files upload --data '{"original_source_list":["data:<mime>;base64,…"]}'` |
 | Check an upload task / 上传进度 | `shop files task --params '{"task_id":"<id>"}'` (the shortcut already fetches it once) |
 | Browse the media library / 看素材库 | `shop files list` (folder defaults to `all_upload`; `page_size` ≤ 300) |
 | File detail / delete a file | `shop files {get,delete} --params '{"file_uri":"<uri>"}'` |
@@ -79,7 +79,7 @@ about defaulted/optional fields.
 
 | Operation | Must ASK if missing | Default silently / never ask |
 |---|---|---|
-| `+upload-file` | a **public** URL (local file → degrade: explain the API only fetches public URLs, ask for a link or a host) | `--folder` (default `all_upload`) |
+| `+upload-file` | a **public** URL, or where the local file is (never invent either) | — |
 | `pages create` | `title` | `url`, `meta_*`, `independent_seo` — omit; never fabricate SEO fields |
 | `redirects create` | `from_url`, `redirect_url`; `status` value if the wording doesn't settle it (enum not in schema — see Gotchas) | — |
 | `metafields-shop create` | `namespace`, `key`, `type`, `value` | `description`, `definition_id` (optional here) |
@@ -133,10 +133,12 @@ is in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`info get`, `notifications get`, `analytics *`, `files list/get/task`, `* list/get/count`) | `shop` read scope | `auth login --domain shop` |
-| write (`+upload-file`, `info update`, `notifications update`, `* create/update/delete`, `languages enable/publish`, …) | `shop` write scope | `auth login --domain shop` |
+| read (`info get`, `notifications get`, `* list/get/count`) | the sub-area's read scope | `auth login --domain shop` |
+| write (`info update`, `notifications update`, `* create/update/delete`, `languages enable/publish`, …) | the sub-area's write scope | `auth login --domain shop` |
 
-Look up exact scope literals with `shoplazza auth scopes`; `--domain shop` expands into them.
+Each sub-area has its own read_/write_ pair: `shop` (info, notifications, markets, languages, menu),
+`collection` (blogs, articles), `shop_navigation` (pages, redirects), `product`
+(carrier-services); files, metafields and analytics need none. `--domain shop` expands into all of them.
 
 ## Gotchas
 
@@ -159,7 +161,7 @@ shoplazza-common).
 | Asked to turn on only GDPR (or only CCPA) | Customer privacy is **one switch** (as in the admin): `customer_privacy.enabled` turns GDPR and CCPA on or off together; it reads `true` when either is on | Tell the user both change together and ask before writing; there is no per-regulation switch |
 | Tried to change `privacy_app_status` / `app_gdpr_enabled` / `app_ccpa_enabled` | Read-only — they mirror the privacy app's own switches | Only `customer_privacy.enabled` is writable; the app's switches are managed in the app |
 | 400 `… value is required` on `notifications update` | The switches must sit under the `notifications` wrapper | `--data '{"notifications":{"order_enabled":true}}'` |
-| Asked to upload a **local** file | `+upload-file` takes **public URLs, NOT local files** (verbatim in its help); the API fetches the URL | Degrade: no write; ask for a public link or suggest hosting it first |
+| Asked to upload a **local** file | `+upload-file` takes only http(s) URLs; the API fetches each one | Base64 it into a `data:` URI and send `shop files upload --data @body.json` (`{"original_source_list":["data:image/png;base64,…"]}`), then check `shop files task` |
 | Upload "done" but file missing | Upload is an **async task** — POST returns a `task_id`; the shortcut auto-fetches the task once | Re-check with `shop files task --params '{"task_id":"…"}'` until `status`/`success_list` settle |
 | `blogs create` title ignored / rejected | Blog title key is capital **`Title`** (required, 1–100), not lowercase `title` | `shop blogs create --data '{"blog":{"Title":"…"}}'` — confirm fields via `schema shop.blogs.create` |
 | What values can `redirects` `status` take? | `status` is **required** but the schema documents no enum — **do not invent one** | Check `schema shop.redirects.create`, inspect existing rules (`shop redirects list --jq '.data.redirects[].status'`) or the OpenAPI docs; ask the user if still ambiguous |
@@ -199,7 +201,7 @@ shop analytics overview --data '{"begin_time":"1782864000","end_time":"178415999
 # 4. Best-selling SKU over a window (sort desc by sales metric)
 shop analytics by-sku --data '{"begin_time":"1782864000","end_time":"1784159999","sort_by":"sales_total","sort_direction":"desc","page_size":10}'
 
-# 5. Upload a public image to the media library (async task; folder defaults to all_upload)
+# 5. Upload a public image to the media library (async task)
 shop +upload-file --source-url https://example.com/banner.png
 
 # 6. Create an "About Us" custom page
