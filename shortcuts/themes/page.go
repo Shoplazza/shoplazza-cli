@@ -18,10 +18,11 @@ import (
 
 // Placeholders for runtime-resolved ids in --dry-run plans (zero network calls).
 const (
-	phThemeID  = "<theme_id>"
-	phDocID    = "<doc_id>"
-	phOseid    = "<oseid>"
-	phCustomID = "<custom_id>"
+	phThemeID   = "<theme_id>"
+	phDocID     = "<doc_id>"
+	phOseid     = "<oseid>"
+	phCustomID  = "<custom_id>"
+	phBlockFile = "<block>.liquid"
 )
 
 // funnelPageRE matches the funnel page files the Funnel extension theme keeps
@@ -250,7 +251,8 @@ func pageExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 		for _, row := range selected {
 			types[getString(row, "type")] = true
 		}
-		body["schema"] = projectSchemas(mapField(inner, "schemas"), types)
+		schemas := fillDeclaredBlockSchemas(ctx, in, themeID, mapField(inner, "schemas"), types)
+		body["schema"] = projectSchemas(schemas, types)
 	}
 	return common.ExecResult{Body: body}, nil
 }
@@ -266,10 +268,90 @@ func pageDryRunPlans(themeID, session string, inc pageInclude) []common.PlannedR
 		plans = append(plans, PlanCreateSession(themeRef)) // will create session
 	}
 	plans = append(plans, PlanSchemasList(oseidRef, phDocID))
+	if inc.Schema {
+		// Only sent for declared theme blocks the page has not placed yet.
+		plans = append(plans, PlanDocGet(themeRef, map[string]any{"type": "blocks", "location": phBlockFile}))
+	}
 	if inc.Pb {
 		plans = append(plans, PlanPbSummary(phCustomID, "custom"))
 	}
 	return plans
+}
+
+// fillDeclaredBlockSchemas adds the schemas of theme blocks ("blocks/<name>")
+// that a card declares but the page has not placed: the sections payload only
+// ships schemas for placed types, so without this an empty slot (lp_menu in a
+// fresh footer) shows up as schema_missing and its field ids stay unknown.
+// Each such block is read from blocks/<name>.liquid. Rounds repeat because a
+// fetched block can declare further unplaced blocks. A failed read leaves the
+// type absent, so it still projects as schema_missing.
+func fillDeclaredBlockSchemas(ctx context.Context, in common.ExecInput, themeID string, schemas map[string]any, types map[string]bool) map[string]any {
+	if schemas == nil {
+		schemas = map[string]any{}
+	}
+	seen := map[string]bool{} // every declared type already walked or queued
+	queue := make([]string, 0, len(types))
+	for t := range types {
+		seen[t] = true
+		queue = append(queue, t)
+	}
+	for len(queue) > 0 {
+		var want []string
+		for len(queue) > 0 {
+			t := queue[0]
+			queue = queue[1:]
+			decls, _ := mapField(schemas, t)["blocks"].([]any)
+			for _, d := range decls {
+				bt := getString(asMap(d), "type")
+				if bt == "" || seen[bt] {
+					continue
+				}
+				seen[bt] = true
+				switch {
+				case schemas[bt] != nil:
+					queue = append(queue, bt) // shipped: walk its own declarations
+				case strings.HasPrefix(bt, "blocks/"):
+					want = append(want, bt)
+				}
+			}
+		}
+		for bt, sch := range fetchBlockSchemas(ctx, in, themeID, want) {
+			schemas[bt] = sch
+			queue = append(queue, bt)
+		}
+	}
+	return schemas
+}
+
+// fetchBlockSchemas reads blocks/<name>.liquid for each type, at most 4 at a
+// time, and returns the parsed {% schema %} of the ones that resolved.
+func fetchBlockSchemas(ctx context.Context, in common.ExecInput, themeID string, blockTypes []string) map[string]any {
+	out := map[string]any{}
+	var mu sync.Mutex
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for _, bt := range blockTypes {
+		wg.Add(1)
+		go func(bt string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			loc := strings.TrimPrefix(bt, "blocks/") + ".liquid"
+			content, err := fetchThemeFile(ctx, in, themeID, "blocks", loc)
+			if err != nil {
+				return
+			}
+			sch, err := extractSchema(content)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			out[bt] = sch
+			mu.Unlock()
+		}(bt)
+	}
+	wg.Wait()
+	return out
 }
 
 // pageList implements +page --list: standard templates from the doctree plus
@@ -473,28 +555,37 @@ func projectSchemas(schemas map[string]any, types map[string]bool) map[string]an
 			}
 		}
 		if blocks, ok := card["blocks"].([]any); ok {
-			sub := map[string]any{}
-			for _, b := range blocks {
-				bm := asMap(b)
-				if bm == nil {
-					continue
-				}
-				if btype := getString(bm, "type"); btype != "" {
-					sub[btype] = projectBlock(schemas, bm, btype)
-				}
-			}
-			proj["blocks"] = sub
+			proj["blocks"] = projectDecls(schemas, blocks, map[string]bool{typ: true})
 		}
 		out[typ] = proj
 	}
 	return out
 }
 
+// projectDecls projects a blocks declaration list, keyed by block type.
+// ancestors holds the types on the path from the card down, so a block that
+// (directly or indirectly) declares itself is not expanded again.
+func projectDecls(schemas map[string]any, blocks []any, ancestors map[string]bool) map[string]any {
+	sub := map[string]any{}
+	for _, b := range blocks {
+		bm := asMap(b)
+		if bm == nil {
+			continue
+		}
+		if btype := getString(bm, "type"); btype != "" {
+			sub[btype] = projectBlock(schemas, bm, btype, ancestors)
+		}
+	}
+	return sub
+}
+
 // projectBlock projects one entry of a card's blocks list. Such an entry only
 // *declares* a sub-block ({type} plus an optional static flag, and rarely
 // card-specific settings) — the block's own fields and display name live under
-// the sibling top-level schemas key of the same type.
-func projectBlock(schemas, decl map[string]any, btype string) map[string]any {
+// the sibling top-level schemas key of the same type. A container block
+// (lp_column, pd_info_group) declares its own children there too; those are
+// projected recursively under "blocks".
+func projectBlock(schemas, decl map[string]any, btype string, ancestors map[string]bool) map[string]any {
 	ref := mapField(schemas, btype)
 	entry := map[string]any{}
 	switch {
@@ -525,6 +616,14 @@ func projectBlock(schemas, decl map[string]any, btype string) map[string]any {
 		if v, ok := ref[k]; ok && v != nil {
 			entry[k] = v
 		}
+	}
+	if kids, ok := ref["blocks"].([]any); ok && len(kids) > 0 && !ancestors[btype] {
+		next := make(map[string]bool, len(ancestors)+1)
+		for k := range ancestors {
+			next[k] = true
+		}
+		next[btype] = true
+		entry["blocks"] = projectDecls(schemas, kids, next)
 	}
 	return entry
 }

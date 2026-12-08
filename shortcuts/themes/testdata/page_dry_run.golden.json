@@ -27,6 +27,15 @@
       "query": null
     },
     {
+      "body": null,
+      "method": "GET",
+      "path": "/openapi/2026-01/themes/\u003ctheme_id\u003e/doc",
+      "query": {
+        "location": "\u003cblock\u003e.liquid",
+        "type": "blocks"
+      }
+    },
+    {
       "body": {
         "id": "\u003ccustom_id\u003e",
         "type": "custom"

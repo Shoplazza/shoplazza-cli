@@ -222,7 +222,12 @@ func docQuery(location string) map[string]any {
 
 // fetchSectionSource reads one sections/<location> file and returns its liquid source.
 func fetchSectionSource(ctx context.Context, in common.ExecInput, themeID, location string) (string, error) {
-	resp, err := common.Send(ctx, in.Client, PlanDocGet(themeID, docQuery(location)))
+	return fetchThemeFile(ctx, in, themeID, "sections", location)
+}
+
+// fetchThemeFile reads one <fileType>/<location> theme file and returns its source.
+func fetchThemeFile(ctx context.Context, in common.ExecInput, themeID, fileType, location string) (string, error) {
+	resp, err := common.Send(ctx, in.Client, PlanDocGet(themeID, map[string]any{"type": fileType, "location": location}))
 	if err != nil {
 		return "", err
 	}
