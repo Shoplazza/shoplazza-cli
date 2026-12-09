@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `themes +page --section` on a page-builder card no longer reads the card's canvas; add `--include pb` to get `canvas`. Without it the read sends only GET requests, the same as its dry-run plan.
+
 ## 2.2.6 - 2026-11-11
 
 ### Added

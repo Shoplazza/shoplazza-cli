@@ -101,7 +101,7 @@ to re-read an existing edit session instead.`,
 		{Name: "theme-id", Short: "t", Aliases: []string{"theme"}, Type: common.FlagString, Description: "Theme ID. Defaults to the published theme."},
 		{Name: "session", Type: common.FlagString, Description: "Edit session id (oseid) to read. Omit to create a fresh session (echoed in the response)."},
 		{Name: "area", Type: common.FlagString, Default: "all", Description: "Card area to read: all (default, every area with each section tagged by its own) | page | header | footer | global.", Completions: []string{"all", "page", "header", "footer", "global"}},
-		{Name: "section", Type: common.FlagString, Description: "Focus on a single section id (a page-builder card auto-expands its canvas)."},
+		{Name: "section", Type: common.FlagString, Description: "Focus on a single section id."},
 		{Name: "include", Type: common.FlagString, Description: "Comma-separated extras: schema (zh-CN field projection), pb (page-builder canvas)."},
 		{Name: "list", Type: common.FlagBool, Description: "List available templates (standard + custom) instead of reading a page."},
 	},
@@ -235,9 +235,6 @@ func pageExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 		if row == nil {
 			return common.ExecResult{}, output.ErrValidation("section %q not found in area %q", section, area).
 				WithHint("check the sections list of `themes +page` (or switch --area)")
-		}
-		if isPbType(getString(row, "type")) {
-			inc.Pb = true
 		}
 		selected = []map[string]any{row}
 		body["sections"] = selected

@@ -12,7 +12,7 @@ content through canvas operations (`update_pb`), not through the row's `settings
 | Need | Command |
 |---|---|
 | Canvas of every pb card on a page | `themes +page -t <id> --template <t> --session <oseid> --include pb` → each `kind:"pb"` row gains `canvas` (text snapshot) or `canvas_error` |
-| Canvas of one placed card | `… --section <sid>` — a pb card expands its canvas without `--include pb` |
+| Canvas of one placed card | `… --section <sid> --include pb` |
 | Addable pb cards | `themes section cards --params '{"theme_id":"<id>","source":"pb,custom","limit":100}'` → `.data.items[]` = `{id, name, category, second_category, source}` |
 | Canvas of a template not on a page | `themes pb summary --data '{"id":"<n>","type":"global"}'` → `.data.text` |
 | Name, full `type` and default fields of templates | `themes pb list-blocks --params '{"event_type":"page-builder","source_ids":"global-<n>,custom-<n>"}'` → `.data.blocks.<prefixed id>.{name, type, settings[], source}` |

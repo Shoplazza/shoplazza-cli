@@ -658,7 +658,7 @@ func TestPage_ListDoctreeErrorPrecedence(t *testing.T) {
 	}
 }
 
-func TestPage_SectionFocusAutoPb(t *testing.T) {
+func TestPage_SectionFocusPbNeedsInclude(t *testing.T) {
 	var c pageServerCounters
 	srv := pageServer(t, &c, pbSectionsPayload())
 	defer srv.Close()
@@ -668,11 +668,21 @@ func TestPage_SectionFocusAutoPb(t *testing.T) {
 		t.Fatalf("pageExecute: %v", err)
 	}
 	rows := body["sections"].([]map[string]any)
-	if len(rows) != 1 || rows[0]["section_id"] != "222" {
+	if len(rows) != 1 || rows[0]["section_id"] != "222" || rows[0]["kind"] != "pb" {
 		t.Fatalf("focus rows = %v", rows)
 	}
-	if rows[0]["canvas"] == nil {
-		t.Error("focusing a PB card must auto-expand its canvas")
+	// The canvas is a POST the dry-run plan doesn't list; without --include pb
+	// a focused read must stay GET-only.
+	if c.pbGet.Load() != 0 || rows[0]["canvas"] != nil || rows[0]["canvas_error"] != nil {
+		t.Errorf("focusing a PB card without --include pb must not read its canvas: summary calls = %d, row = %v", c.pbGet.Load(), rows[0])
+	}
+
+	body, err = pageExec(t, srv, map[string]any{"template": "index", "section": "222", "include": "pb"})
+	if err != nil {
+		t.Fatalf("pageExecute: %v", err)
+	}
+	if rows := body["sections"].([]map[string]any); rows[0]["canvas"] == nil {
+		t.Error("--section with --include pb must expand the canvas")
 	}
 }
 
