@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -25,17 +24,7 @@ func pageFlags(t *testing.T, vals map[string]any) common.FlagSet {
 
 // pageServerCounters tracks which endpoints the fake server saw.
 type pageServerCounters struct {
-	list, createSession, schemasList, pbGet, listTemplates atomic.Int32
-
-	mu       sync.Mutex
-	pbScopes map[string]string // summary request: template id → "type"
-}
-
-// scopeOf returns the scope the summary endpoint was asked for a template id.
-func (c *pageServerCounters) scopeOf(id string) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.pbScopes[id]
+	list, createSession, schemasList, listTemplates, docGet atomic.Int32
 }
 
 // pageServer fakes the full +page endpoint family. sectionsPayload is served
@@ -71,23 +60,15 @@ func pageServer(t *testing.T, counters *pageServerCounters, sectionsPayload []by
 		case strings.HasSuffix(p, "/sections"):
 			counters.schemasList.Add(1)
 			_, _ = w.Write(sectionsPayload)
-		case strings.HasSuffix(p, "/page-builder/summary") && r.Method == http.MethodPost:
-			counters.pbGet.Add(1)
-			var body map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			id, _ := body["id"].(string)
-			counters.mu.Lock()
-			if counters.pbScopes == nil {
-				counters.pbScopes = map[string]string{}
-			}
-			counters.pbScopes[id], _ = body["type"].(string)
-			counters.mu.Unlock()
-			if id == "9500" { // sentinel id: this card 500s (fan-out isolation)
-				w.WriteHeader(http.StatusInternalServerError)
-				_, _ = w.Write([]byte(`{"message":"record not found"}`))
+		case strings.HasSuffix(p, "/doc"):
+			counters.docGet.Add(1)
+			src, ok := testBlockFiles[r.URL.Query().Get("location")]
+			if r.URL.Query().Get("type") != "blocks" || !ok {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"message":"file not found"}`))
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"text": "#0 root \"Canvas\""}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"theme_file": map[string]any{"content": src}})
 		case strings.HasSuffix(p, "/theme-templates"):
 			counters.listTemplates.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{"theme_templates": []any{
@@ -391,6 +372,108 @@ func TestPage_IncludeSchemaResolvesDeclaredBlocks(t *testing.T) {
 	}
 }
 
+// nestedSchemasPayload mirrors the Funnel theme footer: lp_site_footer declares
+// the container lp_column, which declares its own children (lp_link shipped,
+// lp_menu not placed so not shipped); lp_column also declares itself.
+func nestedSchemasPayload() []byte {
+	payload := map[string]any{"data": map[string]any{
+		"schemas": map[string]any{
+			"lp_site_footer": map[string]any{
+				"blocks": []any{map[string]any{"type": "blocks/lp_column"}},
+			},
+			"blocks/lp_column": map[string]any{
+				"name": "lp_column",
+				"blocks": []any{
+					map[string]any{"type": "blocks/lp_link"},
+					map[string]any{"type": "blocks/lp_menu"},
+					map[string]any{"type": "blocks/lp_column"},
+				},
+			},
+			"blocks/lp_link": map[string]any{
+				"name": "lp_link",
+				"settings": []any{
+					map[string]any{"id": "link_type", "type": "select", "default": "page",
+						"label": map[string]any{"zh-CN": "链接类型"}},
+					map[string]any{"id": "page", "type": "page",
+						"label": map[string]any{"zh-CN": "选择页面"}},
+				},
+			},
+		},
+		"sections": map[string]any{
+			"page_sections": []any{
+				map[string]any{"id": 1.0, "type": "lp_site_footer", "display": true,
+					"settings": map[string]any{}, "blocks": []any{
+						map[string]any{"type": "blocks/lp_column", "blocks": []any{
+							map[string]any{"type": "blocks/lp_link", "settings": map[string]any{"text": "Privacy Policy"}},
+						}},
+					}},
+			},
+			"sections": []any{},
+		},
+	}}
+	b, _ := json.Marshal(payload)
+	return b
+}
+
+// testBlockFiles are the blocks/*.liquid sources the test server serves by
+// location; lp_menu declares lp_icon, which only exists as a file too.
+var testBlockFiles = map[string]string{
+	"lp_menu.liquid": `<nav></nav>
+{% schema %}
+{"name": "lp_menu", "limit": 4,
+ "settings": [{"type": "link_list", "id": "menu", "label": {"zh-CN": "菜单"}}],
+ "blocks": [{"type": "blocks/lp_icon"}],
+ "presets": [{"cname": {"zh-CN": "菜单"}}]}
+{% endschema %}`,
+	"lp_icon.liquid": `{% schema %}{"name": "lp_icon", "settings": [{"type": "image_picker", "id": "icon", "label": {"zh-CN": "图标"}}]}{% endschema %}`,
+}
+
+// TestPage_IncludeSchemaNestedBlocks: a container block's own declarations are
+// projected under it, so the grandchild's fields reach the agent; a block that
+// declares itself is listed once but not expanded again.
+func TestPage_IncludeSchemaNestedBlocks(t *testing.T) {
+	var c pageServerCounters
+	srv := pageServer(t, &c, nestedSchemasPayload())
+	defer srv.Close()
+
+	body, err := pageExec(t, srv, map[string]any{"template": "index", "include": "schema", "area": "page"})
+	if err != nil {
+		t.Fatalf("pageExecute: %v", err)
+	}
+	card := body["schema"].(map[string]any)["lp_site_footer"].(map[string]any)
+	col := card["blocks"].(map[string]any)["blocks/lp_column"].(map[string]any)
+	kids, ok := col["blocks"].(map[string]any)
+	if !ok {
+		t.Fatalf("lp_column = %v, want its declared children under blocks", col)
+	}
+
+	link := kids["blocks/lp_link"].(map[string]any)
+	settings, _ := link["settings"].([]map[string]any)
+	if len(settings) != 2 || settings[1]["id"] != "page" || settings[1]["type"] != "page" {
+		t.Errorf("lp_link settings = %v, want link_type + page", link["settings"])
+	}
+	// lp_menu is declared but not placed: its schema comes from blocks/lp_menu.liquid,
+	// and so does the lp_icon it declares in turn.
+	menu := kids["blocks/lp_menu"].(map[string]any)
+	if menu["schema_missing"] != nil || menu["label"] != "菜单" || fmt.Sprint(menu["limit"]) != "4" {
+		t.Errorf("lp_menu = %v, want the file schema (label 菜单, limit 4)", menu)
+	}
+	if ms, _ := menu["settings"].([]map[string]any); len(ms) != 1 || ms[0]["type"] != "link_list" {
+		t.Errorf("lp_menu settings = %v, want the menu link_list field", menu["settings"])
+	}
+	icon, _ := menu["blocks"].(map[string]any)["blocks/lp_icon"].(map[string]any)
+	if is, _ := icon["settings"].([]map[string]any); len(is) != 1 || is[0]["id"] != "icon" {
+		t.Errorf("lp_icon = %v, want its file schema", icon)
+	}
+	if got := c.docGet.Load(); got != 2 {
+		t.Errorf("doc reads = %d, want 2 (lp_menu, lp_icon; lp_link and lp_column ship in the payload)", got)
+	}
+	self := kids["blocks/lp_column"].(map[string]any)
+	if _, expanded := self["blocks"]; expanded {
+		t.Errorf("self-declared lp_column expanded again: %v", self)
+	}
+}
+
 // pbSectionsPayload crafts a sections payload with one PB custom card.
 func pbSectionsPayload() []byte {
 	payload := map[string]any{"data": map[string]any{
@@ -407,77 +490,10 @@ func pbSectionsPayload() []byte {
 	return b
 }
 
-func TestPage_IncludePbExpandsCanvas(t *testing.T) {
-	var c pageServerCounters
-	srv := pageServer(t, &c, pbSectionsPayload())
-	defer srv.Close()
-
-	body, err := pageExec(t, srv, map[string]any{"template": "index", "include": "pb"})
-	if err != nil {
-		t.Fatalf("pageExecute: %v", err)
-	}
-	rows := body["sections"].([]map[string]any)
-	pb := rows[1]
-	if pb["kind"] != "pb" {
-		t.Fatalf("pb row not tagged: %v", pb)
-	}
-	if pb["canvas"] != "#0 root \"Canvas\"" {
-		t.Errorf("canvas = %v", pb["canvas"])
-	}
-	if c.pbGet.Load() != 1 {
-		t.Errorf("pb-blocks-get calls = %d, want 1", c.pbGet.Load())
-	}
-	if rows[0]["canvas"] != nil {
-		t.Errorf("theme card must not get a canvas")
-	}
-}
-
-// TestPage_PbFanoutIsolation covers the concurrent pb-blocks-get fan-out:
-// every PB card is fetched, and one card's failure degrades to canvas_error
-// on that row only.
-func TestPage_PbFanoutIsolation(t *testing.T) {
-	payload := map[string]any{"data": map[string]any{
-		"schemas": map[string]any{},
-		"sections": map[string]any{
-			"page_sections": []any{
-				map[string]any{"id": 222.0, "type": "shoplazza://apps/page-builder/blocks/custom-9527", "display": true, "settings": map[string]any{}, "blocks": []any{}},
-				map[string]any{"id": 333.0, "type": "shoplazza://apps/page-builder/blocks/custom-9528", "display": true, "settings": map[string]any{}, "blocks": []any{}},
-				map[string]any{"id": 444.0, "type": "shoplazza://apps/page-builder/blocks/custom-9500", "display": true, "settings": map[string]any{}, "blocks": []any{}},
-			},
-			"sections": []any{},
-		},
-	}}
-	raw, _ := json.Marshal(payload)
-
-	var c pageServerCounters
-	srv := pageServer(t, &c, raw)
-	defer srv.Close()
-
-	body, err := pageExec(t, srv, map[string]any{"template": "index", "include": "pb"})
-	if err != nil {
-		t.Fatalf("pageExecute: %v", err)
-	}
-	rows := body["sections"].([]map[string]any)
-	if len(rows) != 3 {
-		t.Fatalf("sections = %d, want 3", len(rows))
-	}
-	for _, row := range rows[:2] {
-		if row["canvas"] != "#0 root \"Canvas\"" || row["canvas_error"] != nil {
-			t.Errorf("row %v: canvas = %v, canvas_error = %v", row["section_id"], row["canvas"], row["canvas_error"])
-		}
-	}
-	if rows[2]["canvas"] != nil || rows[2]["canvas_error"] == nil {
-		t.Errorf("failing card: canvas = %v, canvas_error = %v", rows[2]["canvas"], rows[2]["canvas_error"])
-	}
-	if c.pbGet.Load() != 3 {
-		t.Errorf("pb-blocks-get calls = %d, want 3", c.pbGet.Load())
-	}
-}
-
-// TestPage_PbGlobalCardCanvas: global- presets are PB cards too. They used to
-// be skipped outright (the id regex only matched custom-), leaving them without
-// a canvas AND without a canvas_error; summary routes them by type=global.
-func TestPage_PbGlobalCardCanvas(t *testing.T) {
+// TestPage_PbCardsMarkedKind: custom- and global- page-builder cards both get
+// kind:"pb", and the read never touches the canvas endpoint (pageServer fails
+// any unexpected request).
+func TestPage_PbCardsMarkedKind(t *testing.T) {
 	payload := map[string]any{"data": map[string]any{
 		"schemas": map[string]any{},
 		"sections": map[string]any{
@@ -494,24 +510,14 @@ func TestPage_PbGlobalCardCanvas(t *testing.T) {
 	srv := pageServer(t, &c, raw)
 	defer srv.Close()
 
-	body, err := pageExec(t, srv, map[string]any{"template": "index", "include": "pb"})
+	body, err := pageExec(t, srv, map[string]any{"template": "index"})
 	if err != nil {
 		t.Fatalf("pageExecute: %v", err)
 	}
-	rows := body["sections"].([]map[string]any)
-	for _, row := range rows {
-		if row["kind"] != "pb" {
-			t.Errorf("row %v: kind = %v, want pb", row["section_id"], row["kind"])
+	for _, row := range body["sections"].([]map[string]any) {
+		if row["kind"] != "pb" || row["canvas"] != nil || row["canvas_error"] != nil {
+			t.Errorf("row %v: kind = %v, canvas = %v, canvas_error = %v", row["section_id"], row["kind"], row["canvas"], row["canvas_error"])
 		}
-		if row["canvas"] != "#0 root \"Canvas\"" {
-			t.Errorf("row %v: canvas = %v", row["section_id"], row["canvas"])
-		}
-	}
-	if got := c.scopeOf("9527"); got != "custom" {
-		t.Errorf("custom-9527 routed as type=%q", got)
-	}
-	if got := c.scopeOf("8801"); got != "global" {
-		t.Errorf("global-8801 routed as type=%q", got)
 	}
 }
 
@@ -547,7 +553,7 @@ func TestPage_ListDoctreeErrorPrecedence(t *testing.T) {
 	}
 }
 
-func TestPage_SectionFocusAutoPb(t *testing.T) {
+func TestPage_SectionFocusPbReadsNoCanvas(t *testing.T) {
 	var c pageServerCounters
 	srv := pageServer(t, &c, pbSectionsPayload())
 	defer srv.Close()
@@ -557,11 +563,21 @@ func TestPage_SectionFocusAutoPb(t *testing.T) {
 		t.Fatalf("pageExecute: %v", err)
 	}
 	rows := body["sections"].([]map[string]any)
-	if len(rows) != 1 || rows[0]["section_id"] != "222" {
+	if len(rows) != 1 || rows[0]["section_id"] != "222" || rows[0]["kind"] != "pb" {
 		t.Fatalf("focus rows = %v", rows)
 	}
-	if rows[0]["canvas"] == nil {
-		t.Error("focusing a PB card must auto-expand its canvas")
+	if rows[0]["canvas"] != nil || rows[0]["canvas_error"] != nil {
+		t.Errorf("a focused PB card must not carry a canvas: %v", rows[0])
+	}
+}
+
+func TestPage_IncludePbRejected(t *testing.T) {
+	_, err := pageExecute(context.Background(), common.ExecInput{
+		Flags:  pageFlags(t, map[string]any{"template": "index", "include": "schema,pb"}),
+		DryRun: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "--include pb is not supported") {
+		t.Fatalf("err = %v, want --include pb rejected", err)
 	}
 }
 
@@ -631,7 +647,7 @@ func TestPage_ListMutualExclusion(t *testing.T) {
 // network (nil Client proves zero-call).
 func TestPage_DryRunZeroCall(t *testing.T) {
 	res, err := pageExecute(context.Background(), common.ExecInput{
-		Flags:  pageFlags(t, map[string]any{"template": "index", "include": "schema,pb"}),
+		Flags:  pageFlags(t, map[string]any{"template": "index", "include": "schema"}),
 		DryRun: true,
 	})
 	if err != nil {
@@ -642,9 +658,9 @@ func TestPage_DryRunZeroCall(t *testing.T) {
 	}
 	joined := ""
 	for _, p := range res.Plans {
-		joined += fmt.Sprintf("%s %s %v\n", p.Method, p.Path, p.Body) // pb summary carries its id in the body
+		joined += fmt.Sprintf("%s %s %v\n", p.Method, p.Path, p.Body)
 	}
-	for _, ph := range []string{phThemeID, phDocID, phOseid, phCustomID} {
+	for _, ph := range []string{phThemeID, phDocID, phOseid} {
 		if !strings.Contains(joined, ph) {
 			t.Errorf("plans missing placeholder %s:\n%s", ph, joined)
 		}
@@ -653,7 +669,7 @@ func TestPage_DryRunZeroCall(t *testing.T) {
 
 func TestSnapshot_PageDryRun(t *testing.T) {
 	res, err := pageExecute(context.Background(), common.ExecInput{
-		Flags:  pageFlags(t, map[string]any{"template": "index", "include": "schema,pb"}),
+		Flags:  pageFlags(t, map[string]any{"template": "index", "include": "schema"}),
 		DryRun: true,
 	})
 	if err != nil {
@@ -667,44 +683,6 @@ func TestHelp_Page(t *testing.T) {
 	for _, want := range []string{"+page", "--template", "--session", "--area", "--include", "--list", "target"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("+page help missing %q:\n%s", want, out)
-		}
-	}
-}
-
-// Theme-baked PB cards reference designer-side templates that 404 on the
-// merchant store — canvas expansion must degrade per card, not fail the read.
-func TestPage_IncludePbDegradesOnMissingTemplate(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case strings.HasSuffix(r.URL.Path, "/doctree"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"templates": []any{map[string]any{"id": "d_index", "location": "index.liquid"}}})
-		case strings.HasSuffix(r.URL.Path, "/page-builder/summary"):
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`{"message":"拉取模版失败（status=404）: record not found"}`))
-		case strings.HasSuffix(r.URL.Path, "/sections"):
-			_, _ = w.Write(pbSectionsPayload())
-		default:
-			t.Errorf("unexpected request: %s", r.URL.Path)
-		}
-	}))
-	defer srv.Close()
-
-	body, err := pageExec(t, srv, map[string]any{"template": "index", "theme": "t_x", "session": "ose_x", "include": "pb"})
-	if err != nil {
-		t.Fatalf("degrade must not fail the read: %v", err)
-	}
-	rows := body["sections"].([]map[string]any)
-	pb := rows[1]
-	if pb["canvas"] != nil {
-		t.Errorf("canvas must be absent, got %v", pb["canvas"])
-	}
-	// The card is identified, then the server's status and body pass through
-	// verbatim — the CLI adds no interpretation of its own.
-	ce, _ := pb["canvas_error"].(string)
-	for _, want := range []string{"pb custom template 9527", "status=500", "拉取模版失败（status=404）"} {
-		if !strings.Contains(ce, want) {
-			t.Errorf("canvas_error = %q, missing %q", ce, want)
 		}
 	}
 }
