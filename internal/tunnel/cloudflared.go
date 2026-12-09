@@ -3,11 +3,13 @@ package tunnel
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"regexp"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/binmgr"
@@ -26,6 +28,10 @@ var trycloudflareRe = regexp.MustCompile(`https://[a-zA-Z0-9-]+\.trycloudflare\.
 // startupTimeout bounds how long we wait for cloudflared to print its URL
 // before giving up.
 const startupTimeout = 10 * time.Second
+
+const cloudflaredAttempts = 3
+
+var cloudflaredRetryDelay = 2 * time.Second
 
 // Cloudflared is the primary tunnel strategy: it downloads/caches the pinned
 // cloudflared binary and runs a quick tunnel (no account required).
@@ -121,8 +127,39 @@ func (c *Cloudflared) Start(ctx context.Context, port int) (*Tunnel, error) {
 		return nil, xerr
 	}
 
-	// Time the startup: from launch until cloudflared prints its public URL.
-	step := c.Progress.Begin("Starting cloudflared tunnel")
+	var exit *cloudflaredExit
+	for attempt := 1; attempt <= cloudflaredAttempts; attempt++ {
+		label := "Starting cloudflared tunnel"
+		if attempt > 1 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt-1) * cloudflaredRetryDelay):
+			}
+			label = fmt.Sprintf("Retrying cloudflared tunnel (%d/%d)", attempt, cloudflaredAttempts)
+		}
+		tun, err := c.startOnce(ctx, bin, port, label)
+		if !errors.As(err, &exit) || ctx.Err() != nil {
+			return tun, err
+		}
+	}
+	return nil, fmt.Errorf("cloudflared exited before reporting a tunnel URL after %d attempts: %w", cloudflaredAttempts, exit)
+}
+
+type cloudflaredExit struct {
+	err      error
+	lastLine string
+}
+
+func (e *cloudflaredExit) Error() string {
+	if e.lastLine == "" {
+		return e.err.Error()
+	}
+	return e.err.Error() + ": " + e.lastLine
+}
+
+func (c *Cloudflared) startOnce(ctx context.Context, bin string, port int, label string) (*Tunnel, error) {
+	step := c.Progress.Begin(label)
 
 	cmd := exec.CommandContext(ctx, bin, "tunnel", "--url",
 		fmt.Sprintf("http://localhost:%d", port), "--no-autoupdate")
@@ -147,18 +184,26 @@ func (c *Cloudflared) Start(ctx context.Context, port int) (*Tunnel, error) {
 	}()
 
 	// Scan merged output for the tunnel URL; hand it off over a channel so the
-	// goroutine never shares state with Start (clean under -race).
+	// goroutine never shares state with startOnce (clean under -race).
 	urlCh := make(chan string, 1)
+	lastLineCh := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(pr)
+		last := ""
 		for sc.Scan() {
-			if u := parseTrycloudflareURL(sc.Text()); u != "" {
+			line := sc.Text()
+			if u := parseTrycloudflareURL(line); u != "" {
 				urlCh <- u
 				// Drain the rest so the process isn't blocked on a full pipe.
 				_, _ = io.Copy(io.Discard, pr)
 				return
 			}
+			if s := strings.TrimSpace(line); s != "" {
+				last = s
+			}
 		}
+		_, _ = io.Copy(io.Discard, pr)
+		lastLineCh <- last
 	}()
 
 	kill := func() error { return gracefulKill(cmd.Process) }
@@ -169,7 +214,12 @@ func (c *Cloudflared) Start(ctx context.Context, port int) (*Tunnel, error) {
 		return &Tunnel{URL: u, Close: kill}, nil
 	case err := <-exited:
 		step.Fail()
-		return nil, fmt.Errorf("cloudflared exited before reporting a tunnel URL: %v", err)
+		exit := &cloudflaredExit{err: err}
+		select {
+		case exit.lastLine = <-lastLineCh:
+		case <-urlCh:
+		}
+		return nil, exit
 	case <-time.After(startupTimeout):
 		step.Fail()
 		_ = kill()

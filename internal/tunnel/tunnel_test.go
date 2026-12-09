@@ -3,6 +3,10 @@ package tunnel
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -82,6 +86,11 @@ func TestOpen_AllFail(t *testing.T) {
 	for _, want := range []string{"boom-1", "boom-2", "first", "second"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("joined error %q missing %q", msg, want)
+		}
+	}
+	for _, want := range []string{"another network", "--ngrok-authtoken"} {
+		if !strings.Contains(xerr.Detail.Hint, want) {
+			t.Fatalf("hint %q missing %q", xerr.Detail.Hint, want)
 		}
 	}
 }
@@ -231,6 +240,75 @@ func TestCloudflaredSHA256_CoversEveryURLPlatform(t *testing.T) {
 				}
 			} else if shaErr == nil {
 				t.Fatalf("URL rejects %s/%s but SHA256 returned %q (inconsistent)", tc.goos, tc.goarch, sum)
+			}
+		})
+	}
+}
+
+func installFakeCloudflared(t *testing.T, okOnRun int) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(cache, "shoplazza-cli", "bin", "cloudflared-"+cloudflaredVersion)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(home, "runs")
+	script := fmt.Sprintf(`#!/bin/sh
+echo run >> '%[1]s'
+if [ $(wc -l < '%[1]s') -eq %[2]d ]; then
+  echo 'INF |  https://fake-tunnel.trycloudflare.com  |'
+  exec sleep 30
+fi
+echo 'INF Requesting new quick Tunnel on trycloudflare.com...'
+echo 'failed to parse quick Tunnel ID: invalid UUID length: 0' >&2
+exit 1
+`, runs, okOnRun)
+	if err := os.WriteFile(filepath.Join(dir, "cloudflared"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return runs
+}
+
+func TestCloudflaredStart_EarlyExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake cloudflared is a shell script")
+	}
+	delay := cloudflaredRetryDelay
+	cloudflaredRetryDelay = 0
+	t.Cleanup(func() { cloudflaredRetryDelay = delay })
+	cases := []struct {
+		name     string
+		okOnRun  int
+		wantURL  string
+		wantErr  string
+		wantRuns int
+	}{
+		{name: "retried until a run reports the url", okOnRun: 2, wantURL: "https://fake-tunnel.trycloudflare.com", wantRuns: 2},
+		{name: "every run exits early", okOnRun: 0, wantErr: "after 3 attempts: exit status 1: failed to parse quick Tunnel ID: invalid UUID length: 0", wantRuns: 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runs := installFakeCloudflared(t, tc.okOnRun)
+			tun, err := (&Cloudflared{}).Start(context.Background(), 3000)
+			if tun != nil {
+				t.Cleanup(func() { _ = tun.Close() })
+			}
+			if tc.wantErr == "" {
+				if err != nil || tun == nil || tun.URL != tc.wantURL {
+					t.Fatalf("got tunnel %+v, err %v; want url %q", tun, err, tc.wantURL)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("got err %v, want it to contain %q", err, tc.wantErr)
+			}
+			data, _ := os.ReadFile(runs)
+			if got := strings.Count(string(data), "\n"); got != tc.wantRuns {
+				t.Fatalf("cloudflared ran %d times, want %d", got, tc.wantRuns)
 			}
 		})
 	}
