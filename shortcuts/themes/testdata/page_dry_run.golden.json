@@ -34,15 +34,6 @@
         "location": "\u003cblock\u003e.liquid",
         "type": "blocks"
       }
-    },
-    {
-      "body": {
-        "id": "\u003ccustom_id\u003e",
-        "type": "custom"
-      },
-      "method": "POST",
-      "path": "/openapi/2026-01/themes/page-builder/summary",
-      "query": null
     }
   ]
 }

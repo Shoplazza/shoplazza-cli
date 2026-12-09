@@ -21,7 +21,6 @@ const (
 	phThemeID   = "<theme_id>"
 	phDocID     = "<doc_id>"
 	phOseid     = "<oseid>"
-	phCustomID  = "<custom_id>"
 	phBlockFile = "<block>.liquid"
 )
 
@@ -102,7 +101,7 @@ to re-read an existing edit session instead.`,
 		{Name: "session", Type: common.FlagString, Description: "Edit session id (oseid) to read. Omit to create a fresh session (echoed in the response)."},
 		{Name: "area", Type: common.FlagString, Default: "all", Description: "Card area to read: all (default, every area with each section tagged by its own) | page | header | footer | global.", Completions: []string{"all", "page", "header", "footer", "global"}},
 		{Name: "section", Type: common.FlagString, Description: "Focus on a single section id."},
-		{Name: "include", Type: common.FlagString, Description: "Comma-separated extras: schema (zh-CN field projection), pb (page-builder canvas)."},
+		{Name: "include", Type: common.FlagString, Description: "Comma-separated extras: schema (zh-CN field projection)."},
 		{Name: "list", Type: common.FlagBool, Description: "List available templates (standard + custom) instead of reading a page."},
 	},
 	Execute: pageExecute,
@@ -110,7 +109,6 @@ to re-read an existing edit session instead.`,
 
 type pageInclude struct {
 	Schema bool
-	Pb     bool
 }
 
 func parseInclude(raw string) (pageInclude, error) {
@@ -124,10 +122,11 @@ func parseInclude(raw string) (pageInclude, error) {
 		case "schema":
 			inc.Schema = true
 		case "pb":
-			inc.Pb = true
+			return inc, output.ErrValidation("--include pb is not supported: page-builder card canvases are not read").
+				WithHint("valid values: structure, values, schema (comma-separated)")
 		default:
 			return inc, output.ErrValidation("unknown --include value %q", strings.TrimSpace(part)).
-				WithHint("valid values: structure, values, schema, pb (comma-separated)")
+				WithHint("valid values: structure, values, schema (comma-separated)")
 		}
 	}
 	return inc, nil
@@ -148,7 +147,7 @@ func pageExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 	}
 
 	if list {
-		if template != "" || file != "" || section != "" || inc.Schema || inc.Pb || area != "all" {
+		if template != "" || file != "" || section != "" || inc.Schema || area != "all" {
 			return common.ExecResult{}, output.ErrValidation("--list cannot be combined with --template/--file/--section/--include/--area")
 		}
 		return pageList(ctx, in, themeID)
@@ -240,9 +239,6 @@ func pageExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 		body["sections"] = selected
 	}
 
-	if inc.Pb {
-		expandPbCanvas(ctx, in, selected)
-	}
 	if inc.Schema {
 		types := map[string]bool{}
 		for _, row := range selected {
@@ -268,9 +264,6 @@ func pageDryRunPlans(themeID, session string, inc pageInclude) []common.PlannedR
 	if inc.Schema {
 		// Only sent for declared theme blocks the page has not placed yet.
 		plans = append(plans, PlanDocGet(themeRef, map[string]any{"type": "blocks", "location": phBlockFile}))
-	}
-	if inc.Pb {
-		plans = append(plans, PlanPbSummary(phCustomID, "custom"))
 	}
 	return plans
 }
@@ -501,35 +494,6 @@ func findSectionRow(rows []map[string]any, sectionID string) map[string]any {
 		}
 	}
 	return nil
-}
-
-// expandPbCanvas fetches canvas text for every kind:"pb" row concurrently;
-// per-card failures degrade to canvas_error (theme-baked PB templates can 404).
-func expandPbCanvas(ctx context.Context, in common.ExecInput, rows []map[string]any) {
-	sem := make(chan struct{}, 4)
-	var wg sync.WaitGroup
-	for _, row := range rows {
-		templateID, scope, ok := pbTemplateRef(getString(row, "type"))
-		if !ok {
-			continue
-		}
-		wg.Add(1)
-		go func(row map[string]any, templateID, scope string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			resp, err := common.Send(ctx, in.Client, PlanPbSummary(templateID, scope))
-			if err != nil {
-				// Identify the card, then pass the summary error through
-				// verbatim — status and body are the server's to interpret.
-				row["canvas_error"] = fmt.Sprintf("pb %s template %s: %v", scope, templateID, err)
-				return
-			}
-			root := unwrapData(resp)
-			row["canvas"] = getString(root, "text")
-		}(row, templateID, scope)
-	}
-	wg.Wait()
 }
 
 // projectSchemas trims the bilingual card schemas down to a zh-CN projection

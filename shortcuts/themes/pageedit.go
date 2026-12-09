@@ -270,17 +270,6 @@ func mapSlice(v any) []map[string]any {
 // template id ({family}-{N} in .../page-builder/blocks/{family}-{N}).
 var pbTemplateTypeRe = regexp.MustCompile(`page-builder/blocks/(custom|global)-(\d+)`)
 
-// pbTemplateRef extracts a PB card's bare template id and the scope the summary
-// endpoint calls "type" (custom | global). Returns ok=false for theme cards,
-// app blocks, and PB cards whose type carries no numeric template id.
-func pbTemplateRef(sectionType string) (id, scope string, ok bool) {
-	m := pbTemplateTypeRe.FindStringSubmatch(sectionType)
-	if m == nil {
-		return "", "", false
-	}
-	return m[2], m[1], true
-}
-
 // isPbType reports whether a section type belongs to the page-builder app
 // (custom- and global- families), including types carrying no template id.
 func isPbType(sectionType string) bool {

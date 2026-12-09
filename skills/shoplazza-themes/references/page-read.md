@@ -31,7 +31,6 @@ themes +page -t <theme_id> --list
 | `--area` | `all` (default: every row tagged with `area`, plus `areas` counts) · `page` · `header` · `footer` · `global`. A narrowed read carries no `area` tag on rows |
 | `--section <sid>` | One card; `sid` must come from a row this task's whole-page read returned |
 | `--include schema` | Field projection with zh-CN `label`s (`label`, `type`, `default`, `min`/`max`/`step`/`unit`, `options`, `visibleOn`, `info`) plus addable block types. Use with `--section` or `--area`, not on the whole-page list |
-| `--include pb` | Page-builder canvas — see [page-builder.md](page-builder.md) |
 
 ## Choosing the page
 

@@ -2,10 +2,8 @@
 
 ## Unreleased
 
-### Changed
-- `themes +page --section` on a page-builder card no longer reads the card's canvas; add `--include pb` to get `canvas`. Without it the read no longer sends `POST /themes/page-builder/summary`, so its requests match its dry-run plan.
-
 ### Removed
+- `themes +page` no longer reads page-builder card canvases: `--include pb` is rejected, and `--section` on a page-builder card no longer sends `POST /themes/page-builder/summary` on its own, so a focused read's requests match its dry-run plan. Rows keep `kind:"pb"`.
 - `themes +edit` no longer edits or adds page-builder cards: the `update_pb` op and `add_section` with `pb:true` are rejected with a validation error. `remove_section`, `move_section` and `set_visibility` still work on page-builder cards. The `themes pb` spec leaves are unchanged.
 
 ## 2.2.6 - 2026-11-11
