@@ -160,7 +160,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			// cloudflared primary, ngrok fallback (mirrors tunnel.Default()), but
 			// with the resolved authtoken injected so ngrok can run without an
 			// ambient env var.
-			tun, tErr := tunnel.Open(ctx, port, &tunnel.Cloudflared{Progress: prog}, &tunnel.Ngrok{Token: ngrokToken, Progress: prog})
+			tun, tErr := tunnel.Open(ctx, port, &tunnel.Cloudflared{Progress: prog, Stderr: cmd.ErrOrStderr()}, &tunnel.Ngrok{Token: ngrokToken, Progress: prog})
 			if tErr != nil {
 				return tErr
 			}
