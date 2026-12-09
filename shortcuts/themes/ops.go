@@ -148,7 +148,7 @@ func validateOps(ops []editOp) error {
 			if ex := opExamples[op.Op]; ex != "" {
 				return e.WithField("example", ex) // known op: show the correct shape
 			}
-			return e.WithHint("valid ops: " + strings.Join(opNames, ", ")) // unknown op
+			return e.WithHint("valid ops: " + strings.Join(opNames, ", ")) // unknown or unsupported op
 		}
 
 		needTarget := func(kind targetKind, desc string) error {
@@ -240,7 +240,8 @@ func validateOps(ops []editOp) error {
 				}
 			}
 		case "update_pb":
-			return fail("not supported: page-builder card content cannot be edited through +edit")
+			return fail("not supported: page-builder card content cannot be edited through +edit").
+				WithHint("remove_section, move_section and set_visibility still work on a page-builder card; its content is edited in the store admin's theme editor")
 		default:
 			return fail("unknown op")
 		}
@@ -249,7 +250,7 @@ func validateOps(ops []editOp) error {
 }
 
 // opsNeedImplicitRead reports whether applying ops needs the schemas-list read
-// (custom_id lookup, append validation, position/area resolution).
+// (append validation, position/area resolution).
 func opsNeedImplicitRead(ops []editOp) bool {
 	for _, op := range ops {
 		switch op.Op {

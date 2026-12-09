@@ -671,8 +671,8 @@ func TestPage_SectionFocusPbNeedsInclude(t *testing.T) {
 	if len(rows) != 1 || rows[0]["section_id"] != "222" || rows[0]["kind"] != "pb" {
 		t.Fatalf("focus rows = %v", rows)
 	}
-	// The canvas is a POST the dry-run plan doesn't list; without --include pb
-	// a focused read must stay GET-only.
+	// Without --include pb a focused read must not send the canvas POST, which
+	// its dry-run plan doesn't list.
 	if c.pbGet.Load() != 0 || rows[0]["canvas"] != nil || rows[0]["canvas_error"] != nil {
 		t.Errorf("focusing a PB card without --include pb must not read its canvas: summary calls = %d, row = %v", c.pbGet.Load(), rows[0])
 	}

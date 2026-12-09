@@ -50,6 +50,8 @@
           },
           {
             "op": "add_section",
+            "position": "before",
+            "target": "\u003cfirst_section_id\u003e",
             "value": {
               "blocks": [
                 {

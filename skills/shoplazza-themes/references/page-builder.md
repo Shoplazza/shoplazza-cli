@@ -7,8 +7,10 @@ section row with `kind:"pb"` and a `type` like
 public templates, `custom-` cards from the merchant's own custom card templates.
 
 `+edit` can remove, move and hide a pb card like any section (`remove_section` / `move_section`
-/ `set_visibility`), but can't change its content or add a new pb card. When a request needs
-that, say the card's content is edited in the store admin's theme editor.
+/ `set_visibility`), but can't change its content or add a new pb card. Don't send
+`replace_props` / `update_slot` to a `kind:"pb"` row either: its `settings` hold the card's
+content. When a request needs that, say the card's content is edited in the store admin's theme
+editor.
 
 ## Read
 
@@ -57,7 +59,6 @@ Before `save-template` with `action:"update"`, tell the user the original templa
 | `pb summary` → 400 `拉取模版失败（status=400）: invalid template_id` | A prefixed id was sent → strip `global-` / `custom-`, set `type` |
 | `pb list-blocks` → `{"blocks":{}}` | A bare id was sent → use `global-<n>` / `custom-<n>` |
 | A pb row shows `canvas_error` instead of `canvas` | Its source template can't be loaded; don't guess paths — say the card's canvas can't be read |
-| `section cards` → 400 `invalid source: gen` | Drop `gen` from `source` |
 
 ## Output
 

@@ -26,8 +26,8 @@ var editShortcut = common.Shortcut{
 	Use:       "+edit",
 	Short:     "Apply a batch of edit ops to a template page inside one edit session",
 	Long: `Apply a batch of edit operations to one template page: session handling,
-one batch-operations request for the whole array (theme cards and
-page-builder cards can mix) and a ready-to-share preview URL — one call.
+one batch-operations request for the whole array and a ready-to-share
+preview URL — one call.
 
 Targets are copied verbatim from "themes +page" output. Standard flow passes
 the oseid echoed by +page via --session so read and write share one snapshot;
@@ -205,7 +205,7 @@ func openEditSession(ctx context.Context, c *client.Client, themeID, session str
 
 // foldBatchResults folds the server's per-entry results back onto the source
 // ops, returning the applied list and the indexes that did not succeed. Rows
-// also echo visible, to_index_id and revert_id(s).
+// also echo visible, to_index_id and revert_id.
 func foldBatchResults(ops []editOp, entries []serverOp, newTargets map[int]string,
 	inner, resp map[string]any) ([]map[string]any, []int) {
 	perOp := mapBatchResults(len(ops), entries, resp)
@@ -222,12 +222,8 @@ func foldBatchResults(ops []editOp, entries []serverOp, newTargets map[int]strin
 		if ops[i].Op == "set_visibility" && ops[i].Visible != nil {
 			entry["visible"] = *ops[i].Visible
 		}
-		switch len(perOp[i].revertIDs) {
-		case 0:
-		case 1:
-			entry["revert_id"] = perOp[i].revertIDs[0]
-		default:
-			entry["revert_ids"] = perOp[i].revertIDs
+		if rid := perOp[i].revertID; rid != "" {
+			entry["revert_id"] = rid
 		}
 		if perOp[i].result != "success" {
 			failedIdx = append(failedIdx, i)
@@ -305,8 +301,8 @@ func editExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 		return common.ExecResult{}, err
 	}
 
-	// Implicit read only when the batch needs page data (custom_id lookup,
-	// append validation, or section placement/area).
+	// Implicit read only when the batch needs page data (append validation,
+	// or section placement/area).
 	var inner map[string]any
 	if opsNeedImplicitRead(e.ops) {
 		if inner, err = fetchSections(ctx, in.Client, oseid, docID); err != nil {

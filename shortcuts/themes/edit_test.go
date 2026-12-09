@@ -62,7 +62,7 @@ func newEditServer(t *testing.T) *editServer {
 					"blocks": []any{map[string]any{"type": "slide", "settings": map[string]any{}}}},
 				map[string]any{"id": 222, "type": "shoplazza://apps/page-builder/blocks/custom-9527", "display": true,
 					"settings": map[string]any{}, "blocks": []any{}},
-				// global- preset: same pb family, different scope
+				// global- preset: a pb card of the other family
 				map[string]any{"id": 444, "type": "shoplazza://apps/page-builder/blocks/global-8801/155b71ef", "display": true,
 					"settings": map[string]any{}, "blocks": []any{}},
 				// nested container shape (real product.liquid): the group, not
@@ -1299,7 +1299,7 @@ func TestSnapshot_EditDryRun(t *testing.T) {
 			"ops": `[{"op":"update_slot","target":"111.blocks[0]","props":{"title":"X"}},
 			         {"op":"remove_array_item","target":"111.blocks[1]"},
 			         {"op":"append_array_item","target":"111.blocks","value":{"type":"slide","settings":{}}},
-			         {"op":"add_section","name":"rich_text","value":{"settings":{"text_align":"left"},"blocks":[{"type":"rich_head","settings":{"heading":"A"}}]}}]`}),
+			         {"op":"add_section","name":"rich_text","position":"first","value":{"settings":{"text_align":"left"},"blocks":[{"type":"rich_head","settings":{"heading":"A"}}]}}]`}),
 		DryRun: true,
 	})
 	if err != nil {

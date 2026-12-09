@@ -310,32 +310,22 @@ func batchResultStrings(resp map[string]any) []string {
 	return out
 }
 
-// batchOutcome is one source op's folded result and its per-entry revert ids.
+// batchOutcome is one source op's result and its undo handle.
 type batchOutcome struct {
-	result    string
-	revertIDs []string
+	result   string
+	revertID string
 }
 
-// mapBatchResults folds per-entry results back onto source ops.
+// mapBatchResults maps per-entry results back onto source ops (one entry per op).
 func mapBatchResults(n int, entries []serverOp, resp map[string]any) []batchOutcome {
 	items := batchResultItems(resp)
 	perOp := make([]batchOutcome, n)
 	for j, e := range entries {
-		r, rid := "unknown", ""
+		out := batchOutcome{result: "unknown"}
 		if j < len(items) {
-			r, rid = getString(items[j], "result"), anyToString(items[j]["revert_id"])
+			out = batchOutcome{getString(items[j], "result"), anyToString(items[j]["revert_id"])}
 		}
-		if perOp[e.source].result == "" || perOp[e.source].result == "success" {
-			perOp[e.source].result = r
-		}
-		if rid != "" {
-			perOp[e.source].revertIDs = append(perOp[e.source].revertIDs, rid)
-		}
-	}
-	for i := range perOp {
-		if perOp[i].result == "" {
-			perOp[i].result = "success" // ops that expand to zero entries
-		}
+		perOp[e.source] = out
 	}
 	return perOp
 }
