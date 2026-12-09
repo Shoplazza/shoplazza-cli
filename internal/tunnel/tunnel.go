@@ -59,5 +59,6 @@ func Open(ctx context.Context, port int, strategies ...Strategy) (*Tunnel, *outp
 		}
 		failures = append(failures, s.Name()+": "+err.Error())
 	}
-	return nil, output.ErrNetwork("all tunnel strategies failed: %s", strings.Join(failures, "; "))
+	return nil, output.ErrNetwork("all tunnel strategies failed: %s", strings.Join(failures, "; ")).
+		WithHint("retry later or from another network, or install the ngrok CLI and pass --ngrok-authtoken <token> to use ngrok")
 }

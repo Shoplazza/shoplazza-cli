@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
+- When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
+
+### Fixed
+- `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits before printing its URL, and the error ends with cloudflared's last output line (such as `failed to parse quick Tunnel ID: invalid UUID length: 0`). When every tunnel fails, the hint suggests retrying later or from another network, or passing `--ngrok-authtoken` to use ngrok.
+
 ## 2.2.9 - 2026-12-08
 
 ### Added
