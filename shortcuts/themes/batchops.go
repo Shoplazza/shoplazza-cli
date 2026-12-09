@@ -10,7 +10,6 @@ import (
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
-	"github.com/Shoplazza/shoplazza-cli/v2/shortcuts/common"
 )
 
 // batch-ops translation layer for themes +edit: --ops entries map to
@@ -25,8 +24,7 @@ import (
 //     next to target in its group; move_section never crosses groups
 //   - the server assigns section ids; client-supplied ids are ignored
 
-// serverOp is one translated ThemeOperation plus its source op index
-// (update_pb expands into two entries sharing one source index).
+// serverOp is one translated ThemeOperation plus its source op index.
 type serverOp struct {
 	entry  map[string]any
 	source int
@@ -126,25 +124,6 @@ func sectionValue(op editOp) map[string]any {
 	return value
 }
 
-// successorOf returns the id of the section right after sid in its area
-// layout ("" when sid is last or unknown).
-func successorOf(inner map[string]any, sid string) string {
-	if inner == nil {
-		return ""
-	}
-	grp := sectionArea(inner, sid)
-	if grp == "" {
-		grp = "page"
-	}
-	list := sectionsByArea(inner)[grp]
-	for i, m := range list {
-		if anyToString(m["id"]) == sid && i+1 < len(list) {
-			return anyToString(list[i+1]["id"])
-		}
-	}
-	return ""
-}
-
 // predecessorOf returns the section before sid in its area, ignoring skip ("" if none).
 func predecessorOf(inner map[string]any, sid, skip string) string {
 	if inner == nil {
@@ -184,7 +163,7 @@ func toIndexIDOf(inner map[string]any, position, moveTarget, moved string) (stri
 }
 
 // translateOps maps validated +edit ops onto server ThemeOperation entries.
-func translateOps(ops []editOp, inner map[string]any, cards map[int]map[string]any) ([]serverOp, map[int]string, error) {
+func translateOps(ops []editOp, inner map[string]any) ([]serverOp, map[int]string, error) {
 	var entries []serverOp
 	newTargets := map[int]string{}
 	// Appends earlier in this batch, per container dot-path: the page snapshot
@@ -264,15 +243,7 @@ func translateOps(ops []editOp, inner map[string]any, cards map[int]map[string]a
 				"move_target": strconv.Itoa(op.ref.BlockIndex), "position": strconv.Itoa(at),
 			}, i})
 		case "add_section":
-			value := sectionValue(op)
-			if op.Pb {
-				// pb mode: card value pre-resolved via pb-single-blocks.
-				value = cards[i]
-				if value == nil {
-					return nil, nil, fail(i, "internal: no resolved pb card value")
-				}
-			}
-			entry := map[string]any{"op": "add_section", "value": value}
+			entry := map[string]any{"op": "add_section", "value": sectionValue(op)}
 			// after:header / before:footer on a fixed header/footer add into its group.
 			if target, pos, hit, err := fixedGroupAnchor(inner, op.Position); hit {
 				if err != nil {
@@ -308,20 +279,6 @@ func translateOps(ops []editOp, inner map[string]any, cards map[int]map[string]a
 			entries = append(entries, serverOp{map[string]any{
 				"op": "set_visibility", "target": op.ref.SectionID, "visible": *op.Visible,
 			}, i})
-		case "update_pb":
-			card := cards[i]
-			if card == nil {
-				return nil, nil, fail(i, "internal: no generated theme card for update_pb")
-			}
-			// Replace in place: remove the old card, add the new one before its successor.
-			add := map[string]any{"op": "add_section", "value": card}
-			if succ := successorOf(inner, op.ref.SectionID); succ != "" {
-				add["target"], add["position"] = succ, "before"
-			}
-			entries = append(entries,
-				serverOp{map[string]any{"op": "remove_section", "target": op.ref.SectionID}, i},
-				serverOp{add, i},
-			)
 		default:
 			return nil, nil, fail(i, "unknown op")
 		}
@@ -353,33 +310,22 @@ func batchResultStrings(resp map[string]any) []string {
 	return out
 }
 
-// batchOutcome is one source op's folded result and its per-entry revert ids.
+// batchOutcome is one source op's result and its undo handle.
 type batchOutcome struct {
-	result    string
-	revertIDs []string
+	result   string
+	revertID string
 }
 
-// mapBatchResults folds per-entry results back onto source ops (an update_pb
-// expansion fails if either of its two entries failed).
+// mapBatchResults maps per-entry results back onto source ops (one entry per op).
 func mapBatchResults(n int, entries []serverOp, resp map[string]any) []batchOutcome {
 	items := batchResultItems(resp)
 	perOp := make([]batchOutcome, n)
 	for j, e := range entries {
-		r, rid := "unknown", ""
+		out := batchOutcome{result: "unknown"}
 		if j < len(items) {
-			r, rid = getString(items[j], "result"), anyToString(items[j]["revert_id"])
+			out = batchOutcome{getString(items[j], "result"), anyToString(items[j]["revert_id"])}
 		}
-		if perOp[e.source].result == "" || perOp[e.source].result == "success" {
-			perOp[e.source].result = r
-		}
-		if rid != "" {
-			perOp[e.source].revertIDs = append(perOp[e.source].revertIDs, rid)
-		}
-	}
-	for i := range perOp {
-		if perOp[i].result == "" {
-			perOp[i].result = "success" // ops that expand to zero entries
-		}
+		perOp[e.source] = out
 	}
 	return perOp
 }
@@ -428,109 +374,6 @@ func batchFailErr(oseid string, created bool, results []map[string]any, failed [
 		WithField("oseid", oseid).
 		WithField("session_created", created).
 		WithHint("ops apply independently (no rollback) — the other ops are already persisted; fix the failed ops and resend ONLY them with --session " + oseid)
-}
-
-// resolvePbSectionValue turns an add_section pb template_id into a section
-// value, resolving the template's full type URI via pb-single-blocks.
-func resolvePbSectionValue(ctx context.Context, c *client.Client, templateID string) (map[string]any, error) {
-	resp, err := common.Send(ctx, c, PlanPbSingleBlocks(templateID))
-	if err != nil {
-		return nil, err
-	}
-	root := resp
-	if d := mapField(root, "data"); d != nil {
-		root = d
-	}
-	block := mapField(mapField(root, "blocks"), templateID)
-	typeURI := getString(block, "type")
-	if typeURI == "" {
-		return nil, output.ErrValidation("pb template %q not found (pb-single-blocks returned no type)", templateID).
-			WithHint(`discover addable pb template ids: themes section cards --params '{"source":["pb","custom"]}'`)
-	}
-	name := templateID
-	if n := zhText(block["name"]); n != "" {
-		name = n
-	}
-	return map[string]any{"type": typeURI, "name": name, "settings": map[string]any{}, "blocks": []any{}}, nil
-}
-
-// generateThemeCard turns an update_pb op into a theme-card section object via
-// pb-block-save; the batch then swaps it in with remove_section + add_section.
-func generateThemeCard(ctx context.Context, c *client.Client, op editOp, inner map[string]any, oseid, docID, themeID string) (map[string]any, error) {
-	templateID, scope := phCustomID, "custom"
-	var old map[string]any
-	if inner != nil {
-		section := findSectionByID(inner, op.ref.SectionID)
-		if section == nil {
-			return nil, output.ErrValidation("update_pb: section %q not found on this page", op.ref.SectionID)
-		}
-		id, s, ok := pbTemplateRef(getString(section, "type"))
-		if !ok {
-			return nil, output.ErrValidation("update_pb: section %q is not a page-builder card (type %q)", op.ref.SectionID, getString(section, "type"))
-		}
-		templateID, scope, old = id, s, section
-	}
-	resp, err := common.Send(ctx, c, PlanPbBlockSave(map[string]any{
-		"event_type": "theme", "action": "save", // fixed values
-		"origin_template_id": templateID,
-		"origin":             scope, // custom | global; empty would guess custom-first
-		"oseid":              oseid, "doc_id": docID, "section_id": op.ref.SectionID, "theme_id": themeID,
-		"ops": op.Ops,
-	}))
-	if err != nil {
-		return nil, err
-	}
-	card := buildThemeCard(resp, old)
-	if card == nil {
-		return nil, output.ErrInternal("pb-block-save returned no usable card for update_pb (section %s): expected data.type + data.block", op.ref.SectionID)
-	}
-	return card, nil
-}
-
-// buildThemeCard assembles the section object for a regenerated PB card from a
-// pb-block-save response: {data:{type, block:{name, settings:[…]}}}. The card
-// URI comes from data.type; block.settings is a schema definition list, so the
-// section's live settings map is rebuilt from the entries' ids and defaults
-// (passing the list through verbatim makes the server reject the numeric
-// indexes as field names). Identity fields and any still-valid values carry
-// over from the card being replaced.
-func buildThemeCard(resp map[string]any, old map[string]any) map[string]any {
-	root := resp
-	for range 2 {
-		if d := mapField(root, "data"); d != nil {
-			root = d
-		}
-	}
-	typ := getString(root, "type")
-	blk := mapField(root, "block")
-	if typ == "" || blk == nil {
-		return nil
-	}
-	settings := map[string]any{}
-	for _, e := range mapSlice(blk["settings"]) {
-		if id := getString(e, "id"); id != "" {
-			settings[id] = e["default"]
-		}
-	}
-	if oldSettings := mapField(old, "settings"); oldSettings != nil {
-		for k, v := range oldSettings { // keep the merchant's copy where the field survived
-			if _, ok := settings[k]; ok {
-				settings[k] = v
-			}
-		}
-	}
-	card := map[string]any{
-		"type":     typ,
-		"settings": settings,
-		"schema":   map[string]any{"name": blk["name"], "settings": blk["settings"]},
-		"blocks":   []any{},
-	}
-	for _, k := range []string{"name", "data_source_settings"} {
-		if v, ok := old[k]; ok && v != nil {
-			card[k] = v
-		}
-	}
-	return card
 }
 
 // idLess compares section ids numerically, falling back to string order.

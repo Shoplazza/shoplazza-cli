@@ -20,15 +20,12 @@ type editOp struct {
 	Props map[string]any `json:"props,omitempty"` // update_slot / replace_props
 	Value map[string]any `json:"value,omitempty"` // append_array_item: {type, settings}; add_section: {settings, blocks}
 
-	Name       string `json:"name,omitempty"`        // add_section: section type
-	ToIndex    *int   `json:"to_index,omitempty"`    // add_section / move_section / move_array_item (numeric)
-	Position   string `json:"position,omitempty"`    // add_section / move_section: first|last|after:<sid>|before:<sid>
-	Pb         bool   `json:"pb,omitempty"`          // add_section: insert a saved PB card
-	TemplateID string `json:"template_id,omitempty"` // add_section pb mode source
+	Name     string `json:"name,omitempty"`     // add_section: section type
+	ToIndex  *int   `json:"to_index,omitempty"` // add_section / move_section / move_array_item (numeric)
+	Position string `json:"position,omitempty"` // add_section / move_section: first|last|after:<sid>|before:<sid>
+	Pb       bool   `json:"pb,omitempty"`       // add_section: rejected, PB cards can't be added
 
 	Visible *bool `json:"visible,omitempty"` // set_visibility
-
-	Ops []map[string]any `json:"ops,omitempty"` // update_pb inner PB operations
 
 	ref targetRef // parsed Target, filled by validateOps
 }
@@ -36,7 +33,7 @@ type editOp struct {
 var opNames = []string{
 	"update_slot", "replace_props", "remove_array_item", "append_array_item",
 	"move_array_item", "add_section", "remove_section", "move_section",
-	"set_visibility", "update_pb",
+	"set_visibility",
 }
 
 // opExamples gives one minimal valid instance per op, surfaced in validation
@@ -51,7 +48,6 @@ var opExamples = map[string]string{
 	"remove_section":    `{"op":"remove_section","target":"<section_id>"}`,
 	"move_section":      `{"op":"move_section","target":"<section_id>","position":"after:<other_section_id>"}`,
 	"set_visibility":    `{"op":"set_visibility","target":"<section_id>","visible":false}`,
-	"update_pb":         `{"op":"update_pb","target":"<pb_section_id>","ops":[{"action":"update","targetId":"0.0.1","settings":{}}]}`,
 }
 
 // moveItemIndex resolves move_array_item's destination index within the parent
@@ -152,7 +148,7 @@ func validateOps(ops []editOp) error {
 			if ex := opExamples[op.Op]; ex != "" {
 				return e.WithField("example", ex) // known op: show the correct shape
 			}
-			return e.WithHint("valid ops: " + strings.Join(opNames, ", ")) // unknown op
+			return e.WithHint("valid ops: " + strings.Join(opNames, ", ")) // unknown or unsupported op
 		}
 
 		needTarget := func(kind targetKind, desc string) error {
@@ -210,20 +206,13 @@ func validateOps(ops []editOp) error {
 			}
 		case "add_section":
 			if op.Pb {
-				if op.TemplateID == "" {
-					return fail("template_id is required when pb=true").
-						WithHint(`discover addable pb template ids: themes section cards --params '{"source":["pb","custom"]}'`)
-				}
-				if op.Value != nil {
-					return fail("value is not accepted with pb=true (the card content comes from the template)")
-				}
-			} else {
-				if op.Name == "" {
-					return fail("name is required (the section type to add)")
-				}
-				if err := validateSectionValue(op.Value); err != nil {
-					return fail("%v", err)
-				}
+				return fail("pb=true is not supported: page-builder cards cannot be added through +edit")
+			}
+			if op.Name == "" {
+				return fail("name is required (the section type to add)")
+			}
+			if err := validateSectionValue(op.Value); err != nil {
+				return fail("%v", err)
 			}
 			if op.Position != "" {
 				if err := validatePosition(op.Position); err != nil {
@@ -251,12 +240,8 @@ func validateOps(ops []editOp) error {
 				}
 			}
 		case "update_pb":
-			if err := needTarget(targetSection, "the PB card's section id"); err != nil {
-				return err
-			}
-			if len(op.Ops) == 0 {
-				return fail("ops is required (the inner PB operation list)")
-			}
+			return fail("not supported: page-builder card content cannot be edited through +edit").
+				WithHint("remove_section, move_section and set_visibility still work on a page-builder card; its content is edited in the store admin's theme editor")
 		default:
 			return fail("unknown op")
 		}
@@ -265,11 +250,11 @@ func validateOps(ops []editOp) error {
 }
 
 // opsNeedImplicitRead reports whether applying ops needs the schemas-list read
-// (custom_id lookup, append validation, position/area resolution).
+// (append validation, position/area resolution).
 func opsNeedImplicitRead(ops []editOp) bool {
 	for _, op := range ops {
 		switch op.Op {
-		case "update_pb", "append_array_item", "move_array_item", "add_section", "remove_section", "move_section":
+		case "append_array_item", "move_array_item", "add_section", "remove_section", "move_section":
 			return true
 		}
 	}

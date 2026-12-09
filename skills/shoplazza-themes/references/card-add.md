@@ -71,7 +71,7 @@ An AI card is a block held by a `_blocks` container section:
   them in the second call.
 
 Not addable through this flow: `public` cards — say so. `pb` / `custom` cards are page-builder
-cards — see [page-builder.md](page-builder.md).
+cards and can't be added either — say so.
 
 ## Placement
 

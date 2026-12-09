@@ -18,13 +18,13 @@ themes +edit -t <theme_id> --template index --session <oseid> --ops '[
 - `--ops`: inline JSON array, a file path, or `-` (stdin). Long or quote-heavy text → a file.
 - Always pass the task's `--session` and the same `-t`. Without `--session` a new, empty session
   is created (`session_created:true`) and the earlier drafts are not in it.
-- Success: `{oseid, session_created, doc_id, template_id?, applied:[{op, target, result:"success", new_target? | new_section_id?, to_index_id?, visible?, revert_id? | revert_ids?}], preview_url, promoted, placement_warning?, published?, revoke_publish_id?}`.
+- Success: `{oseid, session_created, doc_id, template_id?, applied:[{op, target, result:"success", new_target? | new_section_id?, to_index_id?, visible?, revert_id?}], preview_url, promoted, placement_warning?, published?, revoke_publish_id?}`.
   - `doc_id`: the template file id (the `doc_id` raw leaves need). `template_id`: the custom
     template's id, only on a `<type>.<suffix>` page.
   - `applied[].to_index_id` (`add_section`, `move_section`): the `section_id` the card now
     follows; `""` = first in its area. `visible` echoes `set_visibility`.
   - `applied[].revert_id`: the server's undo handle for that op, present only when the server
-    returns one; `revert_ids` when one op is sent as several (`update_pb`).
+    returns one.
 
 ## Card types
 
@@ -33,7 +33,7 @@ themes +edit -t <theme_id> --template index --session <oseid> --ops '[
 | `type` is a bare name (`hero_slideshow`) | Theme card | Every op below |
 | Block row `type: blocks/gen_<id>` inside a `type: "_blocks"` section | AI card | The card is that block row: its fields → `update_slot` on its `target` (e.g. `<sid>.blocks[0]`); its own blocks are `<target>.blocks[N]`. Layout, structure or new settings → [block/edit-block.md](block/edit-block.md) |
 | `type` is `shoplazza://apps/<app>/…`, not `page-builder` | App card | Same ops as a theme card; keys only from current values and schema |
-| `type` starts with `shoplazza://apps/page-builder/`, row `kind: "pb"` | Page-builder card | Content → `update_pb`, see [page-builder.md](page-builder.md). Remove / move / hide as for any card |
+| `type` starts with `shoplazza://apps/page-builder/`, row `kind: "pb"` | Page-builder card | Remove / move / hide as for any card. Its content can't be changed and new ones can't be added through `+edit` — see [page-builder.md](page-builder.md) |
 | `area` `header` / `footer` (numeric `section_id` on themes with header / footer areas, literally `header` / `footer` on older ones), or a global-area type (`announcement`…) | Global card | The ops here, with that `section_id` as the target. `session update-config` can't reach these cards |
 
 Remove / move / hide a whole card works on every kind by `section_id`.
@@ -63,7 +63,6 @@ block), not on the card — check the schema's block list for where it lives.
 | `remove_section` | Delete a whole card — name it in the summary | `target` | `section_id` |
 | `move_section` | Reorder a card within its area | `target`, `position` | `first` · `last` · `before:<sid>` · `after:<sid>`; the anchor is a card id, never `header` / `footer` / `header_sections` / `footer_sections`. Don't use `to_index` (lands one short when moving down) |
 | `set_visibility` | Show / hide a card | `target`, `visible` (bool) | `section_id` (blocks have no visibility switch) |
-| `update_pb` | Page-builder card content | `target`, `ops` | See [page-builder.md](page-builder.md) |
 
 "Move up one" = `before:<sid of the card above>`. Swapping two cards is one op (move A before B).
 

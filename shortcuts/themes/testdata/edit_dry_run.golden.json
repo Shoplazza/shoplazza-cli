@@ -27,37 +27,6 @@
       "query": null
     },
     {
-      "body": null,
-      "method": "GET",
-      "path": "/openapi/2026-01/themes/page-builder/blocks",
-      "query": {
-        "event_type": "page-builder",
-        "source_ids": "global-777"
-      }
-    },
-    {
-      "body": {
-        "action": "save",
-        "doc_id": "\u003cdoc_id\u003e",
-        "event_type": "theme",
-        "ops": [
-          {
-            "action": "update",
-            "settings": {},
-            "targetId": "0"
-          }
-        ],
-        "origin": "custom",
-        "origin_template_id": "\u003ccustom_id\u003e",
-        "oseid": "\u003coseid\u003e",
-        "section_id": "222",
-        "theme_id": "\u003ctheme_id\u003e"
-      },
-      "method": "POST",
-      "path": "/openapi/2026-01/themes/page-builder/blocks",
-      "query": null
-    },
-    {
       "body": {
         "operations": [
           {
@@ -84,12 +53,6 @@
             "position": "before",
             "target": "\u003cfirst_section_id\u003e",
             "value": {
-              "type": "\u003cpb_template_type_uri\u003e"
-            }
-          },
-          {
-            "op": "add_section",
-            "value": {
               "blocks": [
                 {
                   "settings": {
@@ -103,16 +66,6 @@
                 "text_align": "left"
               },
               "type": "rich_text"
-            }
-          },
-          {
-            "op": "remove_section",
-            "target": "222"
-          },
-          {
-            "op": "add_section",
-            "value": {
-              "type": "\u003cgenerated_theme_card\u003e"
             }
           }
         ]
