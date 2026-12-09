@@ -39,13 +39,14 @@ Ops (JSON array via --ops <file> | - (stdin) | inline JSON):
   remove_array_item  block target                remove a block (same-container batches: descending index)
   append_array_item  container target + value    append {type, settings} (validated against schema/max_blocks)
   move_array_item    block target + to_index     reorder a block within its container (0-based, range-checked)
-  add_section        name [+ value] | pb+template_id
-                                                 add a section (value: {settings, blocks} pre-fills it) or a pb card
+  add_section        name [+ value]              add a section (value: {settings, blocks} pre-fills it)
                                                  (position: first|last|after:<sid>|before:<sid>)
   remove_section     section target              remove a section
   move_section       section target + position   reorder a section (position, or numeric to_index)
   set_visibility     section target + visible    show/hide a section
-  update_pb          PB section target + ops     regenerate the PB card via pb and swap it in place
+
+Page-builder cards can be removed, moved and hidden like any section; their
+content cannot be edited and new ones cannot be added through +edit.
 
 Failure semantics: ops apply and persist independently server-side — a
 failure does not stop or roll back the others. A partial failure returns an
@@ -202,31 +203,6 @@ func openEditSession(ctx context.Context, c *client.Client, themeID, session str
 	return oseid, true, nil
 }
 
-// preflightCards runs the pb pre-flights the batch needs: update_pb regenerates
-// its card via pb-block-save, add_section pb resolves the template via
-// pb-single-blocks. Keyed by op index.
-func preflightCards(ctx context.Context, c *client.Client, ops []editOp, inner map[string]any,
-	oseid, docID, themeID string) (map[int]map[string]any, error) {
-	cards := map[int]map[string]any{}
-	for i := range ops {
-		var card map[string]any
-		var err error
-		switch {
-		case ops[i].Op == "update_pb":
-			card, err = generateThemeCard(ctx, c, ops[i], inner, oseid, docID, themeID)
-		case ops[i].Op == "add_section" && ops[i].Pb:
-			card, err = resolvePbSectionValue(ctx, c, ops[i].TemplateID)
-		default:
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		cards[i] = card
-	}
-	return cards, nil
-}
-
 // foldBatchResults folds the server's per-entry results back onto the source
 // ops, returning the applied list and the indexes that did not succeed. Rows
 // also echo visible, to_index_id and revert_id(s).
@@ -337,11 +313,7 @@ func editExecute(ctx context.Context, in common.ExecInput) (common.ExecResult, e
 			return common.ExecResult{}, err
 		}
 	}
-	cards, err := preflightCards(ctx, in.Client, e.ops, inner, oseid, docID, themeID)
-	if err != nil {
-		return fail(err)
-	}
-	entries, newTargets, err := translateOps(e.ops, inner, cards)
+	entries, newTargets, err := translateOps(e.ops, inner)
 	if err != nil {
 		return fail(err)
 	}
@@ -593,25 +565,8 @@ func editDryRunPlans(e editInput) []common.PlannedRequest {
 	if opsNeedImplicitRead(ops) {
 		plans = append(plans, PlanSchemasList(oseidRef, phDocID))
 	}
-	// pb pre-flight plans, then the whole batch as one request.
-	cards := map[int]map[string]any{}
-	for i := range ops {
-		switch {
-		case ops[i].Op == "update_pb":
-			plans = append(plans, PlanPbBlockSave(map[string]any{
-				"event_type": "theme", "action": "save",
-				"origin_template_id": phCustomID,
-				"origin":             "custom",
-				"oseid":              oseidRef, "doc_id": phDocID, "section_id": ops[i].ref.SectionID, "theme_id": themeRef,
-				"ops": ops[i].Ops,
-			}))
-			cards[i] = map[string]any{"type": "<generated_theme_card>"}
-		case ops[i].Op == "add_section" && ops[i].Pb:
-			plans = append(plans, PlanPbSingleBlocks(ops[i].TemplateID))
-			cards[i] = map[string]any{"type": "<pb_template_type_uri>"}
-		}
-	}
-	if entries, _, err := translateOps(ops, nil, cards); err == nil {
+	// The whole batch as one request.
+	if entries, _, err := translateOps(ops, nil); err == nil {
 		operations := make([]map[string]any, len(entries))
 		for i, e := range entries {
 			operations[i] = e.entry

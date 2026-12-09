@@ -187,34 +187,6 @@ func newEditServer(t *testing.T) *editServer {
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"theme_templates": []any{
 				map[string]any{"id": json.Number("1234567890123456789"), "type": r.URL.Query().Get("type"), "suffix": "custom", "obj_id": nil},
 			}}})
-		case strings.HasSuffix(p, "/page-builder/blocks") && r.Method == http.MethodGet:
-			sid := r.URL.Query().Get("source_ids")
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"blocks": map[string]any{
-				sid: map[string]any{
-					"type": "shoplazza://apps/page-builder/blocks/" + sid + "/hash9527",
-					"name": map[string]any{"en-US": "Mixed media", "zh-CN": "混合图文"},
-				},
-			}}})
-		case strings.HasSuffix(p, "/page-builder/blocks") && r.Method == http.MethodPost:
-			var body map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			es.mu.Lock()
-			es.writes = append(es.writes, map[string]any{"method": r.Method, "path": p, "body": body})
-			es.mu.Unlock()
-			// Real shape: the new card's URI at data.type, and data.block.settings
-			// as a schema definition LIST (not a value map).
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
-				"id":   "9999",
-				"type": "shoplazza://apps/page-builder/blocks/custom-9999/regenerated",
-				"block": map[string]any{
-					"name": map[string]any{"en-US": "Regenerated", "zh-CN": "重生成"},
-					"settings": []any{
-						map[string]any{"type": "page_builder"},
-						map[string]any{"id": "uuid-a", "type": "textarea", "default": "A"},
-						map[string]any{"id": "uuid-b", "type": "text", "default": "B"},
-					},
-				},
-			}})
 		case strings.HasSuffix(p, "/publish") && r.Method == http.MethodPatch:
 			body := map[string]any{}
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -445,71 +417,6 @@ func TestFirstPathIn(t *testing.T) {
 	}
 }
 
-func TestEdit_MixedBatchRoutesPbAndBackfillsBody(t *testing.T) {
-	es := newEditServer(t)
-	defer es.srv.Close()
-
-	body, err := editExec(t, es, map[string]any{"template": "index", "session": "ose_x",
-		"ops": `[{"op":"replace_props","target":"111","props":{"a":"b"}},
-		         {"op":"update_pb","target":"222","ops":[{"action":"update","targetId":"0","settings":{}}]}]`})
-	if err != nil {
-		t.Fatalf("editExecute: %v", err)
-	}
-	applied := body["applied"].([]map[string]any)
-	if len(applied) != 2 || applied[1]["result"] != "success" {
-		t.Fatalf("applied = %v", applied)
-	}
-	// update_pb expands to remove+add, so it echoes both undo handles.
-	if applied[0]["revert_id"] != "rv0" || fmt.Sprint(applied[1]["revert_ids"]) != "[rv1 rv2]" {
-		t.Errorf("revert handles = %v / %v, want rv0 / [rv1 rv2]", applied[0]["revert_id"], applied[1]["revert_ids"])
-	}
-	// pb-block-save runs first and generates the replacement card.
-	pb := editWriteBody(es, http.MethodPost, "/page-builder/blocks")
-	if pb == nil {
-		t.Fatal("update_pb never hit pb-block-save")
-	}
-	for k, want := range map[string]string{
-		"event_type": "theme", "action": "save", "origin_template_id": "9527", "origin": "custom",
-		"oseid": "ose_x", "doc_id": "d_index", "section_id": "222", "theme_id": "t_pub",
-	} {
-		if fmt.Sprint(pb[k]) != want {
-			t.Errorf("pb body %s = %v, want %s", k, pb[k], want)
-		}
-	}
-	// The batch swaps the card: remove_section old + add_section generated.
-	batch := editWriteBody(es, http.MethodPost, "/operations")
-	ops := batch["operations"].([]any)
-	if len(ops) != 3 {
-		t.Fatalf("operations = %v", ops)
-	}
-	rm := ops[1].(map[string]any)
-	add := ops[2].(map[string]any)
-	if rm["op"] != "remove_section" || rm["target"] != "222" {
-		t.Errorf("op[1] = %v, want remove_section 222", rm)
-	}
-	card, _ := add["value"].(map[string]any)
-	if add["op"] != "add_section" || card == nil || !strings.Contains(fmt.Sprint(card["type"]), "custom-9999/regenerated") {
-		t.Errorf("op[2] = %v, want add_section with the regenerated card URI", add)
-	}
-	// settings must be a uuid→value map rebuilt from the schema defaults —
-	// passing pb's schema LIST through verbatim makes the server reject the
-	// numeric indexes as field names (invalid_field:0,1,2).
-	cs, ok := card["settings"].(map[string]any)
-	if !ok || cs["uuid-a"] != "A" || cs["uuid-b"] != "B" || len(cs) != 2 {
-		t.Errorf("card settings = %#v, want {uuid-a:A, uuid-b:B}", card["settings"])
-	}
-	if _, isList := card["settings"].([]any); isList {
-		t.Error("settings must never be the schema list")
-	}
-	if sch := card["schema"].(map[string]any); sch["settings"] == nil {
-		t.Errorf("schema must carry the definition list: %v", sch)
-	}
-	// The generated section's id is recovered from the re-read.
-	if applied[1]["new_section_id"] != "sec_new1" {
-		t.Errorf("new_section_id = %v", applied[1]["new_section_id"])
-	}
-}
-
 func TestEdit_AppendValidatesAndEchoesNewTarget(t *testing.T) {
 	es := newEditServer(t)
 	defer es.srv.Close()
@@ -652,31 +559,6 @@ func TestEdit_RepeatedAppendsAdvanceTheIndex(t *testing.T) {
 	}
 }
 
-// TestEdit_UpdatePbGlobalCard: global- presets are page-builder cards too. The
-// scope travels as pb-block-save's "origin" and the id goes in bare, without
-// its family prefix.
-func TestEdit_UpdatePbGlobalCard(t *testing.T) {
-	es := newEditServer(t)
-	defer es.srv.Close()
-
-	body, err := editExec(t, es, map[string]any{"template": "index", "session": "ose_x",
-		"ops": `[{"op":"update_pb","target":"444","ops":[{"action":"update","targetId":"0.1.0","settings":{"textColor":"rgb(0,128,0)"}}]}]`})
-	if err != nil {
-		t.Fatalf("editExecute: %v", err)
-	}
-	if applied := body["applied"].([]map[string]any); applied[0]["result"] != "success" {
-		t.Fatalf("applied = %v", applied)
-	}
-	pb := editWriteBody(es, http.MethodPost, "/page-builder/blocks")
-	if pb == nil {
-		t.Fatal("update_pb never hit pb-block-save")
-	}
-	if pb["origin_template_id"] != "8801" || pb["origin"] != "global" {
-		t.Errorf("pb body origin_template_id/origin = %v/%v, want 8801/global",
-			pb["origin_template_id"], pb["origin"])
-	}
-}
-
 // TestEdit_MoveArrayItem pins the block-reorder op: a bracket target goes in,
 // the server's dot path plus a stringified destination index comes out, and the
 // index is range-checked against the container before any call.
@@ -785,33 +667,6 @@ func editWriteBody(es *editServer, method, pathSuffix string) map[string]any {
 		}
 	}
 	return nil
-}
-
-// TestEdit_AddSectionPbMode pins the pb add flow: pb-single-blocks resolves
-// the template to its full type URI, which travels as the add_section value.
-func TestEdit_AddSectionPbMode(t *testing.T) {
-	es := newEditServer(t)
-	defer es.srv.Close()
-
-	body, err := editExec(t, es, map[string]any{"template": "index", "session": "ose_x",
-		"ops": `[{"op":"add_section","pb":true,"template_id":"global-777","position":"last"}]`})
-	if err != nil {
-		t.Fatalf("editExecute: %v", err)
-	}
-	batch := editWriteBody(es, http.MethodPost, "/operations")
-	if batch == nil {
-		t.Fatal("batch-ops never sent")
-	}
-	add := batch["operations"].([]any)[0].(map[string]any)
-	value, _ := add["value"].(map[string]any)
-	if add["op"] != "add_section" || value == nil ||
-		value["type"] != "shoplazza://apps/page-builder/blocks/global-777/hash9527" {
-		t.Errorf("add entry = %v, want value.type resolved via pb-single-blocks", add)
-	}
-	applied := body["applied"].([]map[string]any)
-	if applied[0]["new_section_id"] != "sec_new1" {
-		t.Errorf("new_section_id = %v", applied[0]["new_section_id"])
-	}
 }
 
 func TestEdit_PositionTranslationAndPlacement(t *testing.T) {
@@ -1380,8 +1235,7 @@ func TestValidateOps_Table(t *testing.T) {
 		{"update_slot needs block target", `[{"op":"update_slot","target":"s","props":{"a":1}}]`, "block path"},
 		{"replace_props needs props", `[{"op":"replace_props","target":"s"}]`, "props is required"},
 		{"append needs container", `[{"op":"append_array_item","target":"s.blocks[0]","value":{"type":"x"}}]`, "container path"},
-		{"add_section pb needs template_id", `[{"op":"add_section","pb":true}]`, "template_id"},
-		{"add_section pb rejects value", `[{"op":"add_section","pb":true,"template_id":"g1","value":{"settings":{}}}]`, "value is not accepted"},
+		{"add_section pb rejected", `[{"op":"add_section","pb":true,"template_id":"g1"}]`, "page-builder cards cannot be added"},
 		{"add_section value unknown key", `[{"op":"add_section","name":"rich_text","value":{"props":{"a":1}}}]`, "value.props is not supported"},
 		{"add_section settings not object", `[{"op":"add_section","name":"rich_text","value":{"settings":[]}}]`, "value.settings must be an object"},
 		{"add_section blocks not array", `[{"op":"add_section","name":"rich_text","value":{"blocks":{}}}]`, "value.blocks must be an array"},
@@ -1397,7 +1251,7 @@ func TestValidateOps_Table(t *testing.T) {
 		{"move_section position fixed footer", `[{"op":"move_section","target":"s","position":"before:footer"}]`, "not a move anchor"},
 		{"move needs to_index", `[{"op":"move_section","target":"s"}]`, "to_index"},
 		{"visibility needs visible", `[{"op":"set_visibility","target":"s"}]`, "visible is required"},
-		{"update_pb needs inner ops", `[{"op":"update_pb","target":"s"}]`, "ops is required"},
+		{"update_pb rejected", `[{"op":"update_pb","target":"s","ops":[{"action":"update","targetId":"0"}]}]`, "page-builder card content cannot be edited"},
 		{"descending violation", `[{"op":"remove_array_item","target":"s.blocks[0]"},{"op":"remove_array_item","target":"s.blocks[1]"}]`, "descending"},
 		{"descending ok", `[{"op":"remove_array_item","target":"s.blocks[1]"},{"op":"remove_array_item","target":"s.blocks[0]"}]`, ""},
 		{"cross-container independent", `[{"op":"remove_array_item","target":"s.blocks[0].blocks[0]"},{"op":"remove_array_item","target":"s.blocks[1]"}]`, ""},
@@ -1419,28 +1273,10 @@ func TestValidateOps_Table(t *testing.T) {
 	}
 }
 
-// TestValidateOps_PbTemplateHint pins the discovery hint on the
-// pb-without-template_id error (custom templates surface via source=custom).
-func TestValidateOps_PbTemplateHint(t *testing.T) {
-	ops, err := parseOps([]byte(`[{"op":"add_section","pb":true}]`))
-	if err != nil {
-		t.Fatalf("parseOps: %v", err)
-	}
-	var exitErr *output.ExitError
-	if !errors.As(validateOps(ops), &exitErr) {
-		t.Fatal("want *output.ExitError")
-	}
-	env := exitErr.Envelope()
-	if !strings.Contains(fmt.Sprint(env["hint"]), `themes section cards --params '{"source":["pb","custom"]}'`) {
-		t.Errorf("hint = %v, want section cards source=custom discovery", env["hint"])
-	}
-}
-
 func TestEdit_DryRunZeroCall(t *testing.T) {
 	res, err := editExecute(context.Background(), common.ExecInput{
 		Flags: editFlags(t, map[string]any{"template": "index", "promote": true,
-			"ops": `[{"op":"replace_props","target":"111","props":{"a":"b"}},
-			         {"op":"update_pb","target":"222","ops":[{"action":"update","targetId":"0"}]}]`}),
+			"ops": `[{"op":"replace_props","target":"111","props":{"a":"b"}}]`}),
 		DryRun: true, // nil Client proves zero network
 	})
 	if err != nil {
@@ -1450,7 +1286,7 @@ func TestEdit_DryRunZeroCall(t *testing.T) {
 	for _, p := range res.Plans {
 		joined += fmt.Sprintf("%s %s %v\n", p.Method, p.Path, p.Body) // %v keeps <placeholders> unescaped
 	}
-	for _, want := range []string{phThemeID, phDocID, phOseid, phCustomID, "/promote"} {
+	for _, want := range []string{phThemeID, phDocID, phOseid, "/promote"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("plans missing %q:\n%s", want, joined)
 		}
@@ -1463,9 +1299,7 @@ func TestSnapshot_EditDryRun(t *testing.T) {
 			"ops": `[{"op":"update_slot","target":"111.blocks[0]","props":{"title":"X"}},
 			         {"op":"remove_array_item","target":"111.blocks[1]"},
 			         {"op":"append_array_item","target":"111.blocks","value":{"type":"slide","settings":{}}},
-			         {"op":"add_section","pb":true,"template_id":"global-777","position":"first"},
-			         {"op":"add_section","name":"rich_text","value":{"settings":{"text_align":"left"},"blocks":[{"type":"rich_head","settings":{"heading":"A"}}]}},
-			         {"op":"update_pb","target":"222","ops":[{"action":"update","targetId":"0","settings":{}}]}]`}),
+			         {"op":"add_section","name":"rich_text","value":{"settings":{"text_align":"left"},"blocks":[{"type":"rich_head","settings":{"heading":"A"}}]}}]`}),
 		DryRun: true,
 	})
 	if err != nil {
@@ -1476,7 +1310,7 @@ func TestSnapshot_EditDryRun(t *testing.T) {
 
 func TestHelp_Edit(t *testing.T) {
 	out := helpFor(t, "themes", "+edit")
-	for _, want := range []string{"+edit", "--ops", "--session", "--promote", "apply and persist independently", "update_pb"} {
+	for _, want := range []string{"+edit", "--ops", "--session", "--promote", "apply and persist independently", "content cannot be edited"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("+edit help missing %q:\n%s", want, out)
 		}

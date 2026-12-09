@@ -199,23 +199,6 @@ func PlanPbSummary(templateID, scope string) common.PlannedRequest {
 	}
 }
 
-// PlanPbSingleBlocks describes GET /themes/page-builder/blocks (themes pb
-// list-blocks): resolve a pb template id (global-N / custom-N) to its full
-// hash-suffixed type URI and display name.
-func PlanPbSingleBlocks(sourceID string) common.PlannedRequest {
-	return common.PlannedRequest{
-		Method: "GET",
-		Path:   themeBaseV202601 + "/page-builder/blocks",
-		Query:  map[string]any{"event_type": "page-builder", "source_ids": sourceID},
-	}
-}
-
-// PlanPbBlockSave describes POST /themes/page-builder/blocks (themes pb save-block).
-// The 7 required body fields are backfilled by the CLI, never by the model.
-func PlanPbBlockSave(body map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "POST", Path: themeBaseV202601 + "/page-builder/blocks", Body: body}
-}
-
 // PlanBatchOps describes POST .../files/{doc}/operations (themes session
 // batch-ops): the whole +edit batch in one request; ops apply independently.
 func PlanBatchOps(oseid, docID string, operations []map[string]any) common.PlannedRequest {
