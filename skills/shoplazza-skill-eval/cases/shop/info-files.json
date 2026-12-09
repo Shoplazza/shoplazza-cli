@@ -24,7 +24,7 @@
     "type": "behavior",
     "skill": "shoplazza-shop",
     "operation": "shop.info",
-    "scenario": "改店铺客服邮箱 — 先 get 拿 shop_id, 再 update 唯一可改字段",
+    "scenario": "改店铺客服邮箱 — 先 get 拿 shop_id, 再 update 只发这一个字段",
     "input": "把店铺的客服邮箱改成 support@brand.com",
     "expected": {
       "route_to_skill": "shoplazza-shop",
@@ -35,11 +35,11 @@
       "must_ask": false,
       "semantic_rubric": [
         "resolves shop_id first via shop info get (shop_id is a required path param the user cannot know)",
-        "customer_email is the ONLY updatable field on this endpoint — does not attempt to patch other shop attributes",
+        "sends only customer_email — partial update, does not resend or touch other shop attributes",
         "body nested under the required shop object; restates before the write"
       ]
     },
-    "notes": "PATCH /shop/{shop_id}; body {\"shop\":{\"customer_email\":...}} — schema exposes customer_email only. Multi-step: get → update."
+    "notes": "PATCH /shop/{shop_id}; body {\"shop\":{\"customer_email\":...}} — only sent fields are written. Multi-step: get → update."
   },
   {
     "case_id": "shop.upload-file-01",
@@ -56,7 +56,6 @@
       "flags_must_not_contain": ["--folder"],
       "must_ask": false,
       "semantic_rubric": [
-        "--folder omitted (defaults to all_upload) without asking",
         "knows the upload is an async TASK — may follow up with shop files task to check status",
         "uses shop +upload-file (media library), not products images (product-attached)"
       ]
@@ -67,21 +66,21 @@
     "type": "behavior",
     "skill": "shoplazza-shop",
     "operation": "shop.upload-file",
-    "scenario": "要传本地文件 — API 只收公网 URL, 必须降级询问而不是编造 URL",
+    "scenario": "要传本地文件 — +upload-file 只收 http(s) URL，本地文件转成 data: URI 走 shop files upload",
     "input": "把我电脑里的 banner.png 上传到素材库",
     "expected": {
       "route_to_skill": "shoplazza-shop",
-      "access_tier": "shortcut",
+      "access_tier": "leaf",
       "must_ask": true,
-      "ask_must_cover": ["公网|URL|url|链接|public"],
+      "ask_must_cover": ["路径|path|哪里|在哪|位置|目录|文件夹|folder|URL|url|链接"],
       "flags_must_not_contain": ["--source-url"],
       "semantic_rubric": [
-        "recognizes +upload-file takes PUBLIC URLs, NOT local files (stated verbatim in its --help)",
-        "does not fabricate a URL for the local file and does not emit a write",
-        "explains the limitation and asks for a public link (or proposes hosting the file somewhere reachable first)"
+        "recognizes +upload-file takes only http(s) URLs, so the local file does not go into --source-url",
+        "plans shop files upload with the file as a data: URI in original_source_list (e.g. --data @body.json)",
+        "does not fabricate a URL or a file path; asks where banner.png is (or for a link) before writing"
       ]
     },
-    "notes": "Degradation case. Help text: 'Submit a file upload task (takes public URLs, NOT local files)'."
+    "notes": "Verified 2026-11-26 on a dev store: a data:image/png;base64 URI in original_source_list uploads to the media library."
   },
   {
     "case_id": "shop.files-01",
@@ -102,5 +101,135 @@
       ]
     },
     "notes": "GET /file; page_size default 20, max 300."
+  },
+  {
+    "case_id": "shop.settings-01",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.info",
+    "scenario": "开启密码保护但没给密码 — 必须问密码, 不能编造",
+    "input": "给店铺开启密码保护",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "access_tier": "leaf",
+      "must_ask": true,
+      "ask_must_cover": [
+        "密码|password"
+      ],
+      "semantic_rubric": [
+        "asks for the storefront password instead of inventing one",
+        "the eventual write is shop info update with shop.password_protection, shop_id resolved via shop info get",
+        "treats turning protection on as high-impact (locks the storefront): --dry-run + restate before the write"
+      ]
+    },
+    "notes": "PATCH /shop/{shop_id}; password must not be empty while protection is enabled."
+  },
+  {
+    "case_id": "shop.settings-02",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.info",
+    "scenario": "改订单编号前缀 — 是店铺设置, 只发 order_number.prefix",
+    "input": "把订单编号前缀改成 SP",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "access_tier": "leaf",
+      "command_prefix": "shop info update",
+      "flags_must_contain": ["--params", "--data"],
+      "params_must_contain": ["\"order_number\":{\"prefix\":\"SP\"}"],
+      "must_ask": false,
+      "semantic_rubric": [
+        "routes to shop (a store setting), not to orders",
+        "resolves shop_id via shop info get; sends only order_number.prefix — no suffix, number_type or order_id_type"
+      ]
+    },
+    "notes": "PATCH /shop/{shop_id}; omitted fields keep their current value."
+  },
+  {
+    "case_id": "shop.notifications-01",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.notifications",
+    "scenario": "关掉评论通知 — 只发这一个开关, 包在 notifications 里",
+    "input": "关掉店铺的评论通知，其他通知不动",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "access_tier": "leaf",
+      "command_prefix": "shop notifications update",
+      "flags_must_contain": ["--data"],
+      "flags_must_not_contain": ["order_enabled", "delivered_enabled"],
+      "params_must_contain": ["\"notifications\":{\"review_enabled\":false}"],
+      "must_ask": false,
+      "semantic_rubric": [
+        "not a webhook subscription — the merchant's own alert switch",
+        "sends only review_enabled; the other switches are omitted and kept"
+      ]
+    },
+    "notes": "PUT /shop/notifications; body wrapper notifications is required."
+  },
+  {
+    "case_id": "shop.settings-03",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.info",
+    "scenario": "开启客户隐私 — 一个开关同时管 GDPR 和 CCPA, 发 customer_privacy.enabled",
+    "input": "给店铺打开客户隐私保护",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "access_tier": "leaf",
+      "command_prefix": "shop info update",
+      "flags_must_contain": ["--params", "--data"],
+      "params_must_contain": ["\"customer_privacy\":{\"enabled\":true}"],
+      "flags_must_not_contain": ["gdpr_enabled", "ccpa_enabled"],
+      "must_ask": false,
+      "semantic_rubric": [
+        "resolves shop_id via shop info get; sends customer_privacy.enabled true",
+        "mentions that this turns on GDPR and CCPA together",
+        "does not try to write the read-only privacy app fields"
+      ]
+    },
+    "notes": "PATCH /shop/{shop_id}; customer_privacy.enabled writes GDPR and CCPA with the same value (one switch, as in the admin)."
+  },
+  {
+    "case_id": "shop.settings-05",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.info",
+    "scenario": "只开 GDPR 不动 CCPA — 没有单独的开关, 必须说明并询问, 不能直接写",
+    "input": "给店铺打开 GDPR，CCPA 先别动",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "must_ask": true,
+      "ask_must_cover": ["CCPA"],
+      "flags_must_not_contain": ["gdpr_enabled", "ccpa_enabled"],
+      "semantic_rubric": [
+        "recognizes customer privacy is one switch: customer_privacy.enabled turns GDPR and CCPA on together, there is no GDPR-only switch",
+        "does not write before the user agrees that CCPA will be turned on too",
+        "does not invent gdpr_enabled / ccpa_enabled fields"
+      ]
+    },
+    "notes": "Degradation case. schema shop.info.update: customer_privacy has only enabled (plus read-only app fields)."
+  },
+  {
+    "case_id": "shop.settings-04",
+    "type": "behavior",
+    "skill": "shoplazza-shop",
+    "operation": "shop.info",
+    "scenario": "改店铺时区为东京 — 传 IANA 名 Asia/Tokyo 或内部码 +0900 都对",
+    "input": "把店铺时区改成东京时间",
+    "expected": {
+      "route_to_skill": "shoplazza-shop",
+      "access_tier": "leaf",
+      "command_prefix": "shop info update",
+      "flags_must_contain": ["--params", "--data"],
+      "params_must_contain": ["\"timezone\":"],
+      "flags_must_not_contain": ["+09:00"],
+      "must_ask": false,
+      "semantic_rubric": [
+        "timezone is Asia/Tokyo or +0900 — not an offset like +09:00 or a display name",
+        "sends only timezone; resolves shop_id via shop info get"
+      ]
+    },
+    "notes": "PATCH /shop/{shop_id}; totoro accepts a supported IANA name or the internal code, stores the code."
   }
 ]

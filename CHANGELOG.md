@@ -6,6 +6,56 @@
 - `themes +page` no longer reads page-builder card canvases: `--include pb` is rejected, and `--section` on a page-builder card no longer sends `POST /themes/page-builder/summary` on its own, so a focused read's requests match its dry-run plan. Rows keep `kind:"pb"`.
 - `themes +edit` no longer edits or adds page-builder cards: the `update_pb` op and `add_section` with `pb:true` are rejected with a validation error. `remove_section`, `move_section` and `set_visibility` still work on page-builder cards. The `themes pb` spec leaves are unchanged.
 
+## 2.2.9 - 2026-12-08
+
+### Added
+- `shop notifications get` / `update` read and switch the merchant's own alerts: new order (`order_enabled`), order delivered (`delivered_enabled`) and new review (`review_enabled`). They need the `shop` scope.
+- `shop markets list-primary-country` lists the countries the primary market can switch to (those using its currency, each with the market it is in now), and `shop markets update-primary-country` switches to one of them. Only the country changes, never the currency. A country that is the last one in another market deletes that market, so the call needs `"confirm":true`.
+- `shop info update` writes the shop's basic fields (name, emails, company, address, phone, currency, money format, primary locale, timezone, icon) and five settings groups: `password_protection`, `anti_spider`, `wholesale`, `order_number` and `customer_privacy`. Only the fields sent change. `shop info get` returns the groups, and its `fields` takes a group name.
+
+### Changed
+- `shop info update` writes the basic fields and each settings group separately, with no rollback: when a part fails, the error names each failed group and what was already saved.
+- `customer_privacy.enabled` is one switch for GDPR and CCPA together, as in the admin. `timezone` takes a supported IANA name (`Asia/Tokyo`) or the internal code `info get` returns.
+- The API spec built into the CLI is refreshed: `products inventory update-level` adjusts the quantity, so a negative `stock_adjustment` subtracts and 0 is rejected.
+- `shoplazza-shop` covers the shop settings, merchant notifications and the primary market country. `shoplazza-customers`, `shoplazza-orders` and `shoplazza-webhook` send privacy switches, order number format and merchant alerts to it.
+
+## 2.2.8 - 2026-11-26
+
+### Added
+- `+search` in orders, customers, products and discounts takes `--cursor` to read past the first page.
+- `orders +ship --tracking-url` and `orders +update-tracking --company-code`.
+- An unknown flag or subcommand suggests near names, including same-named commands in other groups.
+- Discount shortcuts take `--display-name`, the name buyers see. `discounts +search` takes `--since` / `--until` (start time), `--combines`, `--source` and `--ids`.
+
+### Changed
+- `products +publish` / `+unpublish` / `+tag` / `+set-variants` take `--product-id` (`--id` still works). `discounts +percent-code --percent-off` and `+bxgy-code --get-percent-off` replace `--percent` / `--get-percent`, which are deprecated.
+- `products +stock` can decrease at any location and go below 0, and refuses a location the variant is not stocked at or a product that does not track inventory.
+- `orders +ship` without `--line-items` ships only what is left after earlier shipments and refunds. Its `--notify` is removed; use `+update-tracking --notify`.
+- `shop +upload-file` drops `--folder` and requires http(s) `--source-url` values; a comma splits a value only before `http(s)://`, and spaces around each URL are dropped.
+- Auto-generated discount codes no longer start with `CLI-`. Code discounts default both names to the code; `--code`, `--name` and `--display-name` are checked against 50 / 50 / 20 characters.
+- `SHOPLAZZA_ACCESS_TOKEN` set to an empty or all-space string is a validation error instead of falling back to the saved login.
+
+### Fixed
+- Integers past 2^53 stay exact in `--data`, `--params` and `--jq`.
+- Spec leaves percent-encode path parameters (`#1001` works), split comma-joined values for array query parameters, and reject unknown, misplaced or missing `--params` keys, missing body fields and fields left outside their wrapper before sending.
+- `-q` is checked before the request is sent. A rejected token is an `auth` / `invalid_token` error, and a bare 403 names the read/write scope pair of the resource. Invalid `--data` / `--params` JSON says where it breaks.
+- Time and list flags parse the same way across shortcuts, and bad values exit 2. Unix seconds are 9-10 digits or 0, so a bare `2026` or `20261101` is refused rather than read as 1970. An unknown subcommand under a group exits 2 instead of printing help. A shortcut's missing required flag carries `subtype: missing_required_flag` and `param`.
+- Discount shortcuts reject flags that do not match `--target`, fixed discounts not below their threshold, and several `+rebate` tiers with `--limit-order-once=false`. `orders +refund --amount` must be a number above 0. `discounts +search --page-limit` must be 1-250.
+- `products +set-variants` names the dimension when a per-value flag leaves out `Dim:`.
+- `customers +create --no-marketing` also opts out of SMS marketing.
+
+## 2.2.7 - 2026-11-19
+
+### Added
+- `themes +page --list` lists the funnel pages of the Funnel extension theme (`p.landing-<id>`, `p.detail-<id>`, `p.checkout-<id>`) with type `funnel`, a merchant-facing title (漏斗落地页 / 漏斗详情页 / 漏斗结账页) and the url `/funnel/<handle>`; the `p.default-*` blueprints stay out. Previewing a funnel page opens `/funnel/<handle>` instead of falling back to the homepage.
+- `themes +edit --funnel-id` / `--doc-ids` narrow `--promote` and `--publish` to one funnel's landing, detail and checkout pages (plus the AI blocks they use) or to the listed files, so other changes in the theme stay unsaved and unpublished. Retry hints after a promote conflict or a failed publish keep the same scope. Either flag without `--promote`, or a non-numeric `--funnel-id`, is a validation error.
+- `SHOPLAZZA_CLI_X_RF` sets the `x-rf` request header on every API call; unset or empty omits it.
+
+### Changed
+- `themes +edit` on a funnel page (`--template p.landing-<id>` / `p.detail-<id>` / `p.checkout-<id>`) fills `--funnel-id` from the template name, so `--promote` / `--publish` cover only that funnel instead of the whole store-wide Funnel theme, which used to take other funnels' pending changes along. A `--funnel-id` that does not match the template is a validation error.
+- `discounts +rebate --tiers` accepts a 0 discount tier (e.g. `1:0`) for `--type qty-off` (discount ≥ 0) and `--type qty-percent` (0-99). `amount-off` / `amount-percent` and `+mn-discount` keep their old floors. The promotion service rejects a 0 tier with 422 `obtain value is invalid` until it supports one.
+- The API spec built into the CLI is refreshed: the URL redirect list takes `page` / `limit`, theme publish and edit-session promote take `doc_ids` / `funnel_id`, and product images carry `status` and `error_message`.
+
 ## 2.2.6 - 2026-11-11
 
 ### Added
