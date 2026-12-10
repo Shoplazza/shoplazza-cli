@@ -12,6 +12,7 @@
 - A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
 - An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
 - `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.
+- `themes block +edit`: when a required page op is refused and the write is rolled back (`reverted:true`), the error names the server's reason and the hint says what to correct, instead of asking for the same command again.
 
 ## 2.2.9 - 2026-12-08
 
