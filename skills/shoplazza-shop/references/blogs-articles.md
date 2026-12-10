@@ -28,18 +28,17 @@ include only what the user gave.
 shop blogs list    --page-size 10
 shop blogs get     --blog-id <id>
 shop blogs count
-shop blogs create  --data '{"blog":{"Title":"…"}}'      # NOTE: capital Title; see below
+shop blogs create  --data '{"blog":{"title":"…"}}'
 shop blogs update  --blog-id <id> --data '{"blog":{…}}'
 shop blogs delete  --blog-id <id>             # --dry-run first
 ```
 
-### `blogs` body fields & casing (create + update)
+### `blogs` body fields (create + update)
 
 Both `blogs create` and `blogs update` take the blog object under `--data` (a `blog`
-wrapper). The title key is **`Title` (capital T)** — required on create (1–100 chars) —
-alongside lowercase `handle` / `seo_title` / `seo_description` / `seo_keywords` (all
-optional). Sending lowercase `title` is the common mistake; confirm the fields with
-`shoplazza schema shop.blogs.create`, which expands them.
+wrapper): `title` — required on create (1–100 chars) — alongside `handle` /
+`seo_title` / `seo_description` / `seo_keywords` (all optional). Confirm the fields
+with `shoplazza schema shop.blogs.create`, which expands them.
 
 ## Boundaries
 
