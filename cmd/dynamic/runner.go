@@ -41,7 +41,7 @@ func makeRunE(c registry.Command, spec *registry.Spec, factory *cmdutil.Factory,
 		if err := checkBodyFields(c, spec, body, binder, schemaHint); err != nil {
 			return err
 		}
-		if err := checkRequiredBody(c, body, schemaHint); err != nil {
+		if err := checkRequiredBody(c, spec, body, schemaHint); err != nil {
 			return err
 		}
 		hint := dropHashPrefix(c, params)

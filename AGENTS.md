@@ -55,8 +55,9 @@ Errors are written to **stderr** as:
   in one error), `unknown_field` (a `--data` field the command's body does not
   declare, at any depth; `param` is its path, such as
   `product.variants[0].pricee`, and all are listed in one error) and
-  `missing_required_field` (a required top-level body field is absent from
-  `--data`).
+  `missing_required_field` (a required body field is absent from `--data`, at
+  the top or inside an object or array item that was sent; `param` is its
+  path, such as `product.images[0].src`, and all are listed in one error).
   `invalid_token` (type `auth`): the store rejected the access token; log in
   again. `missing_scope` (type `auth`): the store answered 403 with no reason;
   when the CLI knows the scope pair of the resource the request acts on,

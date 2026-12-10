@@ -232,23 +232,29 @@ func undeclaredFields(spec *registry.Spec, fields []registry.Field, value map[st
 			report(path, key, names)
 			continue
 		}
-		nested := nestedFields(spec, f)
-		if nested == nil {
-			continue
+		eachNested(spec, f, value[key], path, func(nested []registry.Field, obj map[string]any, prefix string) {
+			undeclaredFields(spec, nested, obj, prefix, report)
+		})
+	}
+}
+
+func eachNested(spec *registry.Spec, f registry.Field, value any, path string, visit func(nested []registry.Field, obj map[string]any, prefix string)) {
+	nested := nestedFields(spec, f)
+	if nested == nil {
+		return
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		if f.Type == "object" {
+			visit(nested, v, path+".")
 		}
-		switch v := value[key].(type) {
-		case map[string]any:
-			if f.Type == "object" {
-				undeclaredFields(spec, nested, v, path+".", report)
-			}
-		case []any:
-			if f.Type != "array" {
-				continue
-			}
-			for i, item := range v {
-				if obj, ok := item.(map[string]any); ok {
-					undeclaredFields(spec, nested, obj, fmt.Sprintf("%s[%d].", path, i), report)
-				}
+	case []any:
+		if f.Type != "array" {
+			return
+		}
+		for i, item := range v {
+			if obj, ok := item.(map[string]any); ok {
+				visit(nested, obj, fmt.Sprintf("%s[%d].", path, i))
 			}
 		}
 	}
@@ -260,7 +266,7 @@ func nestedFields(spec *registry.Spec, f registry.Field) []registry.Field {
 	if f.Type == "array" && f.Items != nil {
 		schema = f.Items.Schema
 	}
-	if schema == "" || strings.HasPrefix(schema, "google.protobuf.") {
+	if spec == nil || schema == "" || strings.HasPrefix(schema, "google.protobuf.") {
 		return nil
 	}
 	return spec.Schemas[schema].Fields
@@ -278,18 +284,13 @@ func closestName(name string, candidates []string) string {
 	return ""
 }
 
-// checkRequiredBody rejects a request whose --data lacks a required top-level body field.
-func checkRequiredBody(c registry.Command, body any, schemaHint string) error {
+// checkRequiredBody rejects a request whose --data lacks a required body field, at any depth it reaches.
+func checkRequiredBody(c registry.Command, spec *registry.Spec, body any, schemaHint string) error {
 	if c.Body == nil || !commandHasBody(c) {
 		return nil
 	}
 	m, _ := body.(map[string]any)
-	var missing []string
-	for _, f := range c.Body.Fields {
-		if v, ok := m[f.Name]; f.Required && (!ok || v == nil) {
-			missing = append(missing, f.Name)
-		}
-	}
+	missing := missingFields(spec, c.Body.Fields, m, "")
 	if len(missing) == 0 {
 		return nil
 	}
@@ -297,6 +298,24 @@ func checkRequiredBody(c registry.Command, body any, schemaHint string) error {
 		WithParam(missing[0]).
 		WithSubtype(output.SubtypeMissingRequiredField).
 		WithHint(schemaHint + " to see the body fields")
+}
+
+func missingFields(spec *registry.Spec, fields []registry.Field, value map[string]any, prefix string) []string {
+	var missing []string
+	for _, f := range fields {
+		path := prefix + f.Name
+		v, given := value[f.Name]
+		if !given || v == nil {
+			if f.Required {
+				missing = append(missing, path)
+			}
+			continue
+		}
+		eachNested(spec, f, v, path, func(nested []registry.Field, obj map[string]any, prefix string) {
+			missing = append(missing, missingFields(spec, nested, obj, prefix)...)
+		})
+	}
+	return missing
 }
 
 // checkRequiredParams reports, in one error, every path {var} and required query

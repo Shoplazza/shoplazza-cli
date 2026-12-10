@@ -9,6 +9,7 @@
 
 ### Changed
 - Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
+- Spec leaves check required `--data` fields at every depth, not only the top: one missing inside an object or array item that was sent is refused before sending (`missing_required_field`; `param` is its path, such as `product.images[0].src`, and all are listed in one error).
 - A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
 - An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
 - `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.

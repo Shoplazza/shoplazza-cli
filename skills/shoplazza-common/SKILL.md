@@ -46,9 +46,9 @@ flags need CLI 2.3.0 or later: on `unknown_flag` for one, run `shoplazza update`
 that is undeclared (`unknown_param`), a parameter and a body field given in each other's place
 (`misplaced_param`), a required path / query parameter that is absent, empty or still a
 placeholder such as `<id>` (`missing_required_param`, all listed in one error), a `--data` field
-the command does not declare at any depth (`unknown_field`), or a required top-level body field
-missing from `--data` (`missing_required_field`), fails with exit 2 before anything is sent,
-`--dry-run` included.
+the command does not declare at any depth (`unknown_field`), or a required body field missing
+from `--data` at any depth (`missing_required_field`, all listed in one error), fails with exit 2
+before anything is sent, `--dry-run` included.
 
 ## Output envelope (.data wrapper)
 

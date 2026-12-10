@@ -249,6 +249,8 @@ func TestRunE_ParamsAndBodyChecks(t *testing.T) {
 		Body: &registry.Body{Fields: []registry.Field{
 			{Name: "refuse_multi_result", Type: "boolean", Required: true}, {Name: "variant", Type: "object", Schema: "Variant", Required: true},
 		}}}
+	productCreate := registry.Command{Path: []string{"create"}, HTTP: registry.HTTP{Method: "POST", Path: "/products", Body: "*"},
+		Body: &registry.Body{Fields: []registry.Field{{Name: "product", Type: "object", Schema: "NewProduct", Required: true}}}}
 	formatOnly := registry.Command{Path: []string{"export"}, HTTP: registry.HTTP{Method: "GET", Path: "/export"},
 		Parameters: []registry.Parameter{{Name: "format", In: "query", Required: true}}}
 	spec := &registry.Spec{Schemas: map[string]registry.ObjectSchema{
@@ -261,6 +263,15 @@ func TestRunE_ParamsAndBodyChecks(t *testing.T) {
 			{Name: "value", Type: "object", Schema: "google.protobuf.Value"},
 			{Name: "parent", Type: "object", Schema: "Product"},
 		}},
+		"NewProduct": {Fields: []registry.Field{
+			{Name: "title", Type: "string", Required: true},
+			{Name: "images", Type: "array", Items: &registry.Field{Type: "object", Schema: "Image"}, Required: true},
+			{Name: "variants", Type: "array", Items: &registry.Field{Type: "object", Schema: "NewVariant"}},
+			{Name: "cover", Type: "object", Schema: "Image"},
+			{Name: "custom", Type: "object"},
+		}},
+		"Image":                 {Fields: []registry.Field{{Name: "src", Type: "string", Required: true}, {Name: "alt", Type: "string"}}},
+		"NewVariant":            {Fields: []registry.Field{{Name: "price", Type: "number", Required: true}, {Name: "cover", Type: "object", Schema: "Image"}}},
 		"Page":                  {Fields: []registry.Field{{Name: "title", Type: "string"}}},
 		"Variant":               {Fields: []registry.Field{{Name: "price", Type: "number"}, {Name: "sku", Type: "string"}}},
 		"Seo":                   {Fields: []registry.Field{{Name: "title", Type: "string"}}},
@@ -301,8 +312,19 @@ func TestRunE_ParamsAndBodyChecks(t *testing.T) {
 		{"no --data at all", sessionLeaf,
 			[]string{"--params", path},
 			output.SubtypeMissingRequiredField, "doc_id", "missing required fields: doc_id, theme_id, block", ""},
-		{"nested fields are not checked", sessionLeaf,
+		{"every required field given", sessionLeaf,
 			[]string{"--params", path, "--data", full}, "", "", "", ""},
+		{"a required field inside the wrapper", productCreate,
+			[]string{"--data", `{"product":{"images":[{"src":"a"}]}}`},
+			output.SubtypeMissingRequiredField, "product.title", "--data is missing required field: product.title", "schema"},
+		{"required fields at every depth at once", productCreate,
+			[]string{"--data", `{"product":{"title":null,"images":[{"src":"a"},{"alt":"b"}],"variants":[{"cover":{}}],"cover":{"alt":"c"}}}`},
+			output.SubtypeMissingRequiredField, "product.title",
+			"missing required fields: product.title, product.images[1].src, product.variants[0].price, product.variants[0].cover.src, product.cover.src", ""},
+		{"an absent optional object asks for nothing", productCreate,
+			[]string{"--data", `{"product":{"title":"t","images":[{"src":"a"}],"custom":{"x":1}}}`}, "", "", "", ""},
+		{"a nested value of another shape is not walked", productCreate,
+			[]string{"--data", `{"product":{"title":"t","images":["a"],"variants":{"x":1},"cover":"c"}}`}, "", "", "", ""},
 		{"fields outside their wrapper", productUpdate,
 			[]string{"--params", `{"product_id":"p1"}`, "--data", `{"description":"x"}`},
 			output.SubtypeMissingRequiredField, "product", `--data is missing the "product" wrapper: {"product":{"description":"x"}}`, "schema"},
