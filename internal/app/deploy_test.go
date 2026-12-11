@@ -976,3 +976,195 @@ func TestDeploy_UpsertFailure_NamesExtension(t *testing.T) {
 		t.Fatalf("deploy error must name the failing extension; message = %q", ex.Error())
 	}
 }
+
+func writeFunctionProject(t *testing.T, dir, id string) string {
+	t.Helper()
+	root := t.TempDir()
+	srcDir := filepath.Join(root, "extensions", dir, "src")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "index.js"), []byte("export default function(i){return i}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	toml := "name = \"" + dir + "\"\ntype = \"function\"\nversion = \"1.0.0\"\nid = \"" + id + "\"\n"
+	if err := os.WriteFile(filepath.Join(root, "extensions", dir, "shoplazza.extension.toml"), []byte(toml), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+// An unregistered local function id with a generated version is committed to that id, not name-matched.
+func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
+	for _, isDev := range []bool{false, true} {
+		t.Run(map[bool]string{false: "deploy", true: "dev"}[isDev], func(t *testing.T) {
+			var mu sync.Mutex
+			var calls []string
+			var genQuery map[string][]string
+			var commitFields map[string]string
+			var finalExt map[string]any
+			record := func(s string) { mu.Lock(); calls = append(calls, s); mu.Unlock() }
+
+			mux := http.NewServeMux()
+			mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
+				record("generate")
+				genQuery = r.URL.Query()
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{
+					"app_version": "0.0.5",
+					"extensions": []any{
+						map[string]any{"extension_id": "fn_reg", "extension_version": "1.0.4"},
+						map[string]any{"extension_id": "co_reg", "extension_version": "1.0.2"},
+						map[string]any{"extension_id": "fn_local", "extension_version": "2.0.1"},
+					}}})
+			})
+			mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/extension_versions", func(w http.ResponseWriter, r *http.Request) {
+				record("extension_versions")
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"extensions": []any{
+					map[string]any{"extension_id": "fn_reg", "extension_name": "fn", "extension_type": "function", "extension_version": "1.0.3"},
+					map[string]any{"extension_id": "co_reg", "extension_name": "co", "extension_type": "checkout", "extension_version": "1.0.1"},
+				}}})
+			})
+			var ossURL string
+			mux.HandleFunc("/openapi/checkout_extensions/file/sign", func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"write_host": ossURL, "read_host": "https://read.example/", "policy": "P", "access_id": "AK", "sign": "SG"})
+			})
+			mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+			mux.HandleFunc("/openapi/checkout_extensions/commit", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"co_reg","id":"cv2"}}}`))
+			})
+			mux.HandleFunc("/openapi/2025-06/functions/commit", func(w http.ResponseWriter, r *http.Request) {
+				record("functions/commit")
+				commitFields, _ = parseFunctionForm(t, r)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"fn_local","version":"2.0.1","version_id":"fv9"}}`))
+			})
+			mux.HandleFunc("/openapi/2025-06/functions/create", func(w http.ResponseWriter, r *http.Request) {
+				t.Error("an adopted function must not be created")
+			})
+			final := func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				var env map[string]any
+				_ = json.Unmarshal(b, &env)
+				app, _ := env["app"].(map[string]any)
+				exts, _ := app["extensions"].([]any)
+				for _, e := range exts {
+					if m, _ := e.(map[string]any); m["extension_type"] == "function" {
+						finalExt = m
+					}
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"version": "0.0.5"}})
+			}
+			mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", final)
+			mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/dev", final)
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			ossURL = srv.URL + "/upload"
+
+			root := writeFunctionProject(t, "fn", "fn_local")
+			tomlPath := filepath.Join(root, "extensions", "fn", "shoplazza.extension.toml")
+			before, _ := os.ReadFile(tomlPath)
+			store := client.New(srv.URL)
+			store.SetBearerToken("store-tok")
+			deps := DeployDeps{
+				Dashboard: NewDashboard(client.New(srv.URL), "ptok"),
+				Store:     store, Partner: newFunctionPartner(t, srv.URL), HTTPClient: srv.Client(),
+				PartnerID: "p1", ClientID: "cid_1", StoreID: "365580", ProjectRoot: root,
+				Locals: []LocalExt{
+					{Dir: "fn", Name: "fn", Type: "function", Version: "1.0.0", ExtensionID: "fn_local"},
+					{Dir: "co", Name: "co", Type: "checkout", Version: "1.0.1", ExtensionID: "co_reg"},
+				},
+				BuildArtifact: func(ctx context.Context, l LocalExt) (string, *output.ExitError) {
+					p := filepath.Join(t.TempDir(), l.Dir+".bin")
+					_ = os.WriteFile(p, []byte("\x00asm\x01\x00\x00\x00"), 0o644)
+					return p, nil
+				},
+			}
+			var ex *output.ExitError
+			if isDev {
+				_, ex = DevReport(context.Background(), deps, "https://pub.example", "/auth", "/auth/callback")
+			} else {
+				_, ex = Deploy(context.Background(), deps)
+			}
+			if ex != nil {
+				t.Fatalf("run: %v", ex)
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			if strings.Join(genQuery["function_ids"], ",") != "fn_local" {
+				t.Fatalf("generate function_ids = %v, want [fn_local] (function-type locals only)", genQuery["function_ids"])
+			}
+			if _, set := genQuery["functions_only"]; set {
+				t.Fatalf("deploy/dev must not send functions_only; query = %v", genQuery)
+			}
+			if len(calls) == 0 || calls[0] != "generate" {
+				t.Fatalf("calls = %v, want version/generate first", calls)
+			}
+			if commitFields["function_id"] != "fn_local" || commitFields["version"] != "2.0.1" {
+				t.Fatalf("functions/commit fields = %v, want function_id fn_local version 2.0.1", commitFields)
+			}
+			if finalExt["extension_id"] != "fn_local" || finalExt["extension_version"] != "2.0.1" {
+				t.Fatalf("payload function ext = %v, want fn_local@2.0.1", finalExt)
+			}
+			after, _ := os.ReadFile(tomlPath)
+			if string(after) != string(before) {
+				t.Fatalf("local toml changed:\n%s\nwant unchanged:\n%s", after, before)
+			}
+		})
+	}
+}
+
+// FunctionNotAdoptable fails as an api error before any match or upsert.
+func TestDeploy_FunctionNotAdoptable(t *testing.T) {
+	var upserted bool
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"code":"FunctionNotAdoptable","message":"function fn_other does not belong to this app"}`))
+	})
+	// Two registered functions + one unmatched local would be an ambiguous match.
+	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/extension_versions", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"extensions": []any{
+			map[string]any{"extension_id": "r1", "extension_name": "a", "extension_type": "function"},
+			map[string]any{"extension_id": "r2", "extension_name": "b", "extension_type": "function"},
+		}}})
+	})
+	mux.HandleFunc("/openapi/", func(w http.ResponseWriter, r *http.Request) { upserted = true })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	deps := DeployDeps{
+		Dashboard: NewDashboard(client.New(srv.URL), "ptok"),
+		Store:     client.New(srv.URL), Partner: newFunctionPartner(t, srv.URL), HTTPClient: srv.Client(),
+		PartnerID: "p1", ClientID: "cid_1",
+		Locals: []LocalExt{
+			{Dir: "mine", Name: "mine", Type: "function", ExtensionID: "fn_mine"},
+			{Dir: "legacy-fn", Name: "legacy", Type: "function", ExtensionID: "fn_other"},
+		},
+		BuildArtifact: func(ctx context.Context, l LocalExt) (string, *output.ExitError) {
+			t.Error("nothing may build after FunctionNotAdoptable")
+			return "", nil
+		},
+	}
+	_, ex := Deploy(context.Background(), deps)
+	if ex == nil {
+		t.Fatal("expected an error")
+	}
+	if ex.Code != output.ExitAPI || ex.Detail == nil || ex.Detail.Type != output.TypeAPI {
+		t.Fatalf("want api error, got code=%d detail=%+v", ex.Code, ex.Detail)
+	}
+	if ex.Detail.Code != "FunctionNotAdoptable" {
+		t.Fatalf("error.code = %q, want FunctionNotAdoptable", ex.Detail.Code)
+	}
+	if ex.Detail.Detail == nil || ex.Detail.Detail.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("detail = %+v, want status_code 422", ex.Detail.Detail)
+	}
+	if h := ex.Detail.Hint; !strings.Contains(h, "extensions/legacy-fn") || strings.Contains(h, "extensions/mine") || !strings.Contains(h, "new function") {
+		t.Fatalf("hint = %q, want it to name extensions/legacy-fn only and say a new function is created", h)
+	}
+	if upserted {
+		t.Fatal("no upsert may run after FunctionNotAdoptable")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
@@ -161,5 +162,104 @@ func TestDashboard_UpdateApp_PatchesGivenKeysOnly(t *testing.T) {
 	}
 	if out.AppURL != "https://n.dev/auth" || out.RedirectURL != "https://old.dev/cb" || out.PartnerID != "p1" {
 		t.Fatalf("out = %+v", out)
+	}
+}
+
+func TestDashboard_GenerateVersion_Query(t *testing.T) {
+	cases := []struct {
+		name          string
+		isDev         string
+		storeID       string
+		functionIDs   []string
+		functionsOnly bool
+		want          map[string][]string
+	}{
+		{"deploy", "", "365580", []string{"fn1", "fn2"}, false,
+			map[string][]string{"store_id": {"365580"}, "function_ids": {"fn1", "fn2"}}},
+		{"dev", "1", "365580", nil, false,
+			map[string][]string{"is_dev": {"1"}, "store_id": {"365580"}}},
+		{"release", "", "", []string{"fn1"}, true,
+			map[string][]string{"function_ids": {"fn1"}, "functions_only": {"true"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string][]string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/cli/v2/partners/p1/apps/cid_1/version/generate" {
+					t.Errorf("path = %s", r.URL.Path)
+				}
+				got = r.URL.Query()
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{
+					"app_version": "", "extensions": []any{map[string]any{"extension_id": "fn1", "extension_version": "1.0.6"}}}})
+			}))
+			defer srv.Close()
+
+			d := NewDashboard(client.New(srv.URL), "ptok")
+			out, err := d.GenerateVersion(context.Background(), "p1", "cid_1", tc.isDev, tc.storeID, tc.functionIDs, tc.functionsOnly)
+			if err != nil {
+				t.Fatalf("GenerateVersion: %v", err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("query = %v, want %v", got, tc.want)
+			}
+			for k, v := range tc.want {
+				if strings.Join(got[k], ",") != strings.Join(v, ",") {
+					t.Fatalf("query[%s] = %v, want %v (full %v)", k, got[k], v, got)
+				}
+			}
+			if len(out.Extensions) != 1 || out.Extensions[0].ExtensionVersion != "1.0.6" {
+				t.Fatalf("extensions = %+v", out.Extensions)
+			}
+		})
+	}
+}
+
+func TestDashboard_PublishFunction(t *testing.T) {
+	cases := []struct {
+		name       string
+		inputQuery string
+		wantBody   map[string]any
+	}{
+		{"with input_query", `{"metafields_query":[]}`,
+			map[string]any{"version_id": "fv7", "version": "1.0.6", "name": "fn", "input_query": `{"metafields_query":[]}`}},
+		{"without input_query", "",
+			map[string]any{"version_id": "fv7", "version": "1.0.6", "name": "fn"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotMethod string
+			var gotBody map[string]any
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotMethod = r.Method
+				if r.URL.Path != "/api/cli/v2/partners/p1/apps/cid_1/functions/fn1/publish" {
+					t.Errorf("path = %s", r.URL.Path)
+				}
+				_ = json.NewDecoder(r.Body).Decode(&gotBody)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "0.0.4"}})
+			}))
+			defer srv.Close()
+
+			d := NewDashboard(client.New(srv.URL), "ptok")
+			out, err := d.PublishFunction(context.Background(), "p1", "cid_1", "fn1", PublishFunctionReq{
+				VersionID: "fv7", Version: "1.0.6", Name: "fn", InputQuery: tc.inputQuery,
+			})
+			if err != nil {
+				t.Fatalf("PublishFunction: %v", err)
+			}
+			if gotMethod != http.MethodPost {
+				t.Fatalf("method = %s, want POST", gotMethod)
+			}
+			if len(gotBody) != len(tc.wantBody) {
+				t.Fatalf("body = %v, want %v", gotBody, tc.wantBody)
+			}
+			for k, v := range tc.wantBody {
+				if gotBody[k] != v {
+					t.Fatalf("body[%s] = %v, want %v", k, gotBody[k], v)
+				}
+			}
+			if out.AppVersion != "0.0.4" {
+				t.Fatalf("app_version = %q, want 0.0.4", out.AppVersion)
+			}
+		})
 	}
 }
