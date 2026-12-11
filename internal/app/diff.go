@@ -122,3 +122,45 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 	}
 	return pairs, nil
 }
+
+func localFunctionIDs(locals []LocalExt) []string {
+	var ids []string
+	for _, l := range locals {
+		if l.Type == "function" && l.ExtensionID != "" {
+			ids = append(ids, l.ExtensionID)
+		}
+	}
+	return ids
+}
+
+// matchLocals keeps an unregistered function id that has a generated version and Diffs the rest.
+func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]string) ([]Pair, *output.ExitError) {
+	registered := make(map[string]bool, len(remotes))
+	for _, r := range remotes {
+		registered[r.ExtensionID] = true
+	}
+	adopted := make([]bool, len(locals))
+	rest := make([]LocalExt, 0, len(locals))
+	for i, l := range locals {
+		if l.Type == "function" && l.ExtensionID != "" && !registered[l.ExtensionID] && newVers[l.ExtensionID] != "" {
+			adopted[i] = true
+			continue
+		}
+		rest = append(rest, l)
+	}
+	diffed, ex := Diff(rest, remotes)
+	if ex != nil {
+		return nil, ex
+	}
+	pairs := make([]Pair, 0, len(locals))
+	k := 0
+	for i, l := range locals {
+		if adopted[i] {
+			pairs = append(pairs, Pair{Local: l})
+			continue
+		}
+		pairs = append(pairs, diffed[k])
+		k++
+	}
+	return pairs, nil
+}

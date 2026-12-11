@@ -111,3 +111,13 @@ type VersionsResp struct {
 	Versions []VersionItem `json:"versions"`
 	HasMore  bool          `json:"has_more"`
 }
+
+type PublishFunctionReq struct {
+	VersionID  string `json:"version_id"`
+	Version    string `json:"version"`
+	Name       string `json:"name"`
+	InputQuery string `json:"input_query,omitempty"`
+}
+type PublishFunctionResp struct {
+	AppVersion string `json:"app_version"`
+}

@@ -61,7 +61,7 @@ type DeployResult struct {
 	Extensions []DeployedExt `json:"extensions"`
 }
 
-// Deploy runs the chain: remote extension_versions -> diff -> per-type build ->
+// Deploy runs the chain: generate version -> remote extension_versions -> match -> per-type build ->
 // OSS upload (checkout/theme only) -> upsert -> Dashboard deploy. checkout,
 // theme and function legs are all implemented.
 func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitError) {
@@ -106,15 +106,15 @@ func versionOrDefault(v string) string {
 	return v
 }
 
-// buildUploadUpsert runs the shared first half of deploy/dev: validate locals,
-// fetch remote extension_versions, diff, generate the new app+extension versions,
-// then per-type build -> OSS upload (checkout/theme) -> upsert. It returns the
-// deployed extensions and the generated app_version. Both Deploy (then
-// ExtensionDeploy) and DevReport (then ExtensionDev) build on this.
+// buildUploadUpsert runs the shared first half of deploy/dev: generate the new
+// app+extension versions, fetch remote extension_versions, match locals to
+// remotes, then per-type build -> OSS upload (checkout/theme) -> upsert. It
+// returns the deployed extensions and the generated app_version. Both Deploy
+// (then ExtensionDeploy) and DevReport (then ExtensionDev) build on this.
 //
-// Version flow (v1 parity, deploy.js/dev.js generateNewVersion):
-//   - generateVersion-first: after Diff, call GenerateVersion and build a
-//     newVers map (extension_id -> extension_version) from its extensions.
+// Version flow:
+//   - GenerateVersion carries the local function ids and builds newVers
+//     (extension_id -> extension_version) before matching.
 //   - update extensions (extension_id known, from remote or local toml): take
 //     their version from newVers[extID] BEFORE build/upsert.
 //   - add extensions (no extension_id): use "1.0.0" (the upsert create path).
@@ -128,6 +128,23 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	if maxRetry == 0 {
 		maxRetry = 10
 	}
+
+	isDevStr := ""
+	if deps.IsDev {
+		isDevStr = "1"
+	}
+	genStep := deps.Progress.Begin("Generating version")
+	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals), false)
+	if err != nil {
+		genStep.Fail()
+		return nil, "", GenerateVersionError(err, deps.Locals)
+	}
+	genStep.Done()
+	newVers := make(map[string]string, len(gen.Extensions))
+	for _, e := range gen.Extensions {
+		newVers[e.ExtensionID] = e.ExtensionVersion
+	}
+
 	q := map[string]any{}
 	if deps.IsDev {
 		q["is_dev"] = "1"
@@ -139,27 +156,9 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		return nil, "", apiOrInternal(err)
 	}
 	verStep.Done()
-	pairs, dx := Diff(deps.Locals, remote.Extensions)
+	pairs, dx := matchLocals(deps.Locals, remote.Extensions, newVers)
 	if dx != nil {
 		return nil, "", dx
-	}
-
-	// generateVersion-first: build newVers[extension_id] = extension_version from
-	// the freshly generated versions; keep gen.AppVersion for the app payload.
-	isDevStr := ""
-	if deps.IsDev {
-		isDevStr = "1"
-	}
-	genStep := deps.Progress.Begin("Generating version")
-	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID)
-	if err != nil {
-		genStep.Fail()
-		return nil, "", apiOrInternal(err)
-	}
-	genStep.Done()
-	newVers := make(map[string]string, len(gen.Extensions))
-	for _, e := range gen.Extensions {
-		newVers[e.ExtensionID] = e.ExtensionVersion
 	}
 
 	httpc := deps.HTTPClient

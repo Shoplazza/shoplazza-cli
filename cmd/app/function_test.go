@@ -2,14 +2,23 @@ package appcmd
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	internalauth "github.com/Shoplazza/shoplazza-cli/v2/internal/auth"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
@@ -135,22 +144,6 @@ func TestFunctionListNoCurrentApp(t *testing.T) {
 	}
 }
 
-func TestNextPatchVersion(t *testing.T) {
-	cases := map[string]string{
-		"1.0.0": "1.0.1",
-		"1.0.9": "1.0.10",
-		"2.3.4": "2.3.5",
-		"7":     "8",
-		"":      "1.0.0", // empty → seed
-		"1.0.x": "1.0.0", // non-numeric tail → seed
-	}
-	for in, want := range cases {
-		if got := nextPatchVersion(in); got != want {
-			t.Errorf("nextPatchVersion(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestFunctionGroupRegistered(t *testing.T) {
 	f := &cmdutil.Factory{}
 	root := NewCmdApp(f)
@@ -161,9 +154,279 @@ func TestFunctionGroupRegistered(t *testing.T) {
 		t.Fatalf("app function --help: %v", err)
 	}
 	out := buf.String()
-	for _, sub := range []string{"compile", "release", "list"} {
+	for _, sub := range []string{"compile", "release", "list", "--name <name>"} {
 		if !strings.Contains(out, sub) {
 			t.Errorf("expected %q in `app function --help`, got:\n%s", sub, out)
 		}
+	}
+	if strings.Contains(out, "--extension") {
+		t.Errorf("`app function --help` must not mention --extension:\n%s", out)
+	}
+	release := newCmdFunctionRelease(f)
+	if !strings.Contains(release.Short+release.Long, "public") || !strings.Contains(release.Long, "installed") {
+		t.Errorf("release help must say it publishes a public version to installed stores: %q / %q", release.Short, release.Long)
+	}
+}
+
+func writeReleaseProject(t *testing.T, id string, metafields bool) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "shoplazza.app.toml"), []byte("client_id = \"cid_1\"\npartner_id = \"p1\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(root, "extensions", "fn", "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "index.js"), []byte("export default function(i){return i}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ext := "name = \"price-rule\"\ntype = \"function\"\nversion = \"1.0.5\"\n"
+	if id != "" {
+		ext += "id = \"" + id + "\"\n"
+	}
+	if metafields {
+		ext += "\n[[metafields_query]]\nresource = \"product\"\nnamespace = \"custom\"\nkey = \"price\"\n"
+	}
+	if err := os.WriteFile(filepath.Join(root, "extensions", "fn", "shoplazza.extension.toml"), []byte(ext), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func readExtToml(t *testing.T, root string) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if _, err := toml.DecodeFile(filepath.Join(root, "extensions", "fn", "shoplazza.extension.toml"), &m); err != nil {
+		t.Fatalf("read toml: %v", err)
+	}
+	return m
+}
+
+func TestRunFunctionRelease(t *testing.T) {
+	type state struct {
+		calls       []string
+		genQuery    url.Values
+		upsert      map[string]string
+		publishPath string
+		publishBody map[string]any
+		tomlAtPub   map[string]any
+	}
+	ok := func(data string) func(w http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			_, _ = w.Write([]byte(`{"code":"Success","data":` + data + `}`))
+		}
+	}
+	fail := func(status int, body string) func(w http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}
+	}
+	cases := []struct {
+		name       string
+		id         string
+		metafields bool
+		generate   func(w http.ResponseWriter)
+		upsert     string
+		publish    func(w http.ResponseWriter)
+		wantCalls  string
+		check      func(t *testing.T, st *state, root string, res functionReleaseResult, err error)
+	}{
+		{
+			name: "registered id commits the generated version, writes back, then publishes", id: "fn1", metafields: true,
+			generate:  ok(`{"app_version":"","extensions":[{"extension_id":"fn1","extension_version":"1.0.6"}]}`),
+			upsert:    `{"code":"SUCCESS","data":{"function_id":"fn1","version":"1.0.6","version_id":"fv6"}}`,
+			publish:   ok(`{"app_version":"0.0.4"}`),
+			wantCalls: "generate,commit,publish",
+			check: func(t *testing.T, st *state, root string, res functionReleaseResult, err error) {
+				if err != nil {
+					t.Fatalf("release: %v", err)
+				}
+				if strings.Join(st.genQuery["function_ids"], ",") != "fn1" || st.genQuery.Get("functions_only") != "true" ||
+					st.genQuery.Has("store_id") || st.genQuery.Has("is_dev") {
+					t.Fatalf("generate query = %v, want function_ids=fn1&functions_only=true only", st.genQuery)
+				}
+				if st.upsert["function_id"] != "fn1" || st.upsert["version"] != "1.0.6" {
+					t.Fatalf("commit fields = %v, want fn1@1.0.6", st.upsert)
+				}
+				if st.tomlAtPub["id"] != "fn1" || st.tomlAtPub["version"] != "1.0.6" {
+					t.Fatalf("toml at publish = %v, want id fn1 version 1.0.6 already written", st.tomlAtPub)
+				}
+				if st.publishPath != "/api/cli/v2/partners/p1/apps/cid_1/functions/fn1/publish" {
+					t.Fatalf("publish path = %s", st.publishPath)
+				}
+				want := map[string]any{"version_id": "fv6", "version": "1.0.6", "name": "price-rule",
+					"input_query": `{"metafields_query":[{"resource":"product","namespace":"custom","key":"price"}]}`}
+				if len(st.publishBody) != len(want) {
+					t.Fatalf("publish body = %v, want %v", st.publishBody, want)
+				}
+				for k, v := range want {
+					if st.publishBody[k] != v {
+						t.Fatalf("publish body[%s] = %v, want %v", k, st.publishBody[k], v)
+					}
+				}
+				if res != (functionReleaseResult{Extension: "price-rule", ID: "fn1", Version: "1.0.6", VersionID: "fv6", AppVersion: "0.0.4"}) {
+					t.Fatalf("result = %+v", res)
+				}
+			},
+		},
+		{
+			name:      "new function skips generate and is created at 1.0.0",
+			upsert:    `{"code":"SUCCESS","data":{"function_id":"fn_new","version":"1.0.0","version_id":"fv1"}}`,
+			publish:   ok(`{"app_version":"0.0.1"}`),
+			wantCalls: "create,publish",
+			check: func(t *testing.T, st *state, root string, res functionReleaseResult, err error) {
+				if err != nil {
+					t.Fatalf("release: %v", err)
+				}
+				if st.tomlAtPub["id"] != "fn_new" || st.tomlAtPub["version"] != "1.0.0" {
+					t.Fatalf("toml at publish = %v, want id fn_new version 1.0.0 already written", st.tomlAtPub)
+				}
+				if st.publishPath != "/api/cli/v2/partners/p1/apps/cid_1/functions/fn_new/publish" {
+					t.Fatalf("publish path = %s", st.publishPath)
+				}
+				if _, has := st.publishBody["input_query"]; has || st.publishBody["version"] != "1.0.0" || st.publishBody["version_id"] != "fv1" {
+					t.Fatalf("publish body = %v, want version 1.0.0, version_id fv1, no input_query", st.publishBody)
+				}
+				if res.AppVersion != "0.0.1" || res.ID != "fn_new" {
+					t.Fatalf("result = %+v", res)
+				}
+			},
+		},
+		{
+			name: "publish failure keeps the written-back id and hints a re-run", id: "fn1",
+			generate:  ok(`{"app_version":"","extensions":[{"extension_id":"fn1","extension_version":"1.0.6"}]}`),
+			upsert:    `{"code":"SUCCESS","data":{"function_id":"fn1","version":"1.0.6","version_id":"fv6"}}`,
+			publish:   fail(http.StatusInternalServerError, `{"code":"InternalError","message":"upstream down"}`),
+			wantCalls: "generate,commit,publish",
+			check: func(t *testing.T, st *state, root string, res functionReleaseResult, err error) {
+				var ee *output.ExitError
+				if !errors.As(err, &ee) || ee.Code != output.ExitAPI || ee.Detail == nil {
+					t.Fatalf("want api error, got %v", err)
+				}
+				if h := ee.Detail.Hint; !strings.Contains(h, "shoplazza app function release --name fn") || !strings.Contains(h, "next version") {
+					t.Fatalf("hint = %q, want a re-run of release that commits the next version", h)
+				}
+				if m := readExtToml(t, root); m["id"] != "fn1" || m["version"] != "1.0.6" {
+					t.Fatalf("toml = %v, want id fn1 version 1.0.6 kept", m)
+				}
+			},
+		},
+		{
+			name: "FunctionNotAdoptable stops before commit", id: "fn_other",
+			generate:  fail(http.StatusUnprocessableEntity, `{"code":"FunctionNotAdoptable","message":"function fn_other does not belong to this app"}`),
+			wantCalls: "generate",
+			check: func(t *testing.T, st *state, root string, res functionReleaseResult, err error) {
+				var ee *output.ExitError
+				if !errors.As(err, &ee) || ee.Code != output.ExitAPI || ee.Detail == nil || ee.Detail.Code != "FunctionNotAdoptable" {
+					t.Fatalf("want api FunctionNotAdoptable, got %v", err)
+				}
+				if !strings.Contains(ee.Detail.Hint, "extensions/fn") {
+					t.Fatalf("hint = %q, want extensions/fn", ee.Detail.Hint)
+				}
+			},
+		},
+		{
+			name: "no generated version for the id stops before commit", id: "fn1",
+			generate:  ok(`{"app_version":"","extensions":[]}`),
+			wantCalls: "generate",
+			check: func(t *testing.T, st *state, root string, res functionReleaseResult, err error) {
+				var ee *output.ExitError
+				if !errors.As(err, &ee) || ee.Code != output.ExitAPI {
+					t.Fatalf("want api error, got %v", err)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := writeReleaseProject(t, tc.id, tc.metafields)
+			st := &state{}
+			var mu sync.Mutex
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/version/generate"):
+					st.calls = append(st.calls, "generate")
+					st.genQuery = r.URL.Query()
+					tc.generate(w)
+				case strings.HasSuffix(r.URL.Path, "/functions/create"), strings.HasSuffix(r.URL.Path, "/functions/commit"):
+					st.calls = append(st.calls, path.Base(r.URL.Path))
+					if err := r.ParseMultipartForm(1 << 20); err != nil {
+						t.Errorf("parse form: %v", err)
+					}
+					st.upsert = map[string]string{"function_id": r.FormValue("function_id"), "version": r.FormValue("version")}
+					_, _ = w.Write([]byte(tc.upsert))
+				case strings.HasSuffix(r.URL.Path, "/publish"):
+					st.calls = append(st.calls, "publish")
+					st.publishPath = r.URL.Path
+					_ = json.NewDecoder(r.Body).Decode(&st.publishBody)
+					st.tomlAtPub = readExtToml(t, root)
+					tc.publish(w)
+				default:
+					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+				}
+			}))
+			defer srv.Close()
+
+			locals, ex := app.ScanLocalExtensions(root)
+			if ex != nil || len(locals) != 1 {
+				t.Fatalf("scan: %v %v", locals, ex)
+			}
+			partner := client.New(srv.URL)
+			partner.Headers["app-client-id"] = "cid_1"
+			res, err := runFunctionRelease(context.Background(), functionReleaseDeps{
+				Dashboard: app.NewDashboard(client.New(srv.URL), "ptok"),
+				Partner:   partner,
+				PartnerID: "p1", ClientID: "cid_1", Root: root, Target: locals[0],
+				Compile: func(ctx context.Context) (string, error) {
+					p := filepath.Join(t.TempDir(), "fn.wasm")
+					return p, os.WriteFile(p, []byte("\x00asm\x01\x00\x00\x00"), 0o644)
+				},
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			if got := strings.Join(st.calls, ","); got != tc.wantCalls {
+				t.Fatalf("calls = %s, want %s", got, tc.wantCalls)
+			}
+			tc.check(t, st, root, res, err)
+		})
+	}
+}
+
+func TestFunctionRelease_ConfirmsBeforeAnyRequest(t *testing.T) {
+	dir := seedLoginKeychain(t)
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	defer srv.Close()
+	var title string
+	orig := confirmRelease
+	confirmRelease = func(_ *cmdutil.Factory, t string) error {
+		title = t
+		return output.ErrCanceled()
+	}
+	defer func() { confirmRelease = orig }()
+
+	root := writeReleaseProject(t, "fn1", false)
+	f := &cmdutil.Factory{
+		Config:     core.CliConfig{Accounts: []core.AccountConfig{{Name: "alice@co.com"}}},
+		ConfigPath: filepath.Join(dir, "config.json"),
+		AuthClient: client.New(srv.URL),
+	}
+	cmd := newCmdFunctionRelease(f)
+	cmd.SetArgs([]string{"--name", "fn", "--path", root})
+	err := cmd.Execute()
+	var ee *output.ExitError
+	if !errors.As(err, &ee) || ee.Code != output.ExitCanceled {
+		t.Fatalf("declined confirm must cancel, got %v", err)
+	}
+	if !strings.Contains(title, "fn") || !strings.Contains(title, "installed") {
+		t.Fatalf("confirm title = %q, want it to name fn and the installed stores", title)
+	}
+	if hits != 0 {
+		t.Fatalf("%d request(s) sent before confirmation", hits)
 	}
 }
