@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-12-10T03:04:33Z",
+  "generated_at": "2026-12-11T03:02:24Z",
   "modules": [
     {
       "name": "billing",
@@ -3620,7 +3620,7 @@
             "batch-delete"
           ],
           "summary": "Batch delete products",
-          "description": "Batch delete products by their IDs.",
+          "description": "Batch delete products by their IDs. IDs of products that do not exist are ignored and counted in `ignored_count`.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -3635,7 +3635,7 @@
                 "type": "string"
               },
               "required": true,
-              "description": "List of product IDs to delete",
+              "description": "List of product IDs to delete. Pass each ID as a separate parameter; comma-separated values are not supported. Example: `?product_ids=1001\u0026product_ids=1002`",
               "min_length": 1
             }
           ],
@@ -3710,7 +3710,7 @@
             "async-update-smart-rule"
           ],
           "summary": "Asynchronously update smart collection rules",
-          "description": "Updates the match rules of a smart collection and re-matches its products in the background. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only.",
+          "description": "Updates the match rules of a smart collection and re-matches its products in the background. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -3758,13 +3758,13 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "ISO 8601 timestamp. Only include collections updated after this time"
+              "description": "Only include collections updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts a date such as `2018-10-01` (a year or year-month alone also works) or a date-time such as `2018-10-01T16:15:47` (may stop at the hour or minute; seconds may have a fraction), optionally followed by a time zone `Z`, `±HH:mm`, `±HHmm` or `±HH`; a value without a time zone is treated as UTC. A Unix timestamp in milliseconds such as `1538424947000` also works. Encode `+` in the time zone as `%2B`. Other formats return 400"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "ISO 8601 timestamp. Only include collections updated before this time"
+              "description": "Only include collections updated at or before this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts a date such as `2018-10-01` (a year or year-month alone also works) or a date-time such as `2018-10-01T16:15:47` (may stop at the hour or minute; seconds may have a fraction), optionally followed by a time zone `Z`, `±HH:mm`, `±HHmm` or `±HH`; a value without a time zone is treated as UTC. A Unix timestamp in milliseconds such as `1538424947000` also works. Encode `+` in the time zone as `%2B`. Other formats return 400"
             }
           ],
           "response_schema": "v202601.GetCollectionCountResponse"
@@ -3873,12 +3873,6 @@
               "type": "string",
               "required": true,
               "description": "ID of the collection the task works on"
-            },
-            {
-              "name": "task_type",
-              "in": "query",
-              "type": "string",
-              "description": "Task type. Allowed values: - `update_collection`: async collection update - `copy_collection`: collection copy"
             }
           ],
           "response_schema": "v202601.GetCollectionAsyncTaskResponse"
@@ -3939,13 +3933,13 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Minimum timestamp for filtering collections by their last updated date. Format: YYYY-MM-DDTHH:mm:ssZ"
+              "description": "Only include collections updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts a date such as `2018-10-01` (a year or year-month alone also works) or a date-time such as `2018-10-01T16:15:47` (may stop at the hour or minute; seconds may have a fraction), optionally followed by a time zone `Z`, `±HH:mm`, `±HHmm` or `±HH`; a value without a time zone is treated as UTC. A Unix timestamp in milliseconds such as `1538424947000` also works. Encode `+` in the time zone as `%2B`. Other formats return 400"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Maximum timestamp for filtering collections by their last updated date. Format: YYYY-MM-DDTHH:mm:ssZ"
+              "description": "Only include collections updated at or before this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts a date such as `2018-10-01` (a year or year-month alone also works) or a date-time such as `2018-10-01T16:15:47` (may stop at the hour or minute; seconds may have a fraction), optionally followed by a time zone `Z`, `±HH:mm`, `±HHmm` or `±HH`; a value without a time zone is treated as UTC. A Unix timestamp in milliseconds such as `1538424947000` also works. Encode `+` in the time zone as `%2B`. Other formats return 400"
             },
             {
               "name": "product_id",
@@ -4006,7 +4000,7 @@
             "update-smart-rule"
           ],
           "summary": "Update smart collection rules",
-          "description": "Updates the match rules of a smart collection and re-matches its products. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. Smart collections only. Asynchronously update smart collection rules does the same in the background.",
+          "description": "Updates the match rules of a smart collection and re-matches its products. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -4043,7 +4037,7 @@
             "batch-create"
           ],
           "summary": "Batch create collect",
-          "description": "Creates multiple product-collection associations in a single request.",
+          "description": "Creates multiple product-collection associations in a single request. Only manual collections accept products; a smart collection returns 400. Products that do not exist, belong to another store or are already in the collection are skipped without an error.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4110,7 +4104,7 @@
             "create"
           ],
           "summary": "Create collect",
-          "description": "Associates a product with a collection by creating a collect object.",
+          "description": "Associates a product with a collection by creating a collect object. Only manual collections accept products; a smart collection returns 400. Returns 400 if the product does not exist or is already in the collection.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4818,7 +4812,7 @@
             "create"
           ],
           "summary": "Create product image",
-          "description": "Create a new product image with the provided details.",
+          "description": "Create a new product image with the provided details. The image is fetched asynchronously; check `status` in the response, where `failed` means fetching failed.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4855,7 +4849,7 @@
             "delete"
           ],
           "summary": "Delete product image",
-          "description": "Delete a specific product image using its unique identifier.",
+          "description": "Delete a specific product image using its unique identifier. A product must keep at least one image, so its last image cannot be deleted.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -5202,7 +5196,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of inventory item IDs. Example: ?inventory_item_ids=1003\u0026inventory_item_ids=1004"
+              "description": "List of inventory item IDs. Pass at least one of `inventory_item_ids` and `location_ids`. Example: ?inventory_item_ids=1003\u0026inventory_item_ids=1004"
             },
             {
               "name": "location_ids",
@@ -5211,7 +5205,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Location to filter inventory details (optional) ID. Example: ?location_ids=3001\u0026location_ids=3002"
+              "description": "List of location IDs. Pass at least one of `inventory_item_ids` and `location_ids`; with only `location_ids`, returns the inventory levels at those locations. Example: ?location_ids=3001\u0026location_ids=3002"
             },
             {
               "name": "cursor",
@@ -5238,7 +5232,7 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Minimum update time (ISO 8601 format, e.g., 2018-10-01T16:15:47-04:00)"
+              "description": "Only include inventory levels updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Must be a date-time `yyyy-MM-ddTHH:mm:ss` with a time zone of `Z`, `±HH:mm` or `±HHmm`; seconds may have a fraction. Encode `+` in the time zone as `%2B`. A value without a time zone, a date alone or any other format returns 400"
             }
           ],
           "response_schema": "v202506.ListInventoryLevelResponse"
@@ -5250,7 +5244,7 @@
             "set-stock"
           ],
           "summary": "Change inventory quantity",
-          "description": "Adds `stock` to the inventory level of an inventory item at a location: a negative value subtracts, 0 leaves it unchanged, and the result may go below 0. If the item is not stocked at the location yet, the level is created.",
+          "description": "Adds `stock` to the inventory level of an inventory item at a location: a negative value subtracts, 0 leaves it unchanged, and the result may go below 0. If the item is not stocked at the location yet, the level is created. The inventory item must have inventory tracking enabled (`tracking` is `true`); otherwise returns 400.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5277,7 +5271,7 @@
               {
                 "name": "stock",
                 "type": "integer",
-                "format": "int32",
+                "format": "int64",
                 "description": "Amount added to the stock; a negative value subtracts"
               }
             ]
@@ -5329,7 +5323,7 @@
             "update-level"
           ],
           "summary": "Adjust inventory quantity",
-          "description": "Adds `stock_adjustment`, which must not be 0, to the inventory level of an inventory item at a location: a negative value subtracts, and the result may go below 0. Returns 404 if the item is not stocked there.",
+          "description": "Adds `stock_adjustment`, which must not be 0, to the inventory level of an inventory item at a location: a negative value subtracts, and the result may go below 0. Returns 404 if the item is not stocked there. The inventory item must have inventory tracking enabled (`tracking` is `true`); otherwise returns 400.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -5356,7 +5350,7 @@
               {
                 "name": "stock_adjustment",
                 "type": "integer",
-                "format": "int32",
+                "format": "int64",
                 "required": true,
                 "description": "Amount added to the stock, not 0; a negative value subtracts"
               }
@@ -5483,7 +5477,7 @@
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort by direction, possible values are: `desc`, `asc`"
+              "description": "Sort direction. Products are sorted by creation time. Possible values: `desc` (newest first), `asc` (oldest first). Defaults to `desc`"
             },
             {
               "name": "exclude_ids",
@@ -5498,13 +5492,13 @@
               "name": "product_type",
               "in": "query",
               "type": "string",
-              "description": "Filter by product type, available values are: `all`, `default`, `gift_card`, empty means all products"
+              "description": "Filter by product type. Possible values: - `all`: all products, including gift cards - `default`: regular products only, gift cards excluded - `gift_card`: gift cards only Defaults to `default` when omitted. Only takes effect in the primary market; in other markets this parameter is ignored and only regular products are returned"
             },
             {
               "name": "product_behaviour",
               "in": "query",
               "type": "string",
-              "description": "Product behaviour, available values are: `hidden`, empty means all products"
+              "description": "Filter by product behaviour. Possible value: `hidden`, which returns hidden products only. When omitted, all products are returned, including hidden ones"
             },
             {
               "name": "location_id",
@@ -5565,7 +5559,7 @@
             "deactivate"
           ],
           "summary": "Deactivate location",
-          "description": "Deactivate location",
+          "description": "Deactivates a location so it is no longer used for fulfillment or inventory, and moves its inventory to `target_location_id`. The two IDs must differ; passing the same ID returns 400.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5584,7 +5578,7 @@
               "in": "query",
               "type": "integer",
               "format": "uint64",
-              "description": "Target location ID"
+              "description": "ID of the location that receives the inventory; must differ from `location_id`"
             }
           ],
           "response_schema": "v202506.DeactivateLocationResponse"
@@ -6328,7 +6322,7 @@
             "update"
           ],
           "summary": "Update product",
-          "description": "Update an existing product with the provided details.\nOnly the fields provided are updated; omitted fields keep their current values.",
+          "description": "Update an existing product with the provided details.\nOnly the fields provided are updated; omitted fields keep their current values.\n`images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6345,11 +6339,13 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "product",
                 "type": "object",
                 "schema": "v202506.UpdateProductParam",
+                "required": true,
                 "description": "Product"
               }
             ]
@@ -6387,7 +6383,7 @@
             "create"
           ],
           "summary": "Create variant",
-          "description": "Create a new product variant with the specified details.",
+          "description": "Create a new product variant with the specified details. The product must already have options (`has_only_default_variant` is `false`): variants cannot be added to a product that has only the default variant, so set its options first with the update product endpoint. The option values must not duplicate those of an existing variant. If an option value of the new variant is not yet in the product's `options`, it is added to `options` automatically; creating a product, updating a product or updating a variant does not do this, and option values must already exist in `options`.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -6424,7 +6420,7 @@
             "delete"
           ],
           "summary": "Delete variant",
-          "description": "Delete a product variant by its ID.",
+          "description": "Delete a product variant by its ID. A product must keep at least one variant, so its last variant cannot be deleted.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -6528,7 +6524,7 @@
             "update"
           ],
           "summary": "Update variant",
-          "description": "Update an existing product variant with the provided details.",
+          "description": "Update an existing product variant with the provided details. Only the fields you send are updated; fields left out keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6565,7 +6561,7 @@
             "update-by-sku"
           ],
           "summary": "Update variant by SKU",
-          "description": "Update a product variant by its SKU.",
+          "description": "Update a product variant by its SKU. SKUs are not unique, so one SKU may match several variants across products, and all of them are updated by default. Set `refuse_multi_result` to `true` to reject the update when more than one variant matches.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6588,8 +6584,7 @@
               {
                 "name": "refuse_multi_result",
                 "type": "boolean",
-                "required": true,
-                "description": "`false`: If SKU matches multiple sub-items, update the matched sub-items normally. `true`: Rejects the update if the SKU matches more than one subitem"
+                "description": "Whether to reject the update when the SKU matches more than one variant. SKUs are not unique, so one SKU may match several variants, including variants of other products. `true`: rejects the update if the SKU matches more than one variant. `false`: updates every matched variant. Defaults to `false`, so all matched variants are updated when omitted"
               },
               {
                 "name": "variant",
@@ -15142,7 +15137,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -15200,7 +15194,8 @@
         {
           "name": "position",
           "type": "integer",
-          "format": "int64"
+          "format": "int64",
+          "required": true
         },
         {
           "name": "extend",
@@ -15620,7 +15615,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -17664,7 +17658,7 @@
         {
           "name": "Stock",
           "type": "integer",
-          "format": "int32"
+          "format": "int64"
         },
         {
           "name": "variants",
@@ -19077,7 +19071,7 @@
         {
           "name": "stock",
           "type": "integer",
-          "format": "int32"
+          "format": "int64"
         }
       ]
     },
@@ -20585,6 +20579,14 @@
         },
         {
           "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "error_message",
           "type": "string"
         }
       ]
@@ -23573,7 +23575,25 @@
         }
       ]
     },
-    "v202601.BatchDeleteProductsResponse": {},
+    "v202601.BatchDeleteProductsResponse": {
+      "fields": [
+        {
+          "name": "total_count",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "success_count",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "ignored_count",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
     "v202601.BatchListTransactionsResponse": {
       "fields": [
         {
@@ -28103,7 +28123,6 @@
         {
           "name": "sort_order",
           "type": "string",
-          "default": "manual",
           "min_length": 1
         },
         {
