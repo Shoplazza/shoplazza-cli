@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.3.0 - 2026-12-08
+
+### Added
+- Spec leaves take each path / query parameter as its own flag (`products get --product-id <id>`, `orders list --page-size 50`), and `--help` lists them by required and optional. A flag overrides the same `--params` key. A parameter named `id` takes its resource's name (`shop pages get --page-id <id>`; `--id` still works).
+- `--params` on a spec leaf reads `@file` and `-` (stdin).
+- `shoplazza schema <command>` names each parameter's `flag`.
+
+### Changed
+- Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
+- Spec leaves check required `--data` fields at every depth, not only the top: one missing inside an object or array item that was sent is refused before sending (`missing_required_field`; `param` is its path, such as `product.images[0].src`, and all are listed in one error).
+- A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
+- An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
+- `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.
+- `themes block +edit`: when a required page op is refused and the write is rolled back (`reverted:true`), the error names the server's reason and the hint says what to correct, instead of asking for the same command again.
+
 ## 2.2.9 - 2026-12-08
 
 ### Added

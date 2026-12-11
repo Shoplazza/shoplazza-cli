@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -192,12 +193,17 @@ func blockStageErr(err error, stage, oseid string) error {
 	return err
 }
 
-// blockPlaceFailErr reports an op that had to land but did not. An empty undone
-// means the rollback put the session back, so the same command can be sent
-// again; otherwise the block stayed behind and a second send would add another.
-// With the page back, the leftover file can be reverted by hand.
-func blockPlaceFailErr(oseid, cardType, revertID string, results []map[string]any, stuck []string, undone string, pageBack bool) *output.ExitError {
-	e := output.Errorf(output.ExitAPI, output.TypeAPI, "placement failed: %s", strings.Join(stuck, ", ")).
+// blockPlaceFailErr reports the ops that had to land but did not, each with the
+// server's reason. An empty undone means the rollback put the session back and
+// the hint says what to correct; otherwise the block stayed behind and a second
+// send would add another. With the page back, the leftover file can be reverted
+// by hand.
+func blockPlaceFailErr(oseid, cardType, revertID string, results []map[string]any, stuck, reasons []string, undone string, pageBack bool) *output.ExitError {
+	said := make([]string, len(stuck))
+	for i, name := range stuck {
+		said[i] = name + " (" + reasons[i] + ")"
+	}
+	e := output.Errorf(output.ExitAPI, output.TypeAPI, "placement failed: %s", strings.Join(said, ", ")).
 		WithField("stage", "place").
 		WithField("block_type", cardType).
 		WithField("oseid", oseid).
@@ -205,7 +211,7 @@ func blockPlaceFailErr(oseid, cardType, revertID string, results []map[string]an
 		WithField("failed", stuck)
 	if undone == "" {
 		return e.WithField("reverted", true).
-			WithHint("the write was rolled back, nothing was left in the session — send the same command again")
+			WithHint("the write was rolled back, nothing was left in the session — sent unchanged, the command fails the same way. " + placeFix(reasons))
 	}
 	e = e.WithField("revert_failed", true).
 		WithField("revert_error", undone).
@@ -215,6 +221,23 @@ func blockPlaceFailErr(oseid, cardType, revertID string, results []map[string]an
 			undone, oseid, revertID))
 	}
 	return e.WithHint("the block file stayed in the session (" + undone + ") — report the failure instead of sending the command again, which would write a second file")
+}
+
+func placeFix(reasons []string) string {
+	var fixes []string
+	for _, reason := range reasons {
+		fix := reason + ": see results for the op the server rejected, correct it, then resend"
+		switch reason {
+		case "target_not_found":
+			fix = "target_not_found: the --target or --position section is not on the page — read it again with themes +page, copy the target, then resend"
+		case "block_type_invalid":
+			fix = "block_type_invalid: the container does not accept this block — resend with another --target, or without --target to add a new container"
+		}
+		if !slices.Contains(fixes, fix) {
+			fixes = append(fixes, fix)
+		}
+	}
+	return strings.Join(fixes, "; ")
 }
 
 // newSectionID mints the id for a CLI-added section. The server honours a

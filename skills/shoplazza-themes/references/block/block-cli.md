@@ -130,7 +130,7 @@ Updating a card that is placed in 2+ places forks it: the server writes a new fi
 |---|---|---|
 | `validation` | A local check or the page read failed; nothing was written. | Fix the flags or re-read the `target`, then resend. |
 | `stage:"write"` | The server rejected the file (liquid parse error, invalid or missing `{% schema %}`); nothing was written. | Fix the file, resend. |
-| `stage:"place"` + `reverted:true` | A required page op failed; the CLI rolled back its page changes and the file write, so the session is where it was. | Send the same command again. |
+| `stage:"place"` + `reverted:true` | The server refused a required page op for its input (reason in the message and `results`); the CLI rolled back its page changes and the file write, so the session is where it was. | Don't resend unchanged — it fails the same way. `target_not_found`: re-read the page with `themes +page` and copy `--target` / the `--position` anchor again. `block_type_invalid`: the container doesn't accept the card — use another `--target`, or omit it. Otherwise fix what `results` rejects. Then resend. |
 | `stage:"place"` + `revert_failed:true`, hint gives a `themes block revert-gen` command | The page was put back, but the file stayed in the session (`block_type`, `revert_id`). | Don't resend yet. Run the hint's `revert-gen` command as given (it removes only the leftover file; the page no longer points at it), then retry only after fixing what made the placement fail (`results` / `failed`). |
 | `stage:"place"` + `revert_failed:true`, no `revert-gen` in the hint | The page could not be put back either; it may still point at the new file. | Don't resend and don't revert the file (that would leave the page pointing at nothing). Report the failure with `block_type`, `revert_id` and `revert_error`. |
 | `stage:"place"`, neither flag | The placement request itself failed; the file was written (`block_type`, `revert_id`), and whether it got placed is unknown. | `block +get --id <block_type>`: placed → carry on; not placed → undo with `block revert-gen` and resend, or place it with `add_section` ([card-add.md](../card-add.md)). Never resend a create without checking. |
@@ -193,7 +193,7 @@ placements again without `--section`.
 
 Deletes the card file and removes every instance of it from every page of the theme. It ignores
 `ref_count` and deletes however many places use the card. Needs consent first
-([delete-block.md](delete-block.md)). Parameters go in `--params`, not the `block +edit` / `block +get` flags:
+([delete-block.md](delete-block.md)). Parameters are this leaf's own flags, not the `block +edit` / `block +get` ones:
 
 | Param | Required | Notes |
 |---|---|---|
@@ -201,7 +201,7 @@ Deletes the card file and removes every instance of it from every page of the th
 | `type` | yes | The card type, with the `blocks/` prefix. |
 
 ```bash
-themes block delete-gen --params '{"oseid":"<oseid>","type":"blocks/gen_<id>"}' --dry-run
+themes block delete-gen --oseid <oseid> --type blocks/gen_<id> --dry-run
 ```
 
 Returns `revert_id`.
@@ -212,7 +212,7 @@ Restores the card to its state before the write identified by `revert_id` (from 
 update, delete or revert response). Its response gives `.data.data[].new_revert_id` (the `revert_id` there echoes the one sent), so undo and redo can repeat.
 
 ```bash
-themes block revert-gen --params '{"oseid":"<oseid>"}' --data '{"revert_id":"<revert_id>"}'
+themes block revert-gen --oseid <oseid> --data '{"revert_id":"<revert_id>"}'
 ```
 
 Use it when the user asks to undo, or to clean up after a place-stage failure. Undoing a

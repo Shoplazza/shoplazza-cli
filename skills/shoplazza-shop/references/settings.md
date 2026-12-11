@@ -9,10 +9,10 @@ a group. Merchant notification switches are a separate pair of commands under
 
 ```bash
 shop info get                                              # every field incl. the 4 groups
-shop info get --params '{"fields":["wholesale","order_number"]}'   # group names work in fields
-shop info update --params '{"shop_id":"<id>"}' --data '{"shop":{"anti_spider":{"enabled":true}}}'
-shop info update --params '{"shop_id":"<id>"}' --data '{"shop":{"customer_privacy":{"enabled":true}}}'
-shop info update --params '{"shop_id":"<id>"}' --data '{"shop":{"timezone":"Asia/Tokyo"}}'
+shop info get --fields wholesale,order_number   # group names work in fields
+shop info update --shop-id <id> --data '{"shop":{"anti_spider":{"enabled":true}}}'
+shop info update --shop-id <id> --data '{"shop":{"customer_privacy":{"enabled":true}}}'
+shop info update --shop-id <id> --data '{"shop":{"timezone":"Asia/Tokyo"}}'
 shop notifications get
 shop notifications update --data '{"notifications":{"order_enabled":true}}'
 ```
