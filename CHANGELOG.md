@@ -14,6 +14,12 @@
 - An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
 - `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.
 - `themes block +edit`: when a required page op is refused and the write is rolled back (`reverted:true`), the error names the server's reason and the hint says what to correct, instead of asking for the same command again.
+- `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
+- When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
+
+### Fixed
+- `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits after requesting a quick tunnel without printing its URL, and the error ends with cloudflared's last output line (such as `quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`). When cloudflared exits before that request, for example on a broken cloudflared config file, `app dev` fails at once.
+- When every tunnel fails, the hint lists only the steps that apply: retrying later or from another network when the cloudflared download or tunnel request failed, and installing the ngrok CLI or passing `--ngrok-authtoken` for whichever of the two ngrok lacks. Pressing Ctrl+C gives no hint.
 
 ## 2.2.9 - 2026-12-08
 
