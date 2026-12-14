@@ -150,14 +150,18 @@ func TestDeploy_FunctionLeg_InputQueryInPayload(t *testing.T) {
 			"write_host": ossURL, "read_host": "https://read.example/", "policy": "P", "access_id": "AK", "sign": "SG"})
 	})
 	mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	var mu sync.Mutex
+	generated := 0
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		generated++
+		mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "v-gen-1", "extensions": []any{}}})
 	})
 	mux.HandleFunc("/openapi/2025-06/functions/create", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"fn1","version":"1.0.0","version_id":"fv1"}}`))
 	})
-	var mu sync.Mutex
 	var deployBody []byte
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -214,6 +218,24 @@ func TestDeploy_FunctionLeg_InputQueryInPayload(t *testing.T) {
 	want := `{"metafields_query":[{"resource":"product","namespace":"custom-option","key":"adjust-price"}]}`
 	if ext["input_query"] != want {
 		t.Errorf("deploy payload input_query = %v, want %q", ext["input_query"], want)
+	}
+
+	// An over-long declaration on any function stops the deploy before its first request.
+	long := deps.Locals[0]
+	long.Dir, long.Name = "fn2", "fn2"
+	long.MetafieldsQuery = []MetafieldsQueryItem{{Resource: "product", Namespace: strings.Repeat("n", 1000), Key: strings.Repeat("k", 1000)}}
+	deps.Locals = append(deps.Locals, long)
+	mu.Lock()
+	before := generated
+	mu.Unlock()
+	_, ex := Deploy(context.Background(), deps)
+	if ex == nil || ex.Code != output.ExitValidation || !strings.Contains(ex.Error(), "max 2048") {
+		t.Fatalf("Deploy with an over-long input_query = %v, want a validation error naming the 2048 limit", ex)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if generated != before {
+		t.Errorf("deploy sent requests before rejecting the over-long input_query")
 	}
 }
 
@@ -1094,9 +1116,6 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 			defer mu.Unlock()
 			if strings.Join(genQuery["function_ids"], ",") != "fn_local" {
 				t.Fatalf("generate function_ids = %v, want [fn_local] (function-type locals only)", genQuery["function_ids"])
-			}
-			if _, set := genQuery["functions_only"]; set {
-				t.Fatalf("deploy/dev must not send functions_only; query = %v", genQuery)
 			}
 			if len(calls) == 0 || calls[0] != "generate" {
 				t.Fatalf("calls = %v, want version/generate first", calls)

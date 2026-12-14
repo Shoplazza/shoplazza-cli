@@ -178,9 +178,8 @@ shoplazza app config link --client-id <id>      # Link an existing app (pulls it
 shoplazza app config push                       # Push [dashboard] (name / app_url / redirect_url / embed) to the Partner dashboard
 shoplazza app dev --write-urls                  # Also record the tunnel URLs in [dashboard], then `app config push` them
 
-# Function extensions (compile/release individually)
+# Function extensions (compile individually; publish with app deploy)
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
 shoplazza app function list
 ```
 

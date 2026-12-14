@@ -129,12 +129,24 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		maxRetry = 10
 	}
 
+	inputQueries := make(map[string]string)
+	for _, l := range deps.Locals {
+		if l.Type != "function" {
+			continue
+		}
+		iq, iqErr := BuildInputQuery(l.MetafieldsQuery)
+		if iqErr != nil {
+			return nil, "", wrapExtErr(l, output.ErrValidation("input_query: %s", iqErr.Error()))
+		}
+		inputQueries[l.Dir] = iq
+	}
+
 	isDevStr := ""
 	if deps.IsDev {
 		isDevStr = "1"
 	}
 	genStep := deps.Progress.Begin("Generating version")
-	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals), false)
+	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals))
 	if err != nil {
 		genStep.Fail()
 		return nil, "", GenerateVersionError(err, deps.Locals)
@@ -275,14 +287,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			// 404 but a populated one still fails (404/500, non-deterministic), so a
 			// dev /deploy never completed a function deploy. We match v1 regardless.
 			entry := functionEntryPath(deps.ProjectRoot, p.Local.Dir)
-			// Validate + serialize the declared metafield reads up front so a bad
-			// toml fails before any upload. The declaration travels in the deploy
-			// payload below.
-			inputQuery, iqErr := BuildInputQuery(p.Local.MetafieldsQuery)
-			if iqErr != nil {
-				ups.Fail()
-				return nil, "", wrapExtErr(p.Local, output.ErrValidation("function %q input_query: %s", p.Local.Name, iqErr.Error()))
-			}
+			inputQuery := inputQueries[p.Local.Dir]
 			// extID + the generated version drive upsertFunction's commit path; an
 			// add (empty extID, version "1.0.0") takes the create path.
 			ext := Extension{

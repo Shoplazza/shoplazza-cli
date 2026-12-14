@@ -161,7 +161,7 @@ func (d *Dashboard) GetExtensionVersions(ctx context.Context, partnerID, clientI
 
 // 11 — needs ?store_id so the backend can resolve/create the (dev) store;
 // without it the backend defaults to store 0 and 500s (v1 sent store_id too).
-func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string, functionIDs []string, functionsOnly bool) (GenerateVersionResp, error) {
+func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string, functionIDs []string) (GenerateVersionResp, error) {
 	var out GenerateVersionResp
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/version/generate", base, partnerID, clientID)
 	q := map[string]any{"is_dev": isDev}
@@ -170,9 +170,6 @@ func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, is
 	}
 	if len(functionIDs) > 0 {
 		q["function_ids"] = functionIDs
-	}
-	if functionsOnly {
-		q["functions_only"] = "true"
 	}
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
 }
@@ -183,10 +180,4 @@ func (d *Dashboard) GetVersions(ctx context.Context, partnerID, clientID string,
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/versions", base, partnerID, clientID)
 	q := map[string]any{"offset": offset, "limit": limit}
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
-}
-
-func (d *Dashboard) PublishFunction(ctx context.Context, partnerID, clientID, functionID string, req PublishFunctionReq) (PublishFunctionResp, error) {
-	var out PublishFunctionResp
-	p := fmt.Sprintf("%s/partners/%s/apps/%s/functions/%s/publish", base, partnerID, clientID, functionID)
-	return out, d.c.PostJSON(ctx, p, req, &out)
 }

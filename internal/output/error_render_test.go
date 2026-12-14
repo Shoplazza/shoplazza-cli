@@ -31,6 +31,12 @@ func TestWriteErrorHuman_Line(t *testing.T) {
 	if strings.Contains(out, "{") || strings.Contains(out, "\"ok\"") {
 		t.Errorf("human error must not be JSON:\n%s", out)
 	}
+
+	b.Reset()
+	writeErrorHuman(&b, ErrCanceled(), false)
+	if b.Len() != 0 {
+		t.Errorf("a canceled prompt must print nothing, got:\n%s", b.String())
+	}
 }
 
 // The API request context (endpoint + request id) is surfaced for humans.
