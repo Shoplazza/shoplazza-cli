@@ -8,6 +8,7 @@ package tunnel
 
 import (
 	"context"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -51,14 +52,29 @@ func Default() []Strategy {
 // If every strategy fails, their errors are joined into a single network-class
 // ExitError.
 func Open(ctx context.Context, port int, strategies ...Strategy) (*Tunnel, *output.ExitError) {
-	var failures []string
+	var failures, hints []string
 	for _, s := range strategies {
 		t, err := s.Start(ctx, port)
 		if err == nil {
 			return t, nil
 		}
 		failures = append(failures, s.Name()+": "+err.Error())
+		var h interface{ Hint() string }
+		if errors.As(err, &h) {
+			hints = append(hints, h.Hint())
+		}
 	}
-	return nil, output.ErrNetwork("all tunnel strategies failed: %s", strings.Join(failures, "; ")).
-		WithHint("retry later or from another network, or install the ngrok CLI and pass --ngrok-authtoken <token> to use ngrok")
+	xerr := output.ErrNetwork("all tunnel strategies failed: %s", strings.Join(failures, "; "))
+	if len(hints) > 0 && ctx.Err() == nil {
+		xerr = xerr.WithHint(strings.Join(hints, ", or "))
+	}
+	return nil, xerr
 }
+
+type hinted struct {
+	error
+	hint string
+}
+
+func (h hinted) Hint() string  { return h.hint }
+func (h hinted) Unwrap() error { return h.error }

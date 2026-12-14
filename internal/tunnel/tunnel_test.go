@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -68,34 +69,101 @@ func TestOpen_FallbackOnError(t *testing.T) {
 	}
 }
 
-func TestOpen_AllFail(t *testing.T) {
-	first := &fakeStrategy{name: "first", err: errors.New("boom-1")}
-	second := &fakeStrategy{name: "second", err: errors.New("boom-2")}
+type hintErr struct{ msg, hint string }
 
-	tun, xerr := Open(context.Background(), 3000, first, second)
-	if tun != nil {
-		t.Fatalf("expected nil tunnel, got %+v", tun)
+func (e hintErr) Error() string { return e.msg }
+func (e hintErr) Hint() string  { return e.hint }
+
+func errHint(err error) string {
+	var h interface{ Hint() string }
+	if errors.As(err, &h) {
+		return h.Hint()
 	}
-	if xerr == nil {
-		t.Fatal("expected error when all strategies fail, got nil")
+	return ""
+}
+
+func TestOpen_AllFail(t *testing.T) {
+	cases := []struct {
+		name     string
+		errs     [2]error
+		cancel   bool
+		wantHint string
+	}{
+		{name: "no hints", errs: [2]error{errors.New("boom-1"), errors.New("boom-2")}},
+		{
+			name:     "hints joined",
+			errs:     [2]error{hintErr{"boom-1", "retry later"}, fmt.Errorf("wrapped: %w", hintErr{"boom-2", "install ngrok"})},
+			wantHint: "retry later, or install ngrok",
+		},
+		{name: "cancelled", errs: [2]error{hintErr{"boom-1", "retry later"}, hintErr{"boom-2", "install ngrok"}}, cancel: true},
 	}
-	if xerr.Code != output.ExitNetwork {
-		t.Fatalf("expected network exit code %d, got %d", output.ExitNetwork, xerr.Code)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel {
+				cancel()
+			}
+			first := &fakeStrategy{name: "first", err: tc.errs[0]}
+			second := &fakeStrategy{name: "second", err: tc.errs[1]}
+
+			tun, xerr := Open(ctx, 3000, first, second)
+			if tun != nil {
+				t.Fatalf("expected nil tunnel, got %+v", tun)
+			}
+			if xerr == nil {
+				t.Fatal("expected error when all strategies fail, got nil")
+			}
+			if xerr.Code != output.ExitNetwork {
+				t.Fatalf("expected network exit code %d, got %d", output.ExitNetwork, xerr.Code)
+			}
+			if xerr.Detail == nil || xerr.Detail.Type != output.TypeNetwork {
+				t.Fatalf("expected network-type error detail, got: %+v", xerr.Detail)
+			}
+			msg := xerr.Error()
+			for _, want := range []string{"boom-1", "boom-2", "first", "second"} {
+				if !strings.Contains(msg, want) {
+					t.Fatalf("joined error %q missing %q", msg, want)
+				}
+			}
+			if xerr.Detail.Hint != tc.wantHint {
+				t.Fatalf("hint %q, want %q", xerr.Detail.Hint, tc.wantHint)
+			}
+		})
 	}
-	if xerr.Detail == nil || xerr.Detail.Type != output.TypeNetwork {
-		t.Fatalf("expected network-type error detail, got: %+v", xerr.Detail)
+}
+
+func TestNgrokStart_Unavailable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake ngrok is a shell script")
 	}
-	// Both strategy errors should be surfaced in the joined message.
-	msg := xerr.Error()
-	for _, want := range []string{"boom-1", "boom-2", "first", "second"} {
-		if !strings.Contains(msg, want) {
-			t.Fatalf("joined error %q missing %q", msg, want)
-		}
+	withNgrok := t.TempDir()
+	if err := os.WriteFile(filepath.Join(withNgrok, "ngrok"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{"another network", "--ngrok-authtoken"} {
-		if !strings.Contains(xerr.Detail.Hint, want) {
-			t.Fatalf("hint %q missing %q", xerr.Detail.Hint, want)
-		}
+	cases := []struct {
+		name     string
+		token    string
+		path     string
+		wantErr  string
+		wantHint string
+	}{
+		{name: "no token, no cli", path: t.TempDir(), wantErr: "NGROK_AUTHTOKEN is not set", wantHint: "install the ngrok CLI and pass --ngrok-authtoken <token> to use ngrok"},
+		{name: "no token", path: withNgrok, wantErr: "NGROK_AUTHTOKEN is not set", wantHint: "pass --ngrok-authtoken <token> to use ngrok"},
+		{name: "no cli", token: "tok", path: t.TempDir(), wantErr: "ngrok CLI not found on PATH", wantHint: "install the ngrok CLI to use ngrok"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("NGROK_AUTHTOKEN", "")
+			t.Setenv("PATH", tc.path)
+			_, err := (&Ngrok{Token: tc.token}).Start(context.Background(), 3000)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("got err %v, want it to contain %q", err, tc.wantErr)
+			}
+			if got := errHint(err); got != tc.wantHint {
+				t.Fatalf("hint %q, want %q", got, tc.wantHint)
+			}
+		})
 	}
 }
 
@@ -270,8 +338,11 @@ func cloudflaredCacheDir(t *testing.T, version string) string {
 	return dir
 }
 
-func installFakeCloudflared(t *testing.T, home, version string, okOnRun int) {
+func installFakeCloudflared(t *testing.T, home, version string, okOnRun int, failOutput string) {
 	t.Helper()
+	if failOutput == "" {
+		failOutput = "echo 'INF Requesting new quick Tunnel on trycloudflare.com...'\necho 'failed to parse quick Tunnel ID: invalid UUID length: 0' >&2"
+	}
 	runs := filepath.Join(home, "runs")
 	script := fmt.Sprintf(`#!/bin/sh
 echo %[3]s >> '%[1]s'
@@ -279,10 +350,9 @@ if [ $(wc -l < '%[1]s') -eq %[2]d ]; then
   echo 'INF |  https://fake-tunnel.trycloudflare.com  |'
   exec sleep 30
 fi
-echo 'INF Requesting new quick Tunnel on trycloudflare.com...'
-echo 'failed to parse quick Tunnel ID: invalid UUID length: 0' >&2
+%[4]s
 exit 1
-`, runs, okOnRun, version)
+`, runs, okOnRun, version, failOutput)
 	if err := os.WriteFile(filepath.Join(cloudflaredCacheDir(t, version), "cloudflared"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -296,19 +366,34 @@ func TestCloudflaredStart_EarlyExit(t *testing.T) {
 	cloudflaredRetryDelay = 0
 	t.Cleanup(func() { cloudflaredRetryDelay = delay })
 	cases := []struct {
-		name     string
-		okOnRun  int
-		wantURL  string
-		wantErr  string
-		wantRuns int
+		name       string
+		okOnRun    int
+		failOutput string
+		wantURL    string
+		wantErr    string
+		wantHint   string
+		wantRuns   int
 	}{
 		{name: "retried until a run reports the url", okOnRun: 2, wantURL: "https://fake-tunnel.trycloudflare.com", wantRuns: 2},
-		{name: "every run exits early", okOnRun: 0, wantErr: "after 3 attempts: exit status 1: failed to parse quick Tunnel ID: invalid UUID length: 0", wantRuns: 3},
+		{
+			name:     "every run exits early",
+			okOnRun:  0,
+			wantErr:  "cloudflared exited before reporting a tunnel URL after 3 attempts: exit status 1: failed to parse quick Tunnel ID: invalid UUID length: 0",
+			wantHint: "retry later or from another network",
+			wantRuns: 3,
+		},
+		{
+			name:       "exits before requesting a tunnel",
+			okOnRun:    0,
+			failOutput: "echo 'error parsing YAML in config file at /tmp/config.yml: yaml: line 1' >&2",
+			wantErr:    "cloudflared exited before reporting a tunnel URL: exit status 1: error parsing YAML in config file at /tmp/config.yml: yaml: line 1",
+			wantRuns:   1,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			home := cloudflaredHome(t)
-			installFakeCloudflared(t, home, cloudflaredVersion, tc.okOnRun)
+			installFakeCloudflared(t, home, cloudflaredVersion, tc.okOnRun, tc.failOutput)
 			tun, err := (&Cloudflared{}).Start(context.Background(), 3000)
 			if tun != nil {
 				t.Cleanup(func() { _ = tun.Close() })
@@ -317,8 +402,17 @@ func TestCloudflaredStart_EarlyExit(t *testing.T) {
 				if err != nil || tun == nil || tun.URL != tc.wantURL {
 					t.Fatalf("got tunnel %+v, err %v; want url %q", tun, err, tc.wantURL)
 				}
-			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Fatalf("got err %v, want it to contain %q", err, tc.wantErr)
+			} else {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("got err %v, want it to contain %q", err, tc.wantErr)
+				}
+				var exitErr *exec.ExitError
+				if !errors.As(err, &exitErr) {
+					t.Fatalf("err %v does not unwrap to *exec.ExitError", err)
+				}
+			}
+			if got := errHint(err); got != tc.wantHint {
+				t.Fatalf("hint %q, want %q", got, tc.wantHint)
 			}
 			data, _ := os.ReadFile(filepath.Join(home, "runs"))
 			if got := strings.Count(string(data), "\n"); got != tc.wantRuns {
@@ -340,6 +434,7 @@ func TestCloudflaredStart_DownloadFallback(t *testing.T) {
 		wantRun  string
 		wantErr  string
 		wantWarn []string
+		wantHint string
 		wantHits int32
 	}{
 		{
@@ -369,6 +464,7 @@ func TestCloudflaredStart_DownloadFallback(t *testing.T) {
 			cached:   []string{"2099.1.0"},
 			status:   http.StatusNotFound,
 			wantErr:  "failed to fetch cloudflared " + cloudflaredVersion,
+			wantHint: "retry later or from another network",
 			wantHits: 1,
 		},
 		{
@@ -394,10 +490,10 @@ func TestCloudflaredStart_DownloadFallback(t *testing.T) {
 
 			home := cloudflaredHome(t)
 			for _, v := range tc.cached {
-				installFakeCloudflared(t, home, v, 1)
+				installFakeCloudflared(t, home, v, 1, "")
 			}
 			for _, junk := range []string{"2026.11", "2026.11.0-rc1", "latest"} {
-				installFakeCloudflared(t, home, junk, 1)
+				installFakeCloudflared(t, home, junk, 1, "")
 			}
 			if err := os.WriteFile(filepath.Join(cloudflaredCacheDir(t, "2026.11.1"), "cloudflared.part"), nil, 0o755); err != nil {
 				t.Fatal(err)
@@ -419,6 +515,9 @@ func TestCloudflaredStart_DownloadFallback(t *testing.T) {
 				}
 			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("got err %v, want it to contain %q", err, tc.wantErr)
+			}
+			if got := errHint(err); got != tc.wantHint {
+				t.Fatalf("hint %q, want %q", got, tc.wantHint)
 			}
 
 			data, _ := os.ReadFile(filepath.Join(home, "runs"))

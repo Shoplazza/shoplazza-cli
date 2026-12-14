@@ -37,6 +37,8 @@ const cloudflaredAttempts = 3
 
 var cloudflaredRetryDelay = 2 * time.Second
 
+const retryLaterHint = "retry later or from another network"
+
 // Cloudflared is the primary tunnel strategy: it downloads/caches the pinned
 // cloudflared binary and runs a quick tunnel (no account required).
 type Cloudflared struct {
@@ -128,6 +130,10 @@ func cloudflaredURL(goos, goarch string) (string, error) {
 func (c *Cloudflared) Start(ctx context.Context, port int) (*Tunnel, error) {
 	bin, err := c.ensureBinary(ctx)
 	if err != nil {
+		var xerr *output.ExitError
+		if errors.As(err, &xerr) && xerr.Code == output.ExitNetwork && ctx.Err() == nil {
+			return nil, hinted{err, retryLaterHint}
+		}
 		return nil, err
 	}
 
@@ -143,11 +149,14 @@ func (c *Cloudflared) Start(ctx context.Context, port int) (*Tunnel, error) {
 			label = fmt.Sprintf("Retrying cloudflared tunnel (%d/%d)", attempt, cloudflaredAttempts)
 		}
 		tun, err := c.startOnce(ctx, bin, port, label)
-		if !errors.As(err, &exit) || ctx.Err() != nil {
+		if !errors.As(err, &exit) {
 			return tun, err
 		}
+		if !exit.requested || ctx.Err() != nil {
+			return nil, fmt.Errorf("cloudflared exited before reporting a tunnel URL: %w", exit)
+		}
 	}
-	return nil, fmt.Errorf("cloudflared exited before reporting a tunnel URL after %d attempts: %w", cloudflaredAttempts, exit)
+	return nil, hinted{fmt.Errorf("cloudflared exited before reporting a tunnel URL after %d attempts: %w", cloudflaredAttempts, exit), retryLaterHint}
 }
 
 func (c *Cloudflared) ensureBinary(ctx context.Context) (string, error) {
@@ -203,8 +212,9 @@ func parseCloudflaredVersion(v string) ([]int, bool) {
 }
 
 type cloudflaredExit struct {
-	err      error
-	lastLine string
+	err       error
+	lastLine  string
+	requested bool
 }
 
 func (e *cloudflaredExit) Error() string {
@@ -213,6 +223,8 @@ func (e *cloudflaredExit) Error() string {
 	}
 	return e.err.Error() + ": " + e.lastLine
 }
+
+func (e *cloudflaredExit) Unwrap() error { return e.err }
 
 func (c *Cloudflared) startOnce(ctx context.Context, bin string, port int, label string) (*Tunnel, error) {
 	step := c.Progress.Begin(label)
@@ -242,10 +254,10 @@ func (c *Cloudflared) startOnce(ctx context.Context, bin string, port int, label
 	// Scan merged output for the tunnel URL; hand it off over a channel so the
 	// goroutine never shares state with startOnce (clean under -race).
 	urlCh := make(chan string, 1)
-	lastLineCh := make(chan string, 1)
+	exitCh := make(chan cloudflaredExit, 1)
 	go func() {
 		sc := bufio.NewScanner(pr)
-		last := ""
+		var out cloudflaredExit
 		for sc.Scan() {
 			line := sc.Text()
 			if u := parseTrycloudflareURL(line); u != "" {
@@ -254,12 +266,15 @@ func (c *Cloudflared) startOnce(ctx context.Context, bin string, port int, label
 				_, _ = io.Copy(io.Discard, pr)
 				return
 			}
+			if strings.Contains(strings.ToLower(line), "quick tunnel") {
+				out.requested = true
+			}
 			if s := strings.TrimSpace(line); s != "" {
-				last = s
+				out.lastLine = s
 			}
 		}
 		_, _ = io.Copy(io.Discard, pr)
-		lastLineCh <- last
+		exitCh <- out
 	}()
 
 	kill := func() error { return gracefulKill(cmd.Process) }
@@ -270,16 +285,18 @@ func (c *Cloudflared) startOnce(ctx context.Context, bin string, port int, label
 		return &Tunnel{URL: u, Close: kill}, nil
 	case err := <-exited:
 		step.Fail()
-		exit := &cloudflaredExit{err: err}
+		var exit cloudflaredExit
 		select {
-		case exit.lastLine = <-lastLineCh:
+		case exit = <-exitCh:
 		case <-urlCh:
+			exit.requested = true
 		}
-		return nil, exit
+		exit.err = err
+		return nil, &exit
 	case <-time.After(startupTimeout):
 		step.Fail()
 		_ = kill()
-		return nil, fmt.Errorf("cloudflared did not report a tunnel URL within %s", startupTimeout)
+		return nil, hinted{fmt.Errorf("cloudflared did not report a tunnel URL within %s", startupTimeout), retryLaterHint}
 	}
 }
 
