@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -1018,14 +1020,16 @@ func writeFunctionProject(t *testing.T, dir, id string) string {
 }
 
 // An unregistered local function id with a generated version is committed to that id, not name-matched.
+// The registered function of the same name leaves the app with a warning, and a new function is created rather than paired with it.
 func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 	for _, isDev := range []bool{false, true} {
 		t.Run(map[bool]string{false: "deploy", true: "dev"}[isDev], func(t *testing.T) {
 			var mu sync.Mutex
 			var calls []string
 			var genQuery map[string][]string
-			var commitFields map[string]string
-			var finalExt map[string]any
+			var commits []map[string]string
+			var created []string
+			var finalFns []string
 			record := func(s string) { mu.Lock(); calls = append(calls, s); mu.Unlock() }
 
 			mux := http.NewServeMux()
@@ -1058,12 +1062,20 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 			})
 			mux.HandleFunc("/openapi/2025-06/functions/commit", func(w http.ResponseWriter, r *http.Request) {
 				record("functions/commit")
-				commitFields, _ = parseFunctionForm(t, r)
+				f, _ := parseFunctionForm(t, r)
+				mu.Lock()
+				commits = append(commits, f)
+				mu.Unlock()
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"fn_local","version":"2.0.1","version_id":"fv9"}}`))
+				_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"` + f["function_id"] + `","version":"2.0.1","version_id":"fv9"}}`))
 			})
 			mux.HandleFunc("/openapi/2025-06/functions/create", func(w http.ResponseWriter, r *http.Request) {
-				t.Error("an adopted function must not be created")
+				f, _ := parseFunctionForm(t, r)
+				mu.Lock()
+				created = append(created, f["name"])
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"code":"SUCCESS","data":{"function_id":"fn_new","version":"1.0.0","version_id":"fv1"}}`))
 			})
 			final := func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
@@ -1073,7 +1085,7 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 				exts, _ := app["extensions"].([]any)
 				for _, e := range exts {
 					if m, _ := e.(map[string]any); m["extension_type"] == "function" {
-						finalExt = m
+						finalFns = append(finalFns, fmt.Sprintf("%v@%v", m["extension_id"], m["extension_version"]))
 					}
 				}
 				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"version": "0.0.5"}})
@@ -1087,15 +1099,26 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 			root := writeFunctionProject(t, "fn", "fn_local")
 			tomlPath := filepath.Join(root, "extensions", "fn", "shoplazza.extension.toml")
 			before, _ := os.ReadFile(tomlPath)
+			if err := os.MkdirAll(filepath.Join(root, "extensions", "fn2", "src"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "extensions", "fn2", "src", "index.js"), []byte("export default function(i){return i}"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "extensions", "fn2", "shoplazza.extension.toml"), []byte("name = \"fn2\"\ntype = \"function\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
 			store := client.New(srv.URL)
 			store.SetBearerToken("store-tok")
+			var warn bytes.Buffer
 			deps := DeployDeps{
 				Dashboard: NewDashboard(client.New(srv.URL), "ptok"),
 				Store:     store, Partner: newFunctionPartner(t, srv.URL), HTTPClient: srv.Client(),
-				PartnerID: "p1", ClientID: "cid_1", StoreID: "365580", ProjectRoot: root,
+				PartnerID: "p1", ClientID: "cid_1", StoreID: "365580", ProjectRoot: root, Warn: &warn,
 				Locals: []LocalExt{
 					{Dir: "fn", Name: "fn", Type: "function", Version: "1.0.0", ExtensionID: "fn_local"},
 					{Dir: "co", Name: "co", Type: "checkout", Version: "1.0.1", ExtensionID: "co_reg"},
+					{Dir: "fn2", Name: "fn2", Type: "function", Version: "1.0.0"},
 				},
 				BuildArtifact: func(ctx context.Context, l LocalExt) (string, *output.ExitError) {
 					p := filepath.Join(t.TempDir(), l.Dir+".bin")
@@ -1121,11 +1144,18 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 			if len(calls) == 0 || calls[0] != "generate" {
 				t.Fatalf("calls = %v, want version/generate first", calls)
 			}
-			if commitFields["function_id"] != "fn_local" || commitFields["version"] != "2.0.1" {
-				t.Fatalf("functions/commit fields = %v, want function_id fn_local version 2.0.1", commitFields)
+			if len(commits) != 1 || commits[0]["function_id"] != "fn_local" || commits[0]["version"] != "2.0.1" {
+				t.Fatalf("functions/commit = %v, want one commit to fn_local version 2.0.1", commits)
 			}
-			if finalExt["extension_id"] != "fn_local" || finalExt["extension_version"] != "2.0.1" {
-				t.Fatalf("payload function ext = %v, want fn_local@2.0.1", finalExt)
+			if strings.Join(created, ",") != "fn2" {
+				t.Fatalf("created = %v, want only fn2", created)
+			}
+			sort.Strings(finalFns)
+			if strings.Join(finalFns, ",") != "fn_local@2.0.1,fn_new@1.0.0" {
+				t.Fatalf("payload functions = %v, want fn_local@2.0.1 and fn_new@1.0.0 without fn_reg", finalFns)
+			}
+			if w := warn.String(); !strings.Contains(w, "extensions/fn") || !strings.Contains(w, "fn_local") || !strings.Contains(w, "fn_reg") {
+				t.Fatalf("warning = %q, want the directory, the adopted id and the registered function that leaves the app", w)
 			}
 			after, _ := os.ReadFile(tomlPath)
 			if string(after) != string(before) {

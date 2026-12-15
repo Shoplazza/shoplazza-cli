@@ -26,6 +26,8 @@ type LocalExt struct {
 type Pair struct {
 	Local  LocalExt
 	Remote *Extension
+	// Replaces is the registered function of the same (name, type) that an adopted function takes out of the app.
+	Replaces *Extension
 }
 
 // Diff matches local extensions to remote extension_versions deterministically
@@ -139,26 +141,41 @@ func localFunctionIDs(locals []LocalExt) []string {
 	return ids
 }
 
-// matchLocals keeps an unregistered function id that has a generated version
-// and Diffs the rest; one that got no version pairs only by name.
+// matchLocals keeps an unregistered function id that has a generated version,
+// holding back the registered function of the same name, and Diffs the rest;
+// one that got no version pairs only by name.
 func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]string) ([]Pair, *output.ExitError) {
 	registered := make(map[string]bool, len(remotes))
 	for _, r := range remotes {
 		registered[r.ExtensionID] = true
 	}
 	adopted := make([]bool, len(locals))
+	adoptedByName := map[[2]string]int{}
+	restIDs := map[string]bool{}
 	rest := make([]LocalExt, 0, len(locals))
 	var nameOnly []bool
 	for i, l := range locals {
 		unregistered := l.Type == "function" && l.ExtensionID != "" && !registered[l.ExtensionID]
 		if unregistered && newVers[l.ExtensionID] != "" {
 			adopted[i] = true
+			adoptedByName[[2]string{l.Type, l.Name}] = i
 			continue
 		}
 		rest = append(rest, l)
 		nameOnly = append(nameOnly, unregistered)
+		restIDs[l.ExtensionID] = true
 	}
-	diffed, ex := diff(rest, remotes, nameOnly)
+	replaces := make([]*Extension, len(locals))
+	free := make([]Extension, 0, len(remotes))
+	for j := range remotes {
+		r := &remotes[j]
+		if i, ok := adoptedByName[[2]string{r.ExtensionType, r.ExtensionName}]; ok && replaces[i] == nil && !restIDs[r.ExtensionID] {
+			replaces[i] = r
+			continue
+		}
+		free = append(free, *r)
+	}
+	diffed, ex := diff(rest, free, nameOnly)
 	if ex != nil {
 		return nil, ex
 	}
@@ -166,7 +183,7 @@ func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]stri
 	k := 0
 	for i, l := range locals {
 		if adopted[i] {
-			pairs = append(pairs, Pair{Local: l})
+			pairs = append(pairs, Pair{Local: l, Replaces: replaces[i]})
 			continue
 		}
 		pairs = append(pairs, diffed[k])

@@ -102,6 +102,11 @@ func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
 	}
 	for _, p := range pairs {
 		l := p.Local
+		if p.Replaces != nil {
+			fmt.Fprintf(w, "warning: extensions/%s: function %s is adopted into this app and replaces the registered function %q (%s) of the same name, which leaves the app\n",
+				l.Dir, l.ExtensionID, p.Replaces.ExtensionName, p.Replaces.ExtensionID)
+			continue
+		}
 		if l.Type != "function" || l.ExtensionID == "" || newVers[l.ExtensionID] != "" ||
 			(p.Remote != nil && p.Remote.ExtensionID == l.ExtensionID) {
 			continue
