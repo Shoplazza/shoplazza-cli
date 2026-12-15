@@ -10,7 +10,7 @@
 - When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
 
 ### Fixed
-- `app deploy` and `app dev` stop before any request when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.
+- `app deploy` and `app dev` stop before building or uploading anything when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.
 - `app deploy` and `app dev` reject a function whose `metafields_query` is longer than 2048 characters once serialized. Before, it was saved cut off.
 - Declining a confirmation prompt no longer prints `Error: exit 130`. The exit code is still 130.
 - `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits after requesting a quick tunnel without printing its URL, and the error ends with cloudflared's last output line (such as `quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`). When cloudflared exits before that request, for example on a broken cloudflared config file, `app dev` fails at once.
