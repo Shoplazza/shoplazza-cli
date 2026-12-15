@@ -266,6 +266,7 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 			"missing_required_field", "discount.discount_info.display_name"},
 		{[]string{"products", "create", "--data", `{"product":{"title":"t","images":[{}]}}`, "--dry-run"},
 			"missing_required_field", "product.images[0].src"},
+		{[]string{"shop", "blogs", "create", "--data", `{"blog":{"Title":"t"}}`, "--dry-run"}, "unknown_field", "blog.Title"},
 		{[]string{"discounts", "list", "--params", `{"per_page":5}`}, "unknown_param", "per_page"},
 		{[]string{"orders", "get", "--params", `{"id":"o1"}`, "--dry-run"}, "unknown_param", "id"},
 		{[]string{"customers", "addresses", "get", "--params", `{}`}, "missing_required_param", "customer_id"},
