@@ -8,6 +8,10 @@
 - When a function's `id` does not belong to this app, `app deploy` and `app dev` update the app's function of the same name or create a new one, and never update one with a different name. They print a warning that says which, and write the new id to the config.
 - `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
 - When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
+- The API spec built into the CLI is refreshed: parameter descriptions state their limits, defaults and accepted date formats, and stock quantities are 64-bit. `products collections get-async-task` no longer has `task_type`.
+
+### Removed
+- `discounts coupons create` / `get` / `update`, as these endpoints are no longer part of the public API. Discount codes (`discounts +percent-code` and the other `+*-code` shortcuts) are unaffected.
 
 ### Fixed
 - `app deploy` and `app dev` stop before building or uploading anything when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.

@@ -26,7 +26,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 | Domain | Capabilities |
 |--------|-------------|
 | 🛍️ Products | Catalog, variants, inventory, collections, images, gift cards, reviews, locations, suppliers & procurement |
-| 🏷️ Discounts | Automatic and code discounts, flash sales, coupon campaigns |
+| 🏷️ Discounts | Automatic and code discounts, flash sales |
 | 📦 Orders | Orders, fulfillment, refunds, transactions, risk, post-sales, shipping zones, tracking carriers |
 | 👤 Customers | Customer profiles, addresses, marketing subscription |
 | 🏪 Shop | Shop info, blogs & articles, pages, menus, files, metafields, markets, languages, redirects, carrier services, analytics |
@@ -356,7 +356,7 @@ npx skills remove --global shoplazza-billing shoplazza-common shoplazza-customer
 | `shoplazza-products` | Products, variants, inventory, collections, images, reviews, gift cards, locations, suppliers |
 | `shoplazza-orders` | Orders, fulfillments, refunds, transactions, risk, post-sales, shipping zones |
 | `shoplazza-customers` | Customers and their addresses |
-| `shoplazza-discounts` | Automatic and code discounts, coupon campaigns |
+| `shoplazza-discounts` | Automatic and code discounts |
 | `shoplazza-shop` | Shop info, blogs & articles, pages, files, metafields, markets, languages, redirects, carrier services, analytics |
 | `shoplazza-themes` | Store themes: page & card editing, theme settings, app embeds, custom templates, AI blocks, market & versions |
 | `shoplazza-billing` | Application charges (one-time, recurring, usage-based) |
