@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -54,12 +55,17 @@ func (n *Ngrok) reservedDomain() string {
 // the "started tunnel" record. Verified against ngrok v3.39.6.
 func (n *Ngrok) Start(ctx context.Context, port int) (*Tunnel, error) {
 	token := n.authToken()
-	if token == "" {
-		return nil, fmt.Errorf("NGROK_AUTHTOKEN is not set; ngrok fallback unavailable")
-	}
-	bin, err := exec.LookPath("ngrok")
-	if err != nil {
-		return nil, fmt.Errorf("ngrok CLI not found on PATH; ngrok fallback unavailable")
+	bin, lookErr := exec.LookPath("ngrok")
+	switch {
+	case token == "" && lookErr != nil:
+		return nil, hinted{errors.New("NGROK_AUTHTOKEN is not set; ngrok fallback unavailable"),
+			"install the ngrok CLI and pass --ngrok-authtoken <token> to use ngrok"}
+	case token == "":
+		return nil, hinted{errors.New("NGROK_AUTHTOKEN is not set; ngrok fallback unavailable"),
+			"pass --ngrok-authtoken <token> to use ngrok"}
+	case lookErr != nil:
+		return nil, hinted{errors.New("ngrok CLI not found on PATH; ngrok fallback unavailable"),
+			"install the ngrok CLI to use ngrok"}
 	}
 
 	args := []string{"http", strconv.Itoa(port), "--log=stdout", "--log-format=json"}
