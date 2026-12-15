@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.10 - 2026-12-15
 
 ### Changed
 - `app function release` no longer publishes: it sends no request and fails with a validation error (exit code 2) that points to `shoplazza app deploy`, which publishes the app's functions together with its other extensions. The command is still listed in the help and still accepts its old flags. Scripts that call it need to switch to `app deploy`.
