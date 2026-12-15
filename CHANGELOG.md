@@ -3,10 +3,16 @@
 ## Unreleased
 
 ### Changed
+- `app function release` no longer publishes: it sends no request and fails with a validation error (exit code 2) that points to `shoplazza app deploy`, which publishes the app's functions together with its other extensions. The command is still listed in the help and still accepts its old flags. Scripts that call it need to switch to `app deploy`.
+- `app deploy` and `app dev` keep the `id` in a function's config when that function was created under this app but is not in its current version, and upload the new version to it. Before, they updated the app's function of the same name or created another one, and replaced the id in the config. If the app has another function of the same name, that one leaves the app, and a warning names both ids.
+- When a function's `id` does not belong to this app, `app deploy` and `app dev` update the app's function of the same name or create a new one, and never update one with a different name. They print a warning that says which, and write the new id to the config.
 - `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
 - When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
 
 ### Fixed
+- `app deploy` and `app dev` stop before any request when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.
+- `app deploy` and `app dev` reject a function whose `metafields_query` is longer than 2048 characters once serialized. Before, it was saved cut off.
+- Declining a confirmation prompt no longer prints `Error: exit 130`. The exit code is still 130.
 - `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits after requesting a quick tunnel without printing its URL, and the error ends with cloudflared's last output line (such as `quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`). When cloudflared exits before that request, for example on a broken cloudflared config file, `app dev` fails at once.
 - When every tunnel fails, the hint lists only the steps that apply: retrying later or from another network when the cloudflared download or tunnel request failed, and installing the ngrok CLI or passing `--ngrok-authtoken` for whichever of the two ngrok lacks. Pressing Ctrl+C gives no hint.
 
