@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
@@ -161,5 +162,51 @@ func TestDashboard_UpdateApp_PatchesGivenKeysOnly(t *testing.T) {
 	}
 	if out.AppURL != "https://n.dev/auth" || out.RedirectURL != "https://old.dev/cb" || out.PartnerID != "p1" {
 		t.Fatalf("out = %+v", out)
+	}
+}
+
+func TestDashboard_GenerateVersion_Query(t *testing.T) {
+	cases := []struct {
+		name        string
+		isDev       string
+		storeID     string
+		functionIDs []string
+		want        map[string][]string
+	}{
+		{"deploy", "", "365580", []string{"fn1", "fn2"},
+			map[string][]string{"store_id": {"365580"}, "function_ids": {"fn1", "fn2"}}},
+		{"dev", "1", "365580", nil,
+			map[string][]string{"is_dev": {"1"}, "store_id": {"365580"}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got map[string][]string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/cli/v2/partners/p1/apps/cid_1/version/generate" {
+					t.Errorf("path = %s", r.URL.Path)
+				}
+				got = r.URL.Query()
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{
+					"app_version": "", "extensions": []any{map[string]any{"extension_id": "fn1", "extension_version": "1.0.6"}}}})
+			}))
+			defer srv.Close()
+
+			d := NewDashboard(client.New(srv.URL), "ptok")
+			out, err := d.GenerateVersion(context.Background(), "p1", "cid_1", tc.isDev, tc.storeID, tc.functionIDs)
+			if err != nil {
+				t.Fatalf("GenerateVersion: %v", err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("query = %v, want %v", got, tc.want)
+			}
+			for k, v := range tc.want {
+				if strings.Join(got[k], ",") != strings.Join(v, ",") {
+					t.Fatalf("query[%s] = %v, want %v (full %v)", k, got[k], v, got)
+				}
+			}
+			if len(out.Extensions) != 1 || out.Extensions[0].ExtensionVersion != "1.0.6" {
+				t.Fatalf("extensions = %+v", out.Extensions)
+			}
+		})
 	}
 }

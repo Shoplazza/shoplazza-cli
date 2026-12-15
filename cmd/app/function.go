@@ -1,15 +1,11 @@
 package appcmd
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app/project"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/extbuild/javy"
@@ -22,14 +18,13 @@ import (
 func newCmdFunction(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "function",
-		Short: "Create, compile, release and list app function extensions",
+		Short: "Compile and list app function extensions",
 		Long: `Manage function (cart_transform) extensions of the current app.
 
 These commands operate on a function extension under the app project's
 extensions/<name>/ directory and use the current app's token.
 
-  Whole-app publish:   shoplazza app deploy
-  Single function:     shoplazza app function release --extension <name>`,
+  Publish:   shoplazza app deploy`,
 	}
 	cmd.AddCommand(
 		newCmdFunctionCompile(f),
@@ -39,7 +34,7 @@ extensions/<name>/ directory and use the current app's token.
 	return cmd
 }
 
-// requireExtensionName gates the --name flag (compile and release): required, and
+// requireExtensionName gates the --name flag of compile: required, and
 // a bare directory name — it is joined under extensions/, so a path like "../x"
 // would escape the project tree.
 func requireExtensionName(name string) error {
@@ -52,25 +47,6 @@ func requireExtensionName(name string) error {
 		return output.ErrValidation("invalid --name %q: must be a bare directory name under extensions/, without path separators", name)
 	}
 	return nil
-}
-
-// nextPatchVersion bumps the last dotted numeric component of v ("1.0.0" →
-// "1.0.1"). The 2025-06 /functions/commit requires a version strictly greater
-// than the function's current one; the recorded version (written back from the
-// previous create/commit) is the current one, so the next release publishes
-// current+1. An empty or non-numeric version falls back to "1.0.0".
-func nextPatchVersion(v string) string {
-	parts := strings.Split(v, ".")
-	if v == "" || len(parts) == 0 {
-		return "1.0.0"
-	}
-	last := parts[len(parts)-1]
-	n, err := strconv.Atoi(last)
-	if err != nil {
-		return "1.0.0"
-	}
-	parts[len(parts)-1] = strconv.Itoa(n + 1)
-	return strings.Join(parts, ".")
 }
 
 func newCmdFunctionCompile(f *cmdutil.Factory) *cobra.Command {
@@ -133,156 +109,21 @@ func newCmdFunctionCompile(f *cmdutil.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
 	return cmd
 }
-func newCmdFunctionRelease(f *cmdutil.Factory) *cobra.Command {
-	var name, clientID, path string
-	var debug bool
-	cmd := &cobra.Command{
+func newCmdFunctionRelease(_ *cmdutil.Factory) *cobra.Command {
+	return &cobra.Command{
 		Use:   "release",
-		Short: "Compile + create/commit a single function extension (does not touch theme/checkout)",
-		Long:  "Publishes ONE function extension. For a whole-app publish use `shoplazza app deploy`.",
-		Example: `  # Release one function extension to the active app
-  shoplazza app function release --name my-function`,
-		Args: cobra.NoArgs,
-		// Login is checked in RunE, AFTER --name, so a missing/invalid name fails
-		// with a validation error regardless of auth state (and a human can be
-		// prompted for it) rather than being forced through the login gate first.
-		RunE: func(cmd *cobra.Command, _ []string) (err error) {
-			if err := cmdutil.ResolveFlags(cmd, f,
-				cmdutil.PromptField{Flag: "name", Title: "Function extension (directory under extensions/)", Picker: localFunctionOptions},
-			); err != nil {
-				return err
-			}
-			if err := requireExtensionName(name); err != nil {
-				return err
-			}
-			if err := requireLogin(cmd.Context(), f); err != nil {
-				return err
-			}
-			ctx := cmd.Context()
-			// Live elapsed timer per phase on a TTY (output.Progress) — release does
-			// several blocking network calls plus a WASM compile. The deferred Fail
-			// marks whichever phase is in flight if we return early, so each error path
-			// doesn't need its own Fail(). Progress → stderr; result JSON → stdout.
-			prog := output.NewProgress(cmd.ErrOrStderr())
-			var step *output.Step
-			defer func() {
-				if err != nil && step != nil {
-					step.Fail()
-				}
-			}()
-
-			p, err := openProject(path)
-			if err != nil {
-				return err
-			}
-			cfg, ex := activeAppConfig(cmd, p)
-			if ex != nil {
-				return ex
-			}
-			// Build the Dashboard client up front: ensurePartnerID resolves the
-			// partner live from /info for v1-created projects that don't persist it.
-			d, err := dashboardClient(ctx, f)
-			if err != nil {
-				return err
-			}
-			// partner_id comes from the active config; --client-id may override the
-			// app this release targets (partner still read from config).
-			cid := cfg.ClientID
-			if clientID != "" {
-				cid = clientID
-			}
-			pid, ex := ensurePartnerID(ctx, d, cfg)
-			if ex != nil {
-				return ex
-			}
-
-			// Locate the target function locally. Its toml `id` decides create vs
-			// commit: present → commit THAT function_id (reuses the id, publishes a
-			// new version); absent → create. Functions live in the partner-openapi
-			// /functions store, NOT the Dashboard extension_versions system — so
-			// there is deliberately NO GetExtensionVersions / GenerateVersion /
-			// store-id step here (that machinery is for `app deploy` and never
-			// tracks these functions).
-			locals, scanErr := app.ScanLocalExtensions(p.Root)
-			if scanErr != nil {
-				return scanErr
-			}
-			var target *app.LocalExt
-			for i := range locals {
-				if locals[i].Dir == name {
-					target = &locals[i]
-					break
-				}
-			}
-			if target == nil || target.Type != "function" {
-				return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
-					fmt.Sprintf("no function extension %q under extensions/", name),
-					"run 'shoplazza app function list' to see function extensions, or 'shoplazza app extension create --type function --name "+name+"' to scaffold one")
-			}
-
-			step = prog.Begin("[release] resolving app config")
-			appCfg, err := d.GetAppConfig(ctx, pid, cid)
-			if err != nil {
-				return apiError(err)
-			}
-			partnerClient, err := partnerOpenapiClient(ctx, f, cid, appCfg.ClientSecret, appCfg.PartnerID, f.AuthClient.BaseURL)
-			if err != nil {
-				return err
-			}
-			step.Done()
-
-			step = prog.Begin("[release] compiling " + name + " to WASM")
-			javyPath, jErr := javy.Ensure(ctx)
-			if jErr != nil {
-				return jErr
-			}
-			entry := filepath.Join(p.Root, project.ExtensionsDir, name, "src", "index.js")
-			wasm, bErr := javy.Build(ctx, javyPath, entry, filepath.Join(p.Root, "app-deploy"), name)
-			if bErr != nil {
-				return bErr
-			}
-			step.Done()
-
-			// Commit when the function_id is already recorded locally; else create.
-			// The 2025-06 /functions/commit requires the NEXT version (greater than the
-			// function's current one — it 400s "Version not match" otherwise), so bump
-			// the patch of the recorded version. The backend returns the authoritative
-			// version, which we write back for the next bump.
-			// NOTE: metafields_query is registered only via `app deploy`;
-			// single-function `release` does not update it, so a declaration change
-			// here is not propagated until the next full deploy.
-			ext := app.Extension{ExtensionName: target.Name, ExtensionType: "function"}
-			if target.ExtensionID != "" {
-				ext.ExtensionID = target.ExtensionID
-				ext.ExtensionVersion = nextPatchVersion(target.Version)
-			}
-
-			step = prog.Begin("[release] publishing " + name + " to app")
-			res, uErr := app.UpsertFunction(ctx, ext, partnerClient, entry, wasm)
-			if uErr != nil {
-				return uErr
-			}
-			// Write back id/version to the extension toml (cache, NOT truth source).
-			if wErr := app.WriteBackExtensionVersion(p.Root, name, res.ExtensionID, res.ExtensionVersion); wErr != nil {
-				return output.ErrInternal("release succeeded but failed to update local toml: %v", wErr)
-			}
-			step.Done()
-			step = nil // success past the last phase — don't let a print error fail it
-
-			return output.PrintAPISuccess(cmd.OutOrStdout(), map[string]any{
-				"extension":  target.Name,
-				"id":         res.ExtensionID,
-				"version":    res.ExtensionVersion,
-				"version_id": res.ExtensionVersionID,
-			}, cmdutil.GetFormat(cmd), "")
+		Short: "Removed: publish function extensions with `shoplazza app deploy`",
+		Long: `This command no longer publishes. Function extensions are published together
+with the rest of the app by ` + "`shoplazza app deploy`" + `, which also takes over a function
+created under this app by an older CLI.`,
+		Args:               cobra.ArbitraryArgs,
+		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+		RunE: func(*cobra.Command, []string) error {
+			return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+				"'shoplazza app function release' has been removed",
+				"run 'shoplazza app deploy' to publish the function together with the rest of the app")
 		},
 	}
-	cmd.Flags().StringVar(&name, "name", "", "Function extension name under extensions/ (required)")
-	cmd.Flags().StringVar(&clientID, "client-id", "", "App client_id (defaults to active config; partner_id is always read from the active config, so overriding to an app under a different partner will 404)")
-	cmd.Flags().StringVar(&path, "path", ".", "Project root")
-	cmd.Flags().String("config", "", "App config to release under (name segment; overrides the active config for this run only, not persisted)")
-	cmd.Flags().BoolVar(&debug, "debug", false, "(reserved; javy build is not debug-aware)")
-	return cmd
 }
 
 // extractFunctions drills the GET /openapi/2024-07/functions envelope. The

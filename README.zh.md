@@ -177,9 +177,8 @@ shoplazza app config link --client-id <id>      # 关联已有 App
 shoplazza app config push                       # 把 [dashboard]（name / app_url / redirect_url / embed）推送到 Partner 后台
 shoplazza app dev --write-urls                  # 同时把隧道 URL 写入 [dashboard]，随后用 app config push 同步
 
-# Function 扩展（单独编译/发布）
+# Function 扩展（单独编译；发布用 app deploy）
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
 shoplazza app function list
 ```
 
