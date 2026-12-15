@@ -1137,8 +1137,10 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 // FunctionNotAdoptable fails as an api error before any match or upsert.
 func TestDeploy_FunctionNotAdoptable(t *testing.T) {
 	var upserted bool
+	generates := 0
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
+		generates++
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"code":"FunctionNotAdoptable","message":"function fn_other does not belong to this app"}`))
@@ -1185,5 +1187,25 @@ func TestDeploy_FunctionNotAdoptable(t *testing.T) {
 	}
 	if upserted {
 		t.Fatal("no upsert may run after FunctionNotAdoptable")
+	}
+
+	// A copied extension directory that kept the original's id stops the deploy before any request.
+	deps.Locals = []LocalExt{
+		{Dir: "mine", Name: "mine", Type: "function", ExtensionID: "fn_mine"},
+		{Dir: "mine-copy", Name: "mine-copy", Type: "function", ExtensionID: "fn_mine"},
+	}
+	before := generates
+	_, ex = Deploy(context.Background(), deps)
+	if ex == nil || ex.Code != output.ExitValidation || ex.Detail == nil || ex.Detail.Type != output.TypeValidation {
+		t.Fatalf("Deploy with a duplicated id = %+v, want a validation error", ex)
+	}
+	if m := ex.Detail.Message; !strings.Contains(m, "extensions/mine and extensions/mine-copy") || !strings.Contains(m, "fn_mine") {
+		t.Fatalf("message = %q, want both directories and the id", m)
+	}
+	if !strings.Contains(ex.Detail.Hint, "delete the id") {
+		t.Fatalf("hint = %q, want it to say to delete the copied id", ex.Detail.Hint)
+	}
+	if generates != before || upserted {
+		t.Fatal("deploy sent requests before rejecting the duplicated id")
 	}
 }

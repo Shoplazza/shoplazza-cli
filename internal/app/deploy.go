@@ -129,6 +129,19 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		maxRetry = 10
 	}
 
+	dirByID := make(map[string]string, len(deps.Locals))
+	for _, l := range deps.Locals {
+		if l.ExtensionID == "" {
+			continue
+		}
+		if first, ok := dirByID[l.ExtensionID]; ok {
+			return nil, "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+				fmt.Sprintf("extensions/%s and extensions/%s have the same extension id %s", first, l.Dir, l.ExtensionID),
+				"each extension needs its own id: delete the id from the copied extension's config")
+		}
+		dirByID[l.ExtensionID] = l.Dir
+	}
+
 	inputQueries := make(map[string]string)
 	for _, l := range deps.Locals {
 		if l.Type != "function" {
