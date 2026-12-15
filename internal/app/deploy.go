@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -42,6 +43,8 @@ type DeployDeps struct {
 	// Progress, when non-nil, reports the build/upload/upsert and report steps as
 	// live timed lines. nil disables reporting (the default for tests).
 	Progress *output.Progress
+	// Warn receives warnings; nil discards them.
+	Warn io.Writer
 }
 
 type DeployedExt struct {
@@ -91,6 +94,26 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 	}
 	depStep.Done()
 	return DeployResult{Version: appVersion, Extensions: deployed}, nil
+}
+
+func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
+	if w == nil {
+		return
+	}
+	for _, p := range pairs {
+		l := p.Local
+		if l.Type != "function" || l.ExtensionID == "" || newVers[l.ExtensionID] != "" ||
+			(p.Remote != nil && p.Remote.ExtensionID == l.ExtensionID) {
+			continue
+		}
+		if p.Remote != nil {
+			fmt.Fprintf(w, "warning: extensions/%s: function %s could not be adopted into this app; updating the registered function %q (%s) instead, and the id in its config will change\n",
+				l.Dir, l.ExtensionID, p.Remote.ExtensionName, p.Remote.ExtensionID)
+			continue
+		}
+		fmt.Fprintf(w, "warning: extensions/%s: function %s could not be adopted into this app; creating a new function instead, and the id in its config will change\n",
+			l.Dir, l.ExtensionID)
+	}
 }
 
 // versionOrDefault returns "1.0.0" when v is empty. On a first deploy
@@ -162,7 +185,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals))
 	if err != nil {
 		genStep.Fail()
-		return nil, "", GenerateVersionError(err, deps.Locals)
+		return nil, "", apiOrInternal(err)
 	}
 	genStep.Done()
 	newVers := make(map[string]string, len(gen.Extensions))
@@ -185,6 +208,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	if dx != nil {
 		return nil, "", dx
 	}
+	warnUnadopted(deps.Warn, pairs, newVers)
 
 	httpc := deps.HTTPClient
 	if httpc == nil {

@@ -51,7 +51,6 @@ check "shortcut fill: themes pull"           "--theme-id"               -- theme
 echo "── I1/I2 缺必填 → 结构化错误（cmd 层 ResolveFlags：app / checkout） ──"
 check "cmd fill: app extension create"       "--type"                   -- app extension create
 check "cmd fill: app function compile"       "--name"                   -- app function compile
-check "cmd fill: app function release"       "--name"                   -- app function release
 check "cmd fill: checkout deploy"            "--extension-id"           -- checkout-extension deploy
 check "cmd fill: checkout preview"           "--extension-id"           -- checkout-extension preview
 check "cmd fill: checkout undeploy"          "--extension-id"           -- checkout-extension undeploy

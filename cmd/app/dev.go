@@ -197,6 +197,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				Locals:      locals,
 				IsDev:       true,
 				Progress:    prog,
+				Warn:        warnWriter(f),
 				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
 					return app.BuildArtifactFor(ctx, p.Root, l, debug)
 				},
