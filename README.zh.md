@@ -26,7 +26,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 | 业务域 | 能力 |
 |--------|------|
 | 🛍️ 商品 | 商品目录、变体、库存、合集、图片、礼品卡、买家评价、仓库、供应商与采购 |
-| 🏷️ 折扣 | 自动折扣与代码折扣、限时秒杀、优惠券活动 |
+| 🏷️ 折扣 | 自动折扣与代码折扣、限时秒杀 |
 | 📦 订单 | 订单、发货、退款、支付流水、风控、售后、运费区域、物流承运商 |
 | 👤 客户 | 客户资料、收货地址、营销订阅 |
 | 🏪 店铺 | 店铺信息、博客与文章、自定义页面、菜单、文件、metafields、市场、多语言、URL 重定向、实时运费承运商、数据分析 |
@@ -177,9 +177,8 @@ shoplazza app config link --client-id <id>      # 关联已有 App
 shoplazza app config push                       # 把 [dashboard]（name / app_url / redirect_url / embed）推送到 Partner 后台
 shoplazza app dev --write-urls                  # 同时把隧道 URL 写入 [dashboard]，随后用 app config push 同步
 
-# Function 扩展（单独编译/发布）
+# Function 扩展（单独编译；发布用 app deploy）
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
 shoplazza app function list
 ```
 
@@ -352,7 +351,7 @@ npx skills remove --global shoplazza-billing shoplazza-common shoplazza-customer
 | `shoplazza-products` | 商品、变体、库存、合集、图片、买家评价、礼品卡、仓库、供应商 |
 | `shoplazza-orders` | 订单、发货、退款、交易、风控、售后、运费区域 |
 | `shoplazza-customers` | 客户及其地址 |
-| `shoplazza-discounts` | 自动折扣与折扣码、优惠券活动 |
+| `shoplazza-discounts` | 自动折扣与折扣码 |
 | `shoplazza-shop` | 店铺信息、博客与文章、自定义页面、文件、metafields、市场、多语言、URL 重定向、实时运费承运商、数据分析 |
 | `shoplazza-themes` | 店铺主题：页面与卡片装修、主题设置、App 嵌入、自定义模板、AI 卡片、主题市场与版本 |
 | `shoplazza-billing` | 应用计费（一次性、订阅、按量） |

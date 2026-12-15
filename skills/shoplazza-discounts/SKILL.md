@@ -1,6 +1,6 @@
 ---
 name: shoplazza-discounts
-description: Use when the user wants to manage discount activities on a shoplazza store through the CLI — promotional campaigns, coupon codes, flash sales, buy-X-get-Y offers, rebates / tiered satisfy-N-get-M discounts, free-shipping codes, M-for-N (Nth-item-off) discounts, discount stacking / combination rules, or coupon (voucher) campaigns. Triggers include 满减 / 折扣码 / 优惠码 / 闪购 / 满X减Y. NOT gift cards (redeemable store credit → shoplazza-products `gift-cards`). NOT showing a sale inside a theme card / 首页促销卡片 (→ shoplazza-themes).
+description: Use when the user wants to manage discount activities on a shoplazza store through the CLI — promotional campaigns, coupon codes, flash sales, buy-X-get-Y offers, rebates / tiered satisfy-N-get-M discounts, free-shipping codes, M-for-N (Nth-item-off) discounts, or discount stacking / combination rules. Triggers include 满减 / 折扣码 / 优惠码 / 闪购 / 满X减Y. NOT gift cards (redeemable store credit → shoplazza-products `gift-cards`). NOT showing a sale inside a theme card / 首页促销卡片 (→ shoplazza-themes).
 ---
 
 # shoplazza CLI — discounts module
@@ -12,9 +12,8 @@ and the safety protocol. This file covers only the discounts domain and never re
 
 ## Overview
 
-The `discounts` module manages discount activities (automatic ones, and code-based ones) plus
-coupon (voucher) campaigns. All three access tiers apply (tier-selection rule is in
-shoplazza-common — prefer `+shortcut`).
+The `discounts` module manages discount activities (automatic ones, and code-based ones). All
+three access tiers apply (tier-selection rule is in shoplazza-common — prefer `+shortcut`).
 
 There is **no `+update`, `+cancel`, or `+restart` shortcut** — those lifecycle ops are spec leaves.
 
@@ -42,7 +41,6 @@ and `shoplazza schema discounts.<cmd>`, not this table.
 | Update an automatic discount | `discounts update-automatic --discount-id <id> --data '<body>'` |
 | Update a non-automatic (code) discount | `discounts update-non-automatic --discount-id <id> --data '<body>'` |
 | Change which discount types existing discounts stack with | `discounts combine --data '{"ids":["<id>"],"discount_combines":["order","product"]}'` |
-| Coupon campaigns (vouchers) | `discounts coupons {create,get,update}` |
 
 ## Acting on a request
 
@@ -285,13 +283,9 @@ Reads like discounts, actually belongs elsewhere:
 | 礼品卡 / 储值卡 / gift card (redeemable as store credit at checkout) | `shoplazza-products` | `products gift-cards` |
 | 首页限时促销卡片展示某个活动 / show a flash sale in a theme card | `shoplazza-themes` (creating the flash sale itself stays HERE) | `themes +edit` |
 
-**Coupon (voucher) vs discount code — both live in this module, don't confuse them:**
-- **Discount codes** (the `+*-code` shortcuts): public codes shoppers type at checkout.
-- **Coupons** (`discounts coupons …`): vouchers assigned to specific customers, distributed by
-  marketing campaigns.
-
-Default to the `+*-code` shortcuts. Only reach for `coupons` when the user explicitly says
-"coupon campaign", "voucher", "assign to customer", or similar.
+**"Coupon" means a discount code here:** the `+*-code` shortcuts create public codes shoppers type
+at checkout. The CLI has no command for vouchers assigned to specific customers; when the user
+asks for those, say so instead of creating a discount code.
 
 ## Permissions · Scope
 
@@ -301,7 +295,7 @@ in shoplazza-common → Authentication.
 | Operation | Needs | Grant |
 |---|---|---|
 | read (`get` / `get-by-code` / `list` / `+search`) | `read_price_rules` | `auth login --domain discounts` |
-| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine` / `coupons`) | `write_price_rules` | `auth login --domain discounts` |
+| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`) | `write_price_rules` | `auth login --domain discounts` |
 
 The discounts scopes are named `read_price_rules` / `write_price_rules` — there is no scope with
 "discount" in its name. Check `granted_scopes` in `shoplazza auth scopes` for those two;

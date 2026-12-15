@@ -34,6 +34,9 @@ func isHumanFormat(format string) bool {
 // hint and any request context, one per line. Message/hint fall back to the
 // error string when no structured Detail is present.
 func writeErrorHuman(w io.Writer, e *ExitError, color bool) {
+	if e.Detail == nil && e.Err == nil {
+		return
+	}
 	msg := e.Error()
 	hint, code := "", ""
 	var ctx *ErrorContext

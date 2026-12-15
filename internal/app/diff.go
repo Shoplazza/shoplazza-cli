@@ -26,6 +26,8 @@ type LocalExt struct {
 type Pair struct {
 	Local  LocalExt
 	Remote *Extension
+	// Replaces is the registered function of the same (name, type) that an adopted function takes out of the app.
+	Replaces *Extension
 }
 
 // Diff matches local extensions to remote extension_versions deterministically
@@ -37,6 +39,12 @@ type Pair struct {
 //
 // A local whose type has zero unmatched remotes is NEW (Remote == nil).
 func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
+	return diff(locals, remotes, make([]bool, len(locals)))
+}
+
+// diff is Diff where a local flagged nameOnly skips rules 3 and 4: unmatched
+// by id or (name, type), it is NEW.
+func diff(locals []LocalExt, remotes []Extension, nameOnly []bool) ([]Pair, *output.ExitError) {
 	pairs := make([]Pair, len(locals))
 	matched := make([]bool, len(locals))
 	usedRemote := make([]bool, len(remotes))
@@ -75,7 +83,7 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 	// Pass 3: single unmatched local of a type + single unmatched remote of that type.
 	localsByType := map[string][]int{}
 	for i := range locals {
-		if !matched[i] {
+		if !matched[i] && !nameOnly[i] {
 			localsByType[locals[i].Type] = append(localsByType[locals[i].Type], i)
 		}
 	}
@@ -97,7 +105,7 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 	// is ambiguous. A type with 0 remaining remotes => locals are NEW (Remote nil).
 	remainLocals := map[string][]string{}
 	for i := range locals {
-		if !matched[i] {
+		if !matched[i] && !nameOnly[i] {
 			remainLocals[locals[i].Type] = append(remainLocals[locals[i].Type], locals[i].Name)
 		}
 	}
@@ -119,6 +127,67 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 		return nil, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			"ambiguous extension match — "+strings.Join(ambig, "; "),
 			"rename local extensions to match the remote (name,type), or set extension_id to map explicitly")
+	}
+	return pairs, nil
+}
+
+func localFunctionIDs(locals []LocalExt) []string {
+	var ids []string
+	for _, l := range locals {
+		if l.Type == "function" && l.ExtensionID != "" {
+			ids = append(ids, l.ExtensionID)
+		}
+	}
+	return ids
+}
+
+// matchLocals keeps an unregistered function id that has a generated version,
+// holding back the registered function of the same name, and Diffs the rest;
+// one that got no version pairs only by name.
+func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]string) ([]Pair, *output.ExitError) {
+	registered := make(map[string]bool, len(remotes))
+	for _, r := range remotes {
+		registered[r.ExtensionID] = true
+	}
+	adopted := make([]bool, len(locals))
+	adoptedByName := map[[2]string]int{}
+	restIDs := map[string]bool{}
+	rest := make([]LocalExt, 0, len(locals))
+	var nameOnly []bool
+	for i, l := range locals {
+		unregistered := l.Type == "function" && l.ExtensionID != "" && !registered[l.ExtensionID]
+		if unregistered && newVers[l.ExtensionID] != "" {
+			adopted[i] = true
+			adoptedByName[[2]string{l.Type, l.Name}] = i
+			continue
+		}
+		rest = append(rest, l)
+		nameOnly = append(nameOnly, unregistered)
+		restIDs[l.ExtensionID] = true
+	}
+	replaces := make([]*Extension, len(locals))
+	free := make([]Extension, 0, len(remotes))
+	for j := range remotes {
+		r := &remotes[j]
+		if i, ok := adoptedByName[[2]string{r.ExtensionType, r.ExtensionName}]; ok && replaces[i] == nil && !restIDs[r.ExtensionID] {
+			replaces[i] = r
+			continue
+		}
+		free = append(free, *r)
+	}
+	diffed, ex := diff(rest, free, nameOnly)
+	if ex != nil {
+		return nil, ex
+	}
+	pairs := make([]Pair, 0, len(locals))
+	k := 0
+	for i, l := range locals {
+		if adopted[i] {
+			pairs = append(pairs, Pair{Local: l, Replaces: replaces[i]})
+			continue
+		}
+		pairs = append(pairs, diffed[k])
+		k++
 	}
 	return pairs, nil
 }
