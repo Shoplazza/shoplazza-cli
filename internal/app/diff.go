@@ -37,6 +37,12 @@ type Pair struct {
 //
 // A local whose type has zero unmatched remotes is NEW (Remote == nil).
 func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
+	return diff(locals, remotes, make([]bool, len(locals)))
+}
+
+// diff is Diff where a local flagged nameOnly skips rules 3 and 4: unmatched
+// by id or (name, type), it is NEW.
+func diff(locals []LocalExt, remotes []Extension, nameOnly []bool) ([]Pair, *output.ExitError) {
 	pairs := make([]Pair, len(locals))
 	matched := make([]bool, len(locals))
 	usedRemote := make([]bool, len(remotes))
@@ -75,7 +81,7 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 	// Pass 3: single unmatched local of a type + single unmatched remote of that type.
 	localsByType := map[string][]int{}
 	for i := range locals {
-		if !matched[i] {
+		if !matched[i] && !nameOnly[i] {
 			localsByType[locals[i].Type] = append(localsByType[locals[i].Type], i)
 		}
 	}
@@ -97,7 +103,7 @@ func Diff(locals []LocalExt, remotes []Extension) ([]Pair, *output.ExitError) {
 	// is ambiguous. A type with 0 remaining remotes => locals are NEW (Remote nil).
 	remainLocals := map[string][]string{}
 	for i := range locals {
-		if !matched[i] {
+		if !matched[i] && !nameOnly[i] {
 			remainLocals[locals[i].Type] = append(remainLocals[locals[i].Type], locals[i].Name)
 		}
 	}
@@ -133,7 +139,8 @@ func localFunctionIDs(locals []LocalExt) []string {
 	return ids
 }
 
-// matchLocals keeps an unregistered function id that has a generated version and Diffs the rest.
+// matchLocals keeps an unregistered function id that has a generated version
+// and Diffs the rest; one that got no version pairs only by name.
 func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]string) ([]Pair, *output.ExitError) {
 	registered := make(map[string]bool, len(remotes))
 	for _, r := range remotes {
@@ -141,14 +148,17 @@ func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]stri
 	}
 	adopted := make([]bool, len(locals))
 	rest := make([]LocalExt, 0, len(locals))
+	var nameOnly []bool
 	for i, l := range locals {
-		if l.Type == "function" && l.ExtensionID != "" && !registered[l.ExtensionID] && newVers[l.ExtensionID] != "" {
+		unregistered := l.Type == "function" && l.ExtensionID != "" && !registered[l.ExtensionID]
+		if unregistered && newVers[l.ExtensionID] != "" {
 			adopted[i] = true
 			continue
 		}
 		rest = append(rest, l)
+		nameOnly = append(nameOnly, unregistered)
 	}
-	diffed, ex := Diff(rest, remotes)
+	diffed, ex := diff(rest, remotes, nameOnly)
 	if ex != nil {
 		return nil, ex
 	}

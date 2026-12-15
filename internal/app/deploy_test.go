@@ -1136,8 +1136,8 @@ func TestBuildUploadUpsert_AdoptsUnregisteredLocalFunction(t *testing.T) {
 }
 
 // TestDeploy_UnadoptableFunctionID: a local function id that gets no version
-// (not one of this app's functions) is warned about and falls back to Diff:
-// it updates the registered function it pairs with, or is created, and the
+// (not one of this app's functions) is warned about and pairs only by name:
+// it updates the registered function of the same name, or is created, and the
 // returned id is written back. Duplicate local ids stop before any request.
 func TestDeploy_UnadoptableFunctionID(t *testing.T) {
 	var registered []any
@@ -1237,6 +1237,17 @@ func TestDeploy_UnadoptableFunctionID(t *testing.T) {
 	}
 	if w := warn.String(); !strings.Contains(w, "fn_other") || !strings.Contains(w, "new function") {
 		t.Fatalf("warning = %q, want it to say a new function is created", w)
+	}
+
+	registered = []any{map[string]any{"extension_id": "fn_reg", "extension_name": "other", "extension_type": "function"}}
+	partnerPaths = nil
+	warn.Reset()
+	writeToml()
+	if _, ex := Deploy(context.Background(), deps); ex != nil {
+		t.Fatalf("Deploy with only a differently named function registered: %v", ex)
+	}
+	if len(partnerPaths) != 1 || !strings.HasSuffix(partnerPaths[0], "/create") || tomlID() != "fn_new" {
+		t.Fatalf("partner calls = %v, toml id = %q, want a new function, not the registered %q", partnerPaths, tomlID(), "other")
 	}
 
 	// A copied extension directory that kept the original's id stops the deploy before any request.
