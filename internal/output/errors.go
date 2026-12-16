@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -105,6 +106,15 @@ func (e *ExitError) WithRequestID(id string) *ExitError {
 	}
 	e.Detail.Detail.RequestID = id
 	return e
+}
+
+// WithSentRequest names the request on a jq_failed_after_request error.
+func WithSentRequest(err error, method, path string, status int, requestID string) error {
+	var e *ExitError
+	if errors.As(err, &e) && e.Detail != nil && e.Detail.Subtype == SubtypeJQAfterRequest {
+		e.WithEndpoint(method, path).WithStatus(status).WithRequestID(requestID)
+	}
+	return err
 }
 
 // WithStatus attaches the HTTP status code to error.detail; no-op when 0.
@@ -221,32 +231,51 @@ func isLoginForbidden(code string) bool {
 }
 
 // ErrAPI creates an api-class ExitError from a non-2xx store API response: as
-// ErrHTTP, except that a login-class 403 (no code, or a login/scope code) is
-// reclassified to auth-class with a re-login hint. Any other 403 stays
-// api-class and shows the server's own hint. statusCode + requestID land in
-// error.detail for triage.
+// ErrHTTP, except that a 400 "Unauthorized" and a login-class 403 (no code, or
+// a login/scope code) are auth-class. Any other 403 stays api-class and shows
+// the server's own hint. statusCode + requestID land in error.detail for triage.
 func ErrAPI(statusCode int, body, requestID string) *ExitError {
-	if statusCode == 403 {
-		b := parseAPIErrorBody(body)
-		if !isLoginForbidden(b.Code) {
-			// The full set of 403 codes store APIs send is not known, so a
-			// business 403 without its own hint still points at access.
-			ex := ErrHTTP(statusCode, body, requestID)
-			if ex.Detail.Hint == "" {
-				ex.Detail.Hint = forbiddenAccessHint
-			}
-			return ex
+	b := parseAPIErrorBody(body)
+	switch {
+	case statusCode == 400 && b.Message == "Unauthorized":
+		return &ExitError{
+			Code: ExitAuth,
+			Detail: &ErrDetail{
+				Type:    TypeAuth,
+				Subtype: SubtypeInvalidToken,
+				Code:    b.Code,
+				Message: b.Message,
+				Hint:    "the store rejected the access token: run 'shoplazza auth login' to log in again, or set a valid SHOPLAZZA_ACCESS_TOKEN if you use one",
+				Detail:  newErrorContext(statusCode, requestID),
+			},
 		}
-		msg := b.Message
-		if msg == "" {
-			msg = "forbidden — your access token lacks the required scope"
+	case statusCode == 403 && !isLoginForbidden(b.Code):
+		// The full set of 403 codes store APIs send is not known, so a
+		// business 403 without its own hint still points at access.
+		ex := ErrHTTP(statusCode, body, requestID)
+		if ex.Detail.Hint == "" {
+			ex.Detail.Hint = forbiddenAccessHint
 		}
+		return ex
+	case statusCode == 403 && b.Message == "":
+		return withExtension(&ExitError{
+			Code: ExitAuth,
+			Detail: &ErrDetail{
+				Type:    TypeAuth,
+				Subtype: SubtypeMissingScope,
+				Code:    b.Code,
+				Message: "the access token lacks a scope this endpoint needs",
+				Hint:    "run 'shoplazza auth scopes' to see the granted scopes, then add the missing one with 'shoplazza auth login --scope <scope> --merge-scopes'",
+				Detail:  newErrorContext(statusCode, requestID),
+			},
+		}, b.Extension)
+	case statusCode == 403:
 		return withExtension(&ExitError{
 			Code: ExitAuth,
 			Detail: &ErrDetail{
 				Type:    TypeAuth,
 				Code:    b.Code,
-				Message: msg,
+				Message: b.Message,
 				Hint:    "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission.",
 				Detail:  newErrorContext(statusCode, requestID),
 			},

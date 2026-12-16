@@ -1,5 +1,63 @@
 # Changelog
 
+## 2.2.10 - 2026-12-15
+
+### Changed
+- `app function release` no longer publishes: it sends no request and fails with a validation error (exit code 2) that points to `shoplazza app deploy`, which publishes the app's functions together with its other extensions. The command is still listed in the help and still accepts its old flags. Scripts that call it need to switch to `app deploy`.
+- `app deploy` and `app dev` keep the `id` in a function's config when that function was created under this app but is not in its current version, and upload the new version to it. Before, they updated the app's function of the same name or created another one, and replaced the id in the config. If the app has another function of the same name, that one leaves the app, and a warning names both ids.
+- When a function's `id` does not belong to this app, `app deploy` and `app dev` update the app's function of the same name or create a new one, and never update one with a different name. They print a warning that says which, and write the new id to the config.
+- `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
+- When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
+- The API spec built into the CLI is refreshed: parameter descriptions state their limits, defaults and accepted date formats, and stock quantities are 64-bit. `products collections get-async-task` no longer has `task_type`.
+
+### Removed
+- `discounts coupons create` / `get` / `update`, as these endpoints are no longer part of the public API. Discount codes (`discounts +percent-code` and the other `+*-code` shortcuts) are unaffected.
+
+### Fixed
+- `app deploy` and `app dev` stop before building or uploading anything when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.
+- `app deploy` and `app dev` reject a function whose `metafields_query` is longer than 2048 characters once serialized. Before, it was saved cut off.
+- Declining a confirmation prompt no longer prints `Error: exit 130`. The exit code is still 130.
+- `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits after requesting a quick tunnel without printing its URL, and the error ends with cloudflared's last output line (such as `quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`). When cloudflared exits before that request, for example on a broken cloudflared config file, `app dev` fails at once.
+- When every tunnel fails, the hint lists only the steps that apply: retrying later or from another network when the cloudflared download or tunnel request failed, and installing the ngrok CLI or passing `--ngrok-authtoken` for whichever of the two ngrok lacks. Pressing Ctrl+C gives no hint.
+
+## 2.2.9 - 2026-12-08
+
+### Added
+- `shop notifications get` / `update` read and switch the merchant's own alerts: new order (`order_enabled`), order delivered (`delivered_enabled`) and new review (`review_enabled`). They need the `shop` scope.
+- `shop markets list-primary-country` lists the countries the primary market can switch to (those using its currency, each with the market it is in now), and `shop markets update-primary-country` switches to one of them. Only the country changes, never the currency. A country that is the last one in another market deletes that market, so the call needs `"confirm":true`.
+- `shop info update` writes the shop's basic fields (name, emails, company, address, phone, currency, money format, primary locale, timezone, icon) and five settings groups: `password_protection`, `anti_spider`, `wholesale`, `order_number` and `customer_privacy`. Only the fields sent change. `shop info get` returns the groups, and its `fields` takes a group name.
+
+### Changed
+- `shop info update` writes the basic fields and each settings group separately, with no rollback: when a part fails, the error names each failed group and what was already saved.
+- `customer_privacy.enabled` is one switch for GDPR and CCPA together, as in the admin. `timezone` takes a supported IANA name (`Asia/Tokyo`) or the internal code `info get` returns.
+- The API spec built into the CLI is refreshed: `products inventory update-level` adjusts the quantity, so a negative `stock_adjustment` subtracts and 0 is rejected.
+- `shoplazza-shop` covers the shop settings, merchant notifications and the primary market country. `shoplazza-customers`, `shoplazza-orders` and `shoplazza-webhook` send privacy switches, order number format and merchant alerts to it.
+
+## 2.2.8 - 2026-11-26
+
+### Added
+- `+search` in orders, customers, products and discounts takes `--cursor` to read past the first page.
+- `orders +ship --tracking-url` and `orders +update-tracking --company-code`.
+- An unknown flag or subcommand suggests near names, including same-named commands in other groups.
+- Discount shortcuts take `--display-name`, the name buyers see. `discounts +search` takes `--since` / `--until` (start time), `--combines`, `--source` and `--ids`.
+
+### Changed
+- `products +publish` / `+unpublish` / `+tag` / `+set-variants` take `--product-id` (`--id` still works). `discounts +percent-code --percent-off` and `+bxgy-code --get-percent-off` replace `--percent` / `--get-percent`, which are deprecated.
+- `products +stock` can decrease at any location and go below 0, and refuses a location the variant is not stocked at or a product that does not track inventory.
+- `orders +ship` without `--line-items` ships only what is left after earlier shipments and refunds. Its `--notify` is removed; use `+update-tracking --notify`.
+- `shop +upload-file` drops `--folder` and requires http(s) `--source-url` values; a comma splits a value only before `http(s)://`, and spaces around each URL are dropped.
+- Auto-generated discount codes no longer start with `CLI-`. Code discounts default both names to the code; `--code`, `--name` and `--display-name` are checked against 50 / 50 / 20 characters.
+- `SHOPLAZZA_ACCESS_TOKEN` set to an empty or all-space string is a validation error instead of falling back to the saved login.
+
+### Fixed
+- Integers past 2^53 stay exact in `--data`, `--params` and `--jq`.
+- Spec leaves percent-encode path parameters (`#1001` works), split comma-joined values for array query parameters, and reject unknown, misplaced or missing `--params` keys, missing body fields and fields left outside their wrapper before sending.
+- `-q` is checked before the request is sent. A rejected token is an `auth` / `invalid_token` error, and a bare 403 names the read/write scope pair of the resource. Invalid `--data` / `--params` JSON says where it breaks.
+- Time and list flags parse the same way across shortcuts, and bad values exit 2. Unix seconds are 9-10 digits or 0, so a bare `2026` or `20261101` is refused rather than read as 1970. An unknown subcommand under a group exits 2 instead of printing help. A shortcut's missing required flag carries `subtype: missing_required_flag` and `param`.
+- Discount shortcuts reject flags that do not match `--target`, fixed discounts not below their threshold, and several `+rebate` tiers with `--limit-order-once=false`. `orders +refund --amount` must be a number above 0. `discounts +search --page-limit` must be 1-250.
+- `products +set-variants` names the dimension when a per-value flag leaves out `Dim:`.
+- `customers +create --no-marketing` also opts out of SMS marketing.
+
 ## 2.2.7 - 2026-11-19
 
 ### Added

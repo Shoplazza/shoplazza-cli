@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-11-16T10:04:30Z",
+  "generated_at": "2026-12-14T08:36:40Z",
   "modules": [
     {
       "name": "billing",
@@ -101,7 +101,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. Defaults to 8",
+              "description": "Number of records per page. Defaults to 8. Minimum 1",
               "default": 8,
               "minimum": 1
             },
@@ -147,7 +147,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. Defaults to 8",
+              "description": "Number of records per page. Defaults to 8. Minimum 1",
               "default": 8,
               "minimum": 1
             },
@@ -276,7 +276,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. Defaults to 8",
+              "description": "Number of records per page. Defaults to 8. Minimum 1",
               "default": 8,
               "minimum": 1
             },
@@ -322,7 +322,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. Defaults to 10",
+              "description": "Number of records per page. Defaults to 10. Minimum 1",
               "default": 10,
               "minimum": 1
             },
@@ -386,7 +386,7 @@
                 "type": "number",
                 "format": "float",
                 "required": true,
-                "description": "Capped amount for usage billing",
+                "description": "Capped amount for usage billing. Minimum 0",
                 "minimum": 0
               }
             ]
@@ -521,7 +521,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of usage charges to retrieve per page. Defaults to 20",
+              "description": "Number of usage charges to retrieve per page. Defaults to 20. Minimum 1",
               "default": 20,
               "minimum": 1
             }
@@ -676,7 +676,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. The default value is 10, and the maximum allowed value is 250",
+              "description": "Number of records per page. The default value is 10, and the maximum allowed value is 250. Minimum 1",
               "default": 10,
               "minimum": 1,
               "maximum": 250
@@ -859,7 +859,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "The number of customers to retrieve per page. The default is 10, and the maximum is 250",
+              "description": "The number of customers to retrieve per page. The default is 10, and the maximum is 250. Minimum 1",
               "default": 10,
               "minimum": 1,
               "maximum": 250
@@ -878,7 +878,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "A list of customer IDs. Example: ?ids=1001\u0026ids=1002"
+              "description": "A list of customer IDs. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "created_at_min",
@@ -908,7 +908,7 @@
               "name": "email",
               "in": "query",
               "type": "string",
-              "description": "Filter customers by email"
+              "description": "Filter customers by email. Must be a valid email address"
             },
             {
               "name": "contact",
@@ -960,12 +960,6 @@
     },
     {
       "name": "discounts",
-      "groups": {
-        "coupons": {
-          "summary": "Create and manage coupon campaigns distributed to customers",
-          "description": "Coupons are promotional vouchers merchants create to offer discounts (fixed amount,\npercentage, or free gift) to customers. Customers receive them via marketing campaigns\nor direct assignment, then apply them at checkout.\nProvides endpoints to create, update, and retrieve coupon campaigns."
-        }
-      },
       "commands": [
         {
           "id": "discount-batch-delete",
@@ -990,7 +984,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Discount IDs. Only discounts with progress status finished can be deleted",
+                "description": "Discount IDs. Only discounts with progress status finished can be deleted. At least 1 item; each item must not be empty",
                 "min_length": 1
               }
             ]
@@ -1020,7 +1014,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Discount IDs",
+                "description": "Discount IDs. At least 1 item; each item must not be empty",
                 "min_length": 1
               }
             ]
@@ -1050,7 +1044,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Discount IDs",
+                "description": "Discount IDs. At least 1 item; each item must not be empty",
                 "min_length": 1
               },
               {
@@ -1065,97 +1059,6 @@
             ]
           },
           "response_schema": "v202601.response.UpdateDiscountCombineResponse"
-        },
-        {
-          "id": "coupon-create",
-          "command_path": [
-            "coupons",
-            "create"
-          ],
-          "summary": "Create coupon",
-          "description": "Creates a coupon campaign.",
-          "hidden": false,
-          "http": {
-            "method": "POST",
-            "path": "/openapi/2026-01/coupons",
-            "body": "*"
-          },
-          "body": {
-            "required": true,
-            "fields": [
-              {
-                "name": "coupon",
-                "type": "object",
-                "schema": "v202601.request.CreateCouponParam",
-                "required": true,
-                "description": "Coupon payload"
-              }
-            ]
-          },
-          "response_schema": "v202601.response.CreateCouponResponse"
-        },
-        {
-          "id": "coupon-detail",
-          "command_path": [
-            "coupons",
-            "get"
-          ],
-          "summary": "Get coupon",
-          "description": "Gets coupon campaign details by ID.",
-          "hidden": false,
-          "http": {
-            "method": "GET",
-            "path": "/openapi/2026-01/coupons/{id}"
-          },
-          "parameters": [
-            {
-              "name": "id",
-              "in": "path",
-              "type": "string",
-              "required": true,
-              "description": "Coupon ID",
-              "min_length": 1
-            }
-          ],
-          "response_schema": "v202601.response.GetCouponResponse"
-        },
-        {
-          "id": "coupon-update",
-          "command_path": [
-            "coupons",
-            "update"
-          ],
-          "summary": "Update coupon",
-          "description": "Updates an existing coupon campaign by ID.",
-          "hidden": false,
-          "http": {
-            "method": "PUT",
-            "path": "/openapi/2026-01/coupons/{id}",
-            "body": "*"
-          },
-          "parameters": [
-            {
-              "name": "id",
-              "in": "path",
-              "type": "string",
-              "required": true,
-              "description": "Coupon ID. Read from the URL path",
-              "min_length": 1
-            }
-          ],
-          "body": {
-            "required": true,
-            "fields": [
-              {
-                "name": "coupon",
-                "type": "object",
-                "schema": "v202601.request.UpdateCouponParam",
-                "required": true,
-                "description": "Updated coupon payload"
-              }
-            ]
-          },
-          "response_schema": "v202601.response.UpdateCouponResponse"
         },
         {
           "id": "discount-automatic-create",
@@ -1323,7 +1226,7 @@
               "name": "discount_name",
               "in": "query",
               "type": "string",
-              "description": "Fuzzy match keyword for discount name",
+              "description": "Fuzzy match keyword for discount name. Must not be empty if provided",
               "min_length": 1
             },
             {
@@ -1333,7 +1236,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Discount types used as filter values. - rebate_cta_otr: Amount-threshold fixed reduction. - rebate_ctq_otr: Quantity-threshold fixed reduction. - rebate_cta_otp: Amount-threshold percentage discount. - rebate_ctq_otp: Quantity-threshold percentage discount. - m_n_discount: M-for-N discount. - flashsale: Flash sale discount. - code_percent: Discount-code percentage discount. - code_fix_price_reduction: Discount-code fixed reduction. - code_bxgy: Discount-code buy X get Y. - code_free_shipping: Discount-code free shipping. Example: ?discount_type=rebate_cta_otr\u0026discount_type=rebate_ctq_otr"
+              "description": "Discount types used as filter values. - rebate_cta_otr: Amount-threshold fixed reduction. - rebate_ctq_otr: Quantity-threshold fixed reduction. - rebate_cta_otp: Amount-threshold percentage discount. - rebate_ctq_otp: Quantity-threshold percentage discount. - m_n_discount: M-for-N discount. - flashsale: Flash sale discount. - code_percent: Discount-code percentage discount. - code_fix_price_reduction: Discount-code fixed reduction. - code_bxgy: Discount-code buy X get Y. - code_free_shipping: Discount-code free shipping. Example: `?discount_type=rebate_cta_otr\u0026discount_type=rebate_ctq_otr`"
             },
             {
               "name": "progress",
@@ -1342,7 +1245,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Discount progress states used as filter values. - ongoing: Ongoing. - not_started: Not started. - finished: Finished. - paused: Paused. Example: ?progress=ongoing\u0026progress=finished"
+              "description": "Discount progress states used as filter values. - ongoing: Ongoing. - not_started: Not started. - finished: Finished. - paused: Paused. Example: `?progress=ongoing\u0026progress=finished`"
             },
             {
               "name": "starts_date",
@@ -1360,7 +1263,7 @@
               "name": "discount_code",
               "in": "query",
               "type": "string",
-              "description": "Discount code",
+              "description": "Discount code. Must not be empty if provided",
               "min_length": 1
             },
             {
@@ -1370,7 +1273,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Discount methods used as filter values. - automatic: Applied automatically. - discount_code: Applied by discount code. Example: ?discount_methods=automatic\u0026discount_methods=discount_code"
+              "description": "Discount methods used as filter values. - automatic: Applied automatically. - discount_code: Applied by discount code. Example: `?discount_methods=automatic\u0026discount_methods=discount_code`"
             },
             {
               "name": "ids",
@@ -1379,7 +1282,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Explicit discount IDs used as filter values. Example: ?ids=1001\u0026ids=1002"
+              "description": "Explicit discount IDs used as filter values. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "discount_targets",
@@ -1388,7 +1291,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Discount target categories used as filter values. - product: Product discount. - order: Order discount. - shipping: Shipping discount. Example: ?discount_targets=product\u0026discount_targets=order"
+              "description": "Discount target categories used as filter values. - product: Product discount. - order: Order discount. - shipping: Shipping discount. Example: `?discount_targets=product\u0026discount_targets=order`"
             },
             {
               "name": "source_ids",
@@ -1397,7 +1300,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Business source IDs used as filter values. - 1: Manual creation. - 2: Goaffpro Affiliate Marketing. - 3: Fintouch. - 4: MambaSMS SMS \u0026 Marketing. - 5: Stamped Loyalty \u0026 Referrals. - 6: Product recommendation. - 999: Other. Example: ?source_ids=3001\u0026source_ids=3002"
+              "description": "Business source IDs used as filter values. - 1: Manual creation. - 2: Goaffpro Affiliate Marketing. - 3: Fintouch. - 4: MambaSMS SMS \u0026 Marketing. - 5: Stamped Loyalty \u0026 Referrals. - 6: Product recommendation. - 999: Other. Example: `?source_ids=3001\u0026source_ids=3002`"
             },
             {
               "name": "discount_combines",
@@ -1406,7 +1309,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Other discount categories that can be combined. - product: Can combine with product discounts. - order: Can combine with order discounts. - shipping: Can combine with shipping discounts. Example: ?discount_combines=product\u0026discount_combines=shipping"
+              "description": "Other discount categories that can be combined. - product: Can combine with product discounts. - order: Can combine with order discounts. - shipping: Can combine with shipping discounts. Example: `?discount_combines=product\u0026discount_combines=shipping`"
             }
           ],
           "response_schema": "v202601.response.ListDiscountsResponse"
@@ -1600,7 +1503,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by order IDs. Example: ?ids=1001\u0026ids=1002"
+              "description": "Filter orders by order IDs. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "status",
@@ -1609,7 +1512,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order status. - opened: pending payment. - cancelled: cancelled. - placed: in progress. - finished: completed. Example: ?status=opened\u0026status=finished"
+              "description": "Filter by order status. - `opened`: pending payment. - `cancelled`: cancelled. - `placed`: in progress. - `finished`: completed. Example: `?status=opened\u0026status=finished`"
             },
             {
               "name": "fulfillment_status",
@@ -1618,7 +1521,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order fulfillment status. - initialled: initial. - waiting: waiting to ship. - partially_shipped: partially shipped. - shipped: fully shipped. - partially_finished: partially received. - finished: fully received. - cancelled: cancelled. - returning: return in progress. - partially_returned: partially returned. - returned: fully returned. Example: ?fulfillment_status=waiting\u0026fulfillment_status=shipped"
+              "description": "Filter by order fulfillment status. - `initialled`: initial. - `waiting`: waiting to ship. - `partially_shipped`: partially shipped. - `shipped`: fully shipped. - `partially_finished`: partially received. - `finished`: fully received. - `cancelled`: cancelled. - `returning`: return in progress. - `partially_returned`: partially returned. - `returned`: fully returned. Example: `?fulfillment_status=waiting\u0026fulfillment_status=shipped`"
             },
             {
               "name": "financial_status",
@@ -1627,7 +1530,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by payment status. - waiting: pending payment. - paying: payment under review. - authorized: authorized. - partially_paid: partially paid. - paid: paid. - cancelled: cancelled. - failed: payment failed. - refunding: refund in progress. - refund_failed: refund failed. - refunded: fully refunded. - partially_refunded: partially refunded. Example: ?financial_status=waiting\u0026financial_status=paid"
+              "description": "Filter by payment status. - `waiting`: pending payment. - `paying`: payment under review. - `authorized`: authorized. - `partially_paid`: partially paid. - `paid`: paid. - `cancelled`: cancelled. - `failed`: payment failed. - `refunding`: refund in progress. - `refund_failed`: refund failed. - `refunded`: fully refunded. - `partially_refunded`: partially refunded. Example: `?financial_status=waiting\u0026financial_status=paid`"
             },
             {
               "name": "recovery_status",
@@ -1657,7 +1560,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fields to apply keyword search on. Supported values: order_no, email, phone, name, etc. Example: ?keyword_scope_fields=order_no\u0026keyword_scope_fields=email"
+              "description": "Fields to apply keyword search on. If omitted, all of the fields below are searched. Field names are not validated, so an unsupported name matches no orders Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data) - `spu`: product SPU (snapshot data) - `tag_list`: order tags - `shipping_email`: shipping address email - `shipping_phone`: shipping address phone - `browser_ip`: order IP address - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff - `option_values`: product option values, such as color or size (snapshot data) Example: `?keyword_scope_fields=number\u0026keyword_scope_fields=shipping_email`"
             },
             {
               "name": "customer_id",
@@ -1722,7 +1625,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by sales channel. Example: ?sales_platform=value1\u0026sales_platform=value2"
+              "description": "Filter orders by sales channel. Example: `?sales_platform=value1\u0026sales_platform=value2`"
             },
             {
               "name": "admin_hasfilter",
@@ -1785,7 +1688,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by shipping address email. Example: ?shipping_emails=a@example.com\u0026shipping_emails=b@example.com"
+              "description": "Filter orders by shipping address email. Example: `?shipping_emails=a@example.com\u0026shipping_emails=b@example.com`"
             },
             {
               "name": "shipping_phones",
@@ -1794,7 +1697,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by shipping address phone. Example: ?shipping_phones=13800000001\u0026shipping_phones=13800000002"
+              "description": "Filter orders by shipping address phone. Example: `?shipping_phones=13800000001\u0026shipping_phones=13800000002`"
             },
             {
               "name": "browser_ips",
@@ -1803,7 +1706,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by browser IP address. Example: ?browser_ips=1.2.3.4\u0026browser_ips=5.6.7.8"
+              "description": "Filter orders by browser IP address. Example: `?browser_ips=1.2.3.4\u0026browser_ips=5.6.7.8`"
             },
             {
               "name": "product_ids",
@@ -1812,7 +1715,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by product ID. Example: ?product_ids=2001\u0026product_ids=2002"
+              "description": "Filter orders by product ID. Example: `?product_ids=2001\u0026product_ids=2002`"
             },
             {
               "name": "skus",
@@ -1821,7 +1724,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by SKU. Example: ?skus=SKU0001\u0026skus=SKU0002"
+              "description": "Filter orders by SKU. Example: `?skus=SKU0001\u0026skus=SKU0002`"
             },
             {
               "name": "spus",
@@ -1830,7 +1733,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by SPU. Example: ?spus=SPU0001\u0026spus=SPU0002"
+              "description": "Filter orders by SPU. Example: `?spus=SPU0001\u0026spus=SPU0002`"
             },
             {
               "name": "order_tags",
@@ -1839,7 +1742,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by order tag. Example: ?order_tags=vip\u0026order_tags=new"
+              "description": "Filter orders by order tag. Example: `?order_tags=vip\u0026order_tags=new`"
             },
             {
               "name": "customer_emails",
@@ -1848,7 +1751,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by customer email. Example: ?customer_emails=c@example.com\u0026customer_emails=d@example.com"
+              "description": "Filter orders by customer email. Example: `?customer_emails=c@example.com\u0026customer_emails=d@example.com`"
             },
             {
               "name": "fuzzy_fields",
@@ -1857,7 +1760,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Field names to apply fuzzy matching on. Combined with fuzzy_keywords / fuzzy_relation Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data). For exact match use `skus` - `spu`: product SPU (snapshot data). For exact match use `spus` - `tag_list`: order tags. For exact match use `order_tags` - `shipping_email`: shipping address email. For exact match use `shipping_emails` - `shipping_phone`: shipping address phone. For exact match use `shipping_phones` - `browser_ip`: order IP address. For exact match use `browser_ips` - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff Note: for fields that also have a dedicated exact-match array parameter (sku/spu/tag_list/shipping_email/shipping_phone/browser_ip), use the array parameter for full-value lookups; reserve fuzzy mode for prefix or fragment search. Example: ?fuzzy_fields=name\u0026fuzzy_fields=number"
+              "description": "Field names to apply fuzzy matching on. Combined with fuzzy_keywords / fuzzy_relation Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data). For exact match use `skus` - `spu`: product SPU (snapshot data). For exact match use `spus` - `tag_list`: order tags. For exact match use `order_tags` - `shipping_email`: shipping address email. For exact match use `shipping_emails` - `shipping_phone`: shipping address phone. For exact match use `shipping_phones` - `browser_ip`: order IP address. For exact match use `browser_ips` - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff Note: for fields that also have a dedicated exact-match array parameter (sku/spu/tag_list/shipping_email/shipping_phone/browser_ip), use the array parameter for full-value lookups; reserve fuzzy mode for prefix or fragment search. Example: `?fuzzy_fields=name\u0026fuzzy_fields=number`"
             },
             {
               "name": "fuzzy_keywords",
@@ -1866,7 +1769,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fuzzy keyword list. Any keyword matches in any of fuzzy_fields counts as a hit. Example: ?fuzzy_keywords=iphone\u0026fuzzy_keywords=vip"
+              "description": "Fuzzy keyword list. Any keyword matches in any of fuzzy_fields counts as a hit. Example: `?fuzzy_keywords=iphone\u0026fuzzy_keywords=vip`"
             },
             {
               "name": "fuzzy_relation",
@@ -2193,7 +2096,7 @@
             "update"
           ],
           "summary": "Update fulfillment",
-          "description": "Updates the details of an existing fulfillment, including tracking information and notification preferences.",
+          "description": "Updates the details of an existing fulfillment, such as its tracking information.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -2316,7 +2219,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of IDs. Example: ?ids=1001\u0026ids=1002"
+              "description": "List of IDs. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "created_at_min",
@@ -2361,7 +2264,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order status. - opened: pending payment. - cancelled: cancelled. - placed: in progress. - finished: completed. Example: ?status=opened\u0026status=finished"
+              "description": "Filter by order status. - `opened`: pending payment. - `cancelled`: cancelled. - `placed`: in progress. - `finished`: completed. Example: `?status=opened\u0026status=finished`"
             },
             {
               "name": "fulfillment_status",
@@ -2370,7 +2273,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order fulfillment status. - initialled: initial. - waiting: waiting to ship. - partially_shipped: partially shipped. - shipped: fully shipped. - partially_finished: partially received. - finished: fully received. - cancelled: cancelled. - returning: return in progress. - partially_returned: partially returned. - returned: fully returned. Example: ?fulfillment_status=waiting\u0026fulfillment_status=shipped"
+              "description": "Filter by order fulfillment status. - `initialled`: initial. - `waiting`: waiting to ship. - `partially_shipped`: partially shipped. - `shipped`: fully shipped. - `partially_finished`: partially received. - `finished`: fully received. - `cancelled`: cancelled. - `returning`: return in progress. - `partially_returned`: partially returned. - `returned`: fully returned. Example: `?fulfillment_status=waiting\u0026fulfillment_status=shipped`"
             },
             {
               "name": "financial_status",
@@ -2379,7 +2282,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by payment status. - waiting: pending payment. - paying: payment under review. - authorized: authorized. - partially_paid: partially paid. - paid: paid. - cancelled: cancelled. - failed: payment failed. - refunding: refund in progress. - refund_failed: refund failed. - refunded: fully refunded. - partially_refunded: partially refunded. Example: ?financial_status=waiting\u0026financial_status=paid"
+              "description": "Filter by payment status. - `waiting`: pending payment. - `paying`: payment under review. - `authorized`: authorized. - `partially_paid`: partially paid. - `paid`: paid. - `cancelled`: cancelled. - `failed`: payment failed. - `refunding`: refund in progress. - `refund_failed`: refund failed. - `refunded`: fully refunded. - `partially_refunded`: partially refunded. Example: `?financial_status=waiting\u0026financial_status=paid`"
             },
             {
               "name": "recovery_status",
@@ -2409,7 +2312,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fields to apply keyword search on. Example: ?keyword_scope_fields=order_no\u0026keyword_scope_fields=email"
+              "description": "Fields to apply keyword search on. If omitted, all of the fields below are searched. Field names are not validated, so an unsupported name matches no orders Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data) - `spu`: product SPU (snapshot data) - `tag_list`: order tags - `shipping_email`: shipping address email - `shipping_phone`: shipping address phone - `browser_ip`: order IP address - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff - `option_values`: product option values, such as color or size (snapshot data) Example: `?keyword_scope_fields=number\u0026keyword_scope_fields=shipping_email`"
             },
             {
               "name": "sort_by",
@@ -2450,7 +2353,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by sales platform. Example: ?sales_platform=value1\u0026sales_platform=value2"
+              "description": "Filter orders by sales platform. Example: `?sales_platform=value1\u0026sales_platform=value2`"
             },
             {
               "name": "finished_at_min",
@@ -2507,7 +2410,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by shipping address email. Example: ?shipping_emails=a@example.com\u0026shipping_emails=b@example.com"
+              "description": "Filter orders by shipping address email. Example: `?shipping_emails=a@example.com\u0026shipping_emails=b@example.com`"
             },
             {
               "name": "shipping_phones",
@@ -2516,7 +2419,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by shipping address phone. Example: ?shipping_phones=13800000001\u0026shipping_phones=13800000002"
+              "description": "Filter orders by shipping address phone. Example: `?shipping_phones=13800000001\u0026shipping_phones=13800000002`"
             },
             {
               "name": "browser_ips",
@@ -2525,7 +2428,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by browser IP address. Example: ?browser_ips=1.2.3.4\u0026browser_ips=5.6.7.8"
+              "description": "Filter orders by browser IP address. Example: `?browser_ips=1.2.3.4\u0026browser_ips=5.6.7.8`"
             },
             {
               "name": "product_ids",
@@ -2534,7 +2437,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by product ID. Example: ?product_ids=2001\u0026product_ids=2002"
+              "description": "Filter orders by product ID. Example: `?product_ids=2001\u0026product_ids=2002`"
             },
             {
               "name": "skus",
@@ -2543,7 +2446,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by SKU. Example: ?skus=SKU0001\u0026skus=SKU0002"
+              "description": "Filter orders by SKU. Example: `?skus=SKU0001\u0026skus=SKU0002`"
             },
             {
               "name": "spus",
@@ -2552,7 +2455,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by SPU. Example: ?spus=SPU0001\u0026spus=SPU0002"
+              "description": "Filter orders by SPU. Example: `?spus=SPU0001\u0026spus=SPU0002`"
             },
             {
               "name": "order_tags",
@@ -2561,7 +2464,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by order tag. Example: ?order_tags=vip\u0026order_tags=new"
+              "description": "Filter orders by order tag. Example: `?order_tags=vip\u0026order_tags=new`"
             },
             {
               "name": "customer_emails",
@@ -2570,7 +2473,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter orders by customer email. Example: ?customer_emails=c@example.com\u0026customer_emails=d@example.com"
+              "description": "Filter orders by customer email. Example: `?customer_emails=c@example.com\u0026customer_emails=d@example.com`"
             },
             {
               "name": "fuzzy_fields",
@@ -2579,7 +2482,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Field names to apply fuzzy matching on. Combined with fuzzy_keywords / fuzzy_relation Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data). For exact match use `skus` - `spu`: product SPU (snapshot data). For exact match use `spus` - `tag_list`: order tags. For exact match use `order_tags` - `shipping_email`: shipping address email. For exact match use `shipping_emails` - `shipping_phone`: shipping address phone. For exact match use `shipping_phones` - `browser_ip`: order IP address. For exact match use `browser_ips` - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff Note: for fields that also have a dedicated exact-match array parameter (sku/spu/tag_list/shipping_email/shipping_phone/browser_ip), use the array parameter for full-value lookups; reserve fuzzy mode for prefix or fragment search. Example: ?fuzzy_fields=name\u0026fuzzy_fields=number"
+              "description": "Field names to apply fuzzy matching on. Combined with fuzzy_keywords / fuzzy_relation Allowed values: - `name`: customer name (not recipient name) - `number`: order number - `id`: order ID - `sku`: product SKU (snapshot data). For exact match use `skus` - `spu`: product SPU (snapshot data). For exact match use `spus` - `tag_list`: order tags. For exact match use `order_tags` - `shipping_email`: shipping address email. For exact match use `shipping_emails` - `shipping_phone`: shipping address phone. For exact match use `shipping_phones` - `browser_ip`: order IP address. For exact match use `browser_ips` - `product_tags`: product tags (snapshot data) - `product_title`: product title (snapshot data) - `credit_card_number`: last 4 digits of the payment card - `source`: first-visit landing page - `source_name`: first-visit source - `tracking_number`: shipping tracking number - `shipping_line_name`: shipping plan name - `line_item_vendor`: product vendor - `discount_code`: discount code - `shipping_address_extra_info`: special shipping field info - `transaction_id`: payment transaction number - `customer_id`: customer ID - `last_landing_url`: last-visit landing page - `last_referrer_show`: last-visit source - `country`: country name (snapshot data; mixed CN/EN search not supported) - `shop_name`: POS shop name - `staff_contact`: POS staff Note: for fields that also have a dedicated exact-match array parameter (sku/spu/tag_list/shipping_email/shipping_phone/browser_ip), use the array parameter for full-value lookups; reserve fuzzy mode for prefix or fragment search. Example: `?fuzzy_fields=name\u0026fuzzy_fields=number`"
             },
             {
               "name": "fuzzy_keywords",
@@ -2588,7 +2491,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fuzzy keyword list. Any keyword matches in any of fuzzy_fields counts as a hit. Example: ?fuzzy_keywords=iphone\u0026fuzzy_keywords=vip"
+              "description": "Fuzzy keyword list. Any keyword matches in any of fuzzy_fields counts as a hit. Example: `?fuzzy_keywords=iphone\u0026fuzzy_keywords=vip`"
             },
             {
               "name": "fuzzy_relation",
@@ -2633,7 +2536,7 @@
               {
                 "name": "gateway",
                 "type": "string",
-                "description": "Payment gateway name; can be used to set a custom payment gateway name. See the API usage notes.",
+                "description": "Payment gateway name; can be used to set a custom payment gateway name. See the API usage notes. Must not be empty if provided.",
                 "min_length": 1
               },
               {
@@ -2704,7 +2607,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "A limit on the number of objects to return. (default is 20)",
+              "description": "A limit on the number of objects to return. (default is 20). Minimum 1",
               "default": 20,
               "minimum": 1
             },
@@ -2757,7 +2660,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order IDs. Up to 10 IDs are supported. Example: ?order_ids=1001\u0026order_ids=1002",
+              "description": "Filter by order IDs. Up to 10 IDs are supported. Example: `?order_ids=1001\u0026order_ids=1002`",
               "max_length": 10
             },
             {
@@ -2767,7 +2670,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by refund record IDs. Up to 20 IDs are supported. Example: ?refund_order_ids=2001\u0026refund_order_ids=2002",
+              "description": "Filter by refund record IDs. Up to 20 IDs are supported. Example: `?refund_order_ids=2001\u0026refund_order_ids=2002`",
               "max_length": 20
             },
             {
@@ -2777,7 +2680,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by refund status. - pending: refund in progress. - finished: refund completed. - failed: refund failed. Example: ?refund_statuses=pending\u0026refund_statuses=finished"
+              "description": "Filter by refund status. - pending: refund in progress. - finished: refund completed. - failed: refund failed. Example: `?refund_statuses=pending\u0026refund_statuses=finished`"
             },
             {
               "name": "created_at_start",
@@ -2954,7 +2857,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by order IDs. Up to 10 IDs are supported. Example: ?order_ids=1001\u0026order_ids=1002",
+              "description": "Filter by order IDs. Up to 10 IDs are supported. Example: `?order_ids=1001\u0026order_ids=1002`",
               "max_length": 10
             },
             {
@@ -2964,7 +2867,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by refund record IDs. Up to 20 IDs are supported. Example: ?refund_order_ids=2001\u0026refund_order_ids=2002",
+              "description": "Filter by refund record IDs. Up to 20 IDs are supported. Example: `?refund_order_ids=2001\u0026refund_order_ids=2002`",
               "max_length": 20
             },
             {
@@ -2974,7 +2877,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by refund status. - pending: refund in progress. - finished: refund completed. - failed: refund failed. Example: ?refund_statuses=pending\u0026refund_statuses=finished"
+              "description": "Filter by refund status. - pending: refund in progress. - finished: refund completed. - failed: refund failed. Example: `?refund_statuses=pending\u0026refund_statuses=finished`"
             },
             {
               "name": "sort_by",
@@ -3221,7 +3124,7 @@
             "shipping-schemas",
             "create-zone"
           ],
-          "summary": "Create shopping zone",
+          "summary": "Create shipping zone",
           "description": "Create a new shipping zone.",
           "hidden": false,
           "http": {
@@ -3230,11 +3133,13 @@
             "body": "*"
           },
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "shipping",
                 "type": "object",
                 "schema": "v202506.CreateShippingParam",
+                "required": true,
                 "description": "Shipping information"
               }
             ]
@@ -3247,7 +3152,7 @@
             "shipping-schemas",
             "delete-zone"
           ],
-          "summary": "Delete shopping zone",
+          "summary": "Delete shipping zone",
           "description": "Remove an existing shipping zone.",
           "hidden": false,
           "http": {
@@ -3317,8 +3222,8 @@
             "shipping-schemas",
             "get-general"
           ],
-          "summary": "Get general shopping schema",
-          "description": "Retrieve general shopping schemas.",
+          "summary": "Get general shipping schema",
+          "description": "Retrieve general shipping schemas.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -3332,8 +3237,8 @@
             "shipping-schemas",
             "save-general"
           ],
-          "summary": "Save general shopping schema",
-          "description": "Create or Modify a general shipping schema.",
+          "summary": "Save general shipping schema",
+          "description": "Replace the store's general shipping schema with the one in the request. `shippings` is a full replacement, not a merge: zones left out of the request are deleted, and so are plans left out of a zone; an empty `shippings` is rejected. To add or change a single zone, use Create shipping zone or Update shipping zone instead. Otherwise read the schema with Get general shipping schema first and send every zone back with its `id`.\nA zone or plan with an `id` is updated; one without is created.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -3358,8 +3263,8 @@
             "shipping-schemas",
             "update-zone"
           ],
-          "summary": "Update shopping zone",
-          "description": "Modify an existing shipping zone.",
+          "summary": "Update shipping zone",
+          "description": "Replace the settings of an existing shipping zone. `plans` and `areas` are full replacements, not merges: plans and areas left out of the request are deleted, so read the zone with Get general shipping schema first and send the complete lists.\nA plan with an `id` is updated; a plan without one is created.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3377,11 +3282,13 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "shipping",
                 "type": "object",
                 "schema": "v202506.UpdateShippingParam",
+                "required": true,
                 "description": "Updated shipping zone parameters"
               }
             ]
@@ -3450,7 +3357,7 @@
                 "type": "string"
               },
               "required": true,
-              "description": "Order IDs to query. Up to 50 per request. Example: ?order_ids=1001\u0026order_ids=1002",
+              "description": "Order IDs to query. Up to 50 per request. At least 1 item; each item must not be empty. Example: `?order_ids=1001\u0026order_ids=1002`",
               "min_length": 1,
               "max_length": 50
             },
@@ -3616,7 +3523,7 @@
             "batch-delete"
           ],
           "summary": "Batch delete products",
-          "description": "Batch delete products by their IDs.",
+          "description": "Batch delete products by their IDs. IDs of products that do not exist are ignored and counted in `ignored_count`.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -3631,7 +3538,7 @@
                 "type": "string"
               },
               "required": true,
-              "description": "List of product IDs to delete",
+              "description": "List of product IDs to delete. Pass each ID as a separate parameter; comma-separated values are not supported. At least 1 item. Example: `?product_ids=1001\u0026product_ids=1002`",
               "min_length": 1
             }
           ],
@@ -3666,7 +3573,7 @@
                 "type": "integer",
                 "format": "uint64"
               },
-              "description": "ID of the categories. Example: ?ids=1001\u0026ids=1002"
+              "description": "ID of the categories. Example: `?ids=1001\u0026ids=1002`"
             }
           ],
           "response_schema": "v202506.ListCategoryResponse"
@@ -3678,7 +3585,7 @@
             "async-create"
           ],
           "summary": "Asynchronously create a smart collection",
-          "description": "Initiates an asynchronous creation of a smart collection. Only smart collections are supported by this endpoint.\nReturns an async task ID immediately; use GetCollectionAsyncTask to poll the result.",
+          "description": "Creates a smart collection (`smart` set to `true`) and matches its products in the background. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. A manual collection is created right away with `async_task_id` `0`; create it with Create collection instead.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -3706,7 +3613,7 @@
             "async-update-smart-rule"
           ],
           "summary": "Asynchronously update smart collection rules",
-          "description": "Initiates an asynchronous update of a smart collection's match rules. Returns an async task ID immediately;\nuse GetCollectionAsyncTask to poll the result.",
+          "description": "Replaces the match rules of a smart collection and re-matches its products in the background. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -3752,13 +3659,13 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "ISO 8601 timestamp. Only include collections updated after this time"
+              "description": "Only include collections updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts an ISO 8601 date or date-time (UTC if no time zone) or a Unix timestamp in milliseconds. Encode `+` in the time zone as `%2B`"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "ISO 8601 timestamp. Only include collections updated before this time"
+              "description": "Only include collections updated at or before this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts an ISO 8601 date or date-time (UTC if no time zone) or a Unix timestamp in milliseconds. Encode `+` in the time zone as `%2B`"
             }
           ],
           "response_schema": "v202601.GetCollectionCountResponse"
@@ -3770,7 +3677,7 @@
             "create"
           ],
           "summary": "Create collection",
-          "description": "Allows users to create a new collection in the store, including details like the title, description, associated products, SEO attributes, and merchandise sorting rules.",
+          "description": "Creates a manual or smart collection, with its title, description, SEO attributes and merchandise sorting rules. A manual collection takes its products from `product_ids`; a smart collection sets `smart` to `true` and matches products by `match_rules`. A smart collection can also be created with Asynchronously create a smart collection, which matches its products in the background.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -3846,7 +3753,7 @@
             "get-async-task"
           ],
           "summary": "Get collection async task",
-          "description": "Retrieves the status and result of an asynchronous collection task initiated by AsyncCreateCollection or AsyncUpdateSmartCollectionRule.",
+          "description": "Retrieves the state of a task started by Asynchronously create a smart collection or Asynchronously update smart collection rules. Pass the task's `async_task_id` as `id` and the collection ID as `source_id`.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -3858,20 +3765,15 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Async task ID returned by AsyncCreateCollection or AsyncUpdateSmartCollectionRule",
+              "description": "Async task ID returned by Asynchronously create a smart collection or Asynchronously update smart collection rules",
               "min_length": 1
             },
             {
               "name": "source_id",
               "in": "query",
               "type": "string",
-              "description": "Source resource ID this task operates on (e.g. collection UUID). Used as an alternative lookup key together with task_type when async task ID is unknown"
-            },
-            {
-              "name": "task_type",
-              "in": "query",
-              "type": "string",
-              "description": "Task type. Allowed values: - `create_collection`: async smart collection creation - `update_smart_collection_rule`: async smart collection rule update"
+              "required": true,
+              "description": "ID of the collection the task works on"
             }
           ],
           "response_schema": "v202601.GetCollectionAsyncTaskResponse"
@@ -3920,7 +3822,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of collection IDs to retrieve specific collections. Example: ?ids=1001\u0026ids=1002"
+              "description": "List of collection IDs to retrieve specific collections. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "title",
@@ -3932,13 +3834,13 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Minimum timestamp for filtering collections by their last updated date. Format: YYYY-MM-DDTHH:mm:ssZ"
+              "description": "Only include collections updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts an ISO 8601 date or date-time (UTC if no time zone) or a Unix timestamp in milliseconds. Encode `+` in the time zone as `%2B`"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Maximum timestamp for filtering collections by their last updated date. Format: YYYY-MM-DDTHH:mm:ssZ"
+              "description": "Only include collections updated at or before this time, e.g. `2018-10-01T16:15:47-04:00`. Accepts an ISO 8601 date or date-time (UTC if no time zone) or a Unix timestamp in milliseconds. Encode `+` in the time zone as `%2B`"
             },
             {
               "name": "product_id",
@@ -3999,7 +3901,7 @@
             "update-smart-rule"
           ],
           "summary": "Update smart collection rules",
-          "description": "Allows users to update smart collection rules by providing the collection ID and the desired updates in the request body.",
+          "description": "Replaces the match rules of a smart collection and re-matches its products. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -4034,7 +3936,7 @@
             "batch-create"
           ],
           "summary": "Batch create collect",
-          "description": "Creates multiple product-collection associations in a single request.",
+          "description": "Creates multiple product-collection associations in a single request. Only manual collections accept products; a smart collection returns 400. Products that do not exist, belong to another store or are already in the collection are skipped without an error.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4048,7 +3950,7 @@
                 "name": "collection_id",
                 "type": "string",
                 "required": true,
-                "description": "Collection ID"
+                "description": "Collection ID. UUID format"
               },
               {
                 "name": "product_ids",
@@ -4057,7 +3959,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Product ID",
+                "description": "Product ID. At least 1 item; each item must be a UUID",
                 "min_length": 1
               }
             ]
@@ -4082,14 +3984,14 @@
               "name": "collection_id",
               "in": "query",
               "type": "string",
-              "description": "Collection ID",
+              "description": "Collection ID. Must not be empty if provided",
               "min_length": 1
             },
             {
               "name": "product_id",
               "in": "query",
               "type": "string",
-              "description": "Product ID"
+              "description": "Product ID. UUID format"
             }
           ],
           "response_schema": "v202506.GetCollectCountResponse"
@@ -4101,7 +4003,7 @@
             "create"
           ],
           "summary": "Create collect",
-          "description": "Associates a product with a collection by creating a collect object.",
+          "description": "Associates a product with a collection by creating a collect object. Only manual collections accept products; a smart collection returns 400. Returns 400 if the product does not exist or is already in the collection.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4247,7 +4149,7 @@
                   "schema": "v202506.CreateCommentParam"
                 },
                 "required": true,
-                "description": "List of comments",
+                "description": "List of comments. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -4307,7 +4209,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Limit per page",
+              "description": "Limit per page. Minimum 1",
               "minimum": 1
             },
             {
@@ -4321,7 +4223,7 @@
               "name": "product_id",
               "in": "query",
               "type": "string",
-              "description": "Product's ID to filter comments"
+              "description": "Product's ID to filter comments. UUID format"
             },
             {
               "name": "created_at_min",
@@ -4388,7 +4290,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Product's IDs. Example: ?ids=2001\u0026ids=2002"
+              "description": "Product's IDs. Example: `?ids=2001\u0026ids=2002`"
             },
             {
               "name": "title",
@@ -4650,7 +4552,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. The default value is 10",
+              "description": "Number of records per page. The default value is 10. Minimum 1",
               "default": 10,
               "minimum": 1
             },
@@ -4668,7 +4570,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of gift card IDs to filter by. Example: ?ids=GC1001\u0026ids=GC1002"
+              "description": "List of gift card IDs to filter by. Example: `?ids=GC1001\u0026ids=GC1002`"
             },
             {
               "name": "created_at_min",
@@ -4809,7 +4711,7 @@
             "create"
           ],
           "summary": "Create product image",
-          "description": "Create a new product image with the provided details.",
+          "description": "Create a new product image with the provided details. The image is fetched asynchronously; check `status` in the response, where `failed` means fetching failed.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -4846,7 +4748,7 @@
             "delete"
           ],
           "summary": "Delete product image",
-          "description": "Delete a specific product image using its unique identifier.",
+          "description": "Delete a specific product image using its unique identifier. A product must keep at least one image, so its last image cannot be deleted.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -4975,8 +4877,8 @@
             "inventory",
             "create-level"
           ],
-          "summary": "Create inventory",
-          "description": "Sets the inventory level for a specific location and inventory item.",
+          "summary": "Connect an inventory item to a location",
+          "description": "Creates the inventory level of an inventory item at a location, with stock 0, so the item can be stocked there. If the level already exists, it is returned unchanged.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5010,8 +4912,8 @@
             "inventory",
             "delete-level"
           ],
-          "summary": "Delete inventory",
-          "description": "Deletes an inventory level for a specific location and inventory item.",
+          "summary": "Disconnect an inventory item from a location",
+          "description": "Deletes the inventory level of an inventory item at a location, so the item is no longer stocked there, and discards the stock held at that location. An item must stay stocked at one location at least.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -5058,7 +4960,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Product ID"
+              "description": "Product ID. UUID format"
             },
             {
               "name": "location_id",
@@ -5117,7 +5019,7 @@
                 "type": "string"
               },
               "required": true,
-              "description": "List of variant ids, must contain at least one ID. Example: ?variant_ids=2001\u0026variant_ids=2002",
+              "description": "List of variant ids, must contain at least one ID. At least 1 item. Example: `?variant_ids=2001\u0026variant_ids=2002`",
               "min_length": 1
             }
           ],
@@ -5145,7 +5047,7 @@
                 "type": "string"
               },
               "required": true,
-              "description": "List of inventory ids, must contain at least one ID. Example: ?inventory_item_ids=1001\u0026inventory_item_ids=1002",
+              "description": "List of inventory ids, must contain at least one ID. At least 1 item. Example: `?inventory_item_ids=1001\u0026inventory_item_ids=1002`",
               "min_length": 1
             },
             {
@@ -5159,7 +5061,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "A limit on the number of objects to return",
+              "description": "A limit on the number of objects to return. Minimum 0",
               "minimum": 0
             },
             {
@@ -5193,7 +5095,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of inventory item IDs. Example: ?inventory_item_ids=1003\u0026inventory_item_ids=1004"
+              "description": "List of inventory item IDs. Pass at least one of `inventory_item_ids` and `location_ids`. Example: `?inventory_item_ids=1003\u0026inventory_item_ids=1004`"
             },
             {
               "name": "location_ids",
@@ -5202,7 +5104,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Location to filter inventory details (optional) ID. Example: ?location_ids=3001\u0026location_ids=3002"
+              "description": "List of location IDs. Pass at least one of `inventory_item_ids` and `location_ids`; with only `location_ids`, returns the inventory levels at those locations. Example: `?location_ids=3001\u0026location_ids=3002`"
             },
             {
               "name": "cursor",
@@ -5215,7 +5117,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "A limit on the number of objects to return",
+              "description": "A limit on the number of objects to return. Minimum 0",
               "minimum": 0
             },
             {
@@ -5229,7 +5131,7 @@
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Minimum update time (ISO 8601 format, e.g., 2018-10-01T16:15:47-04:00)"
+              "description": "Only include inventory levels updated at or after this time, e.g. `2018-10-01T16:15:47-04:00`. Must be a date-time `yyyy-MM-ddTHH:mm:ss` with a time zone of `Z`, `±HH:mm` or `±HHmm`; seconds may have a fraction. Encode `+` in the time zone as `%2B`. A value without a time zone, a date alone or any other format returns 400"
             }
           ],
           "response_schema": "v202506.ListInventoryLevelResponse"
@@ -5240,8 +5142,8 @@
             "inventory",
             "set-stock"
           ],
-          "summary": "Set inventory quantity",
-          "description": "Sets the inventory level for a specific location and inventory item.",
+          "summary": "Change inventory quantity",
+          "description": "Adds `stock` to the inventory level of an inventory item at a location: a negative value subtracts, 0 leaves it unchanged, and the result may go below 0. If the item is not stocked at the location yet, the level is created. The inventory item must have inventory tracking enabled (`tracking` is `true`); otherwise returns 400.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5268,8 +5170,8 @@
               {
                 "name": "stock",
                 "type": "integer",
-                "format": "int32",
-                "description": "Stock quantity"
+                "format": "int64",
+                "description": "Amount added to the stock; a negative value subtracts"
               }
             ]
           },
@@ -5319,8 +5221,8 @@
             "inventory",
             "update-level"
           ],
-          "summary": "Update inventory",
-          "description": "Updates the inventory level for a specific location and inventory item.",
+          "summary": "Adjust inventory quantity",
+          "description": "Adds `stock_adjustment`, which must not be 0, to the inventory level of an inventory item at a location: a negative value subtracts, and the result may go below 0. Returns 404 if the item is not stocked there. The inventory item must have inventory tracking enabled (`tracking` is `true`); otherwise returns 400.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -5347,9 +5249,9 @@
               {
                 "name": "stock_adjustment",
                 "type": "integer",
-                "format": "int32",
+                "format": "int64",
                 "required": true,
-                "description": "Stock adjustment"
+                "description": "Amount added to the stock, not 0; a negative value subtracts"
               }
             ]
           },
@@ -5375,7 +5277,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Product's IDs. Example: ?ids=1001\u0026ids=1002"
+              "description": "Product's IDs. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "title",
@@ -5438,7 +5340,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Product's SPUs, separated by comma, for example: `spu1,spu2`"
+              "description": "Product's SPUs. Example: `?spus=spu1\u0026spus=spu2`"
             },
             {
               "name": "pre_cursor",
@@ -5457,7 +5359,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Limit per page, maximum 250",
+              "description": "Limit per page, maximum 250. Minimum 1",
               "minimum": 1,
               "maximum": 250
             },
@@ -5468,13 +5370,13 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter fields return in responses. Example: ?fields=id\u0026fields=title"
+              "description": "Filter fields return in responses. Example: `?fields=id\u0026fields=title`"
             },
             {
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort by direction, possible values are: `desc`, `asc`"
+              "description": "Sort direction. Products are sorted by creation time. Possible values: `desc` (newest first), `asc` (oldest first). Defaults to `desc`"
             },
             {
               "name": "exclude_ids",
@@ -5483,19 +5385,19 @@
               "items": {
                 "type": "string"
               },
-              "description": "Exclude_ids is used to exclude products by their IDs, for example: `product_id1,product_id2`"
+              "description": "IDs of products to exclude. Example: `?exclude_ids=1001\u0026exclude_ids=1002`"
             },
             {
               "name": "product_type",
               "in": "query",
               "type": "string",
-              "description": "Filter by product type, available values are: `all`, `default`, `gift_card`, empty means all products"
+              "description": "Filter by product type. Possible values: - `all`: all products, including gift cards - `default`: regular products only, gift cards excluded - `gift_card`: gift cards only Defaults to `default` when omitted. Only takes effect in the primary market; in other markets this parameter is ignored and only regular products are returned"
             },
             {
               "name": "product_behaviour",
               "in": "query",
               "type": "string",
-              "description": "Product behaviour, available values are: `hidden`, empty means all products"
+              "description": "Filter by product behaviour. Possible value: `hidden`, which returns hidden products only. When omitted, all products are returned, including hidden ones"
             },
             {
               "name": "location_id",
@@ -5511,7 +5413,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter by the vendor of the product. Example: ?vendors=Nike\u0026vendors=Adidas"
+              "description": "Filter by the vendor of the product. Example: `?vendors=Nike\u0026vendors=Adidas`"
             },
             {
               "name": "vendors_match",
@@ -5520,7 +5422,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Fuzzy matching filter by the vendor of the product. Example: ?vendors_match=Nik\u0026vendors_match=Adid"
+              "description": "Fuzzy matching filter by the vendor of the product. Example: `?vendors_match=Nik\u0026vendors_match=Adid`"
             },
             {
               "name": "handles",
@@ -5529,7 +5431,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Filter products by the handles. Example: ?handles=t-shirt\u0026handles=hoodie"
+              "description": "Filter products by the handles. Example: `?handles=t-shirt\u0026handles=hoodie`"
             }
           ],
           "response_schema": "v202506.ListProductsResponse"
@@ -5556,7 +5458,7 @@
             "deactivate"
           ],
           "summary": "Deactivate location",
-          "description": "Deactivate location",
+          "description": "Deactivates a location so it is no longer used for fulfillment or inventory, and moves its inventory to `target_location_id`. The two IDs must differ; passing the same ID returns 400.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -5568,14 +5470,14 @@
               "in": "query",
               "type": "integer",
               "format": "uint64",
-              "description": "Location ID"
+              "description": "Location ID. Must be greater than 0"
             },
             {
               "name": "target_location_id",
               "in": "query",
               "type": "integer",
               "format": "uint64",
-              "description": "Target location ID"
+              "description": "ID of the location that receives the inventory; must differ from `location_id`. Must be greater than 0"
             }
           ],
           "response_schema": "v202506.DeactivateLocationResponse"
@@ -5602,7 +5504,7 @@
                 "type": "integer",
                 "format": "uint64"
               },
-              "description": "List of location IDs",
+              "description": "List of location IDs. At least 1 item; items must be unique; each item must be greater than 0",
               "min_length": 1
             }
           ],
@@ -5730,13 +5632,9 @@
             {
               "name": "status",
               "in": "query",
-              "type": "string",
-              "description": "Default to 0; 0: All, 1: Search the warehouse that is enabled, 2: Search the warehouse that is not enabled",
-              "enum": [
-                "Unknown",
-                "Activate",
-                "Deactivate"
-              ]
+              "type": "integer",
+              "format": "int32",
+              "description": "Filter by status, as a number: `0` or omitted lists all locations, `1` the active ones, `2` the inactive ones"
             },
             {
               "name": "sort_by",
@@ -5766,7 +5664,7 @@
               "in": "query",
               "type": "integer",
               "format": "uint64",
-              "description": "Location ID"
+              "description": "Location ID. Must be greater than 0"
             }
           ],
           "response_schema": "v202506.ChangeDefaultLocationResponse"
@@ -5806,7 +5704,7 @@
                   "schema": "v202506.CreateProcurementItemParam"
                 },
                 "required": true,
-                "description": "The array of items to be added to the procurement record",
+                "description": "The array of items to be added to the procurement record. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -5847,7 +5745,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "An array of IDs of procurement items to delete",
+                "description": "An array of IDs of procurement items to delete. At least 1 item; each item must not be empty",
                 "min_length": 1
               }
             ]
@@ -5889,7 +5787,7 @@
                   "schema": "v202506.UpdateProcurementItemParam"
                 },
                 "required": true,
-                "description": "The array of items to be added to the procurement record",
+                "description": "The array of items to be added to the procurement record. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -6018,7 +5916,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "Array of procurement IDs to filter by. Example: ?ids=1001\u0026ids=1002"
+              "description": "Array of procurement IDs to filter by. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "state",
@@ -6224,7 +6122,7 @@
               "type": "integer",
               "format": "uint64",
               "required": true,
-              "description": "Supplier ID to query"
+              "description": "Supplier ID to query. Must be greater than 0"
             }
           ],
           "response_schema": "v202506.GetSupplierResponse"
@@ -6274,7 +6172,7 @@
                 "type": "integer",
                 "format": "uint64"
               },
-              "description": "A list of supplier IDs to filter results. Empty value retrieves all suppliers. Example: ?ids=1001\u0026ids=1002"
+              "description": "A list of supplier IDs to filter results. Empty value retrieves all suppliers. Example: `?ids=1001\u0026ids=1002`"
             }
           ],
           "response_schema": "v202506.ListSupplierResponse"
@@ -6323,7 +6221,7 @@
             "update"
           ],
           "summary": "Update product",
-          "description": "Update an existing product with the provided details.",
+          "description": "Update an existing product with the provided details. `images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6340,11 +6238,13 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "product",
                 "type": "object",
                 "schema": "v202506.UpdateProductParam",
+                "required": true,
                 "description": "Product"
               }
             ]
@@ -6382,7 +6282,7 @@
             "create"
           ],
           "summary": "Create variant",
-          "description": "Create a new product variant with the specified details.",
+          "description": "Create a new product variant with the specified details. The product must already have options (`has_only_default_variant` is `false`): variants cannot be added to a product that has only the default variant, so set its options first with the update product endpoint. The option values must not duplicate those of an existing variant. If an option value of the new variant is not yet in the product's `options`, it is added to `options` automatically; creating a product, updating a product or updating a variant does not do this, and option values must already exist in `options`.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -6419,7 +6319,7 @@
             "delete"
           ],
           "summary": "Delete variant",
-          "description": "Delete a product variant by its ID.",
+          "description": "Delete a product variant by its ID. A product must keep at least one variant, so its last variant cannot be deleted.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -6523,7 +6423,7 @@
             "update"
           ],
           "summary": "Update variant",
-          "description": "Update an existing product variant with the provided details.",
+          "description": "Update an existing product variant with the provided details. Only the fields you send are updated; fields left out keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6560,7 +6460,7 @@
             "update-by-sku"
           ],
           "summary": "Update variant by SKU",
-          "description": "Update a product variant by its SKU.",
+          "description": "Update a product variant by its SKU. SKUs are not unique, so one SKU may match several variants across products, and all of them are updated by default. Set `refuse_multi_result` to `true` to reject the update when more than one variant matches.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6583,8 +6483,7 @@
               {
                 "name": "refuse_multi_result",
                 "type": "boolean",
-                "required": true,
-                "description": "the variant details to update \"false\": If SKU matches multiple sub-items, update the matched sub-items normally. \"true\": Rejects the update if the SKU matches more than one subitem"
+                "description": "Whether to reject the update when the SKU matches more than one variant. SKUs are not unique, so one SKU may match several variants, including variants of other products. `true`: rejects the update if the SKU matches more than one variant. `false`: updates every matched variant. Defaults to `false`, so all matched variants are updated when omitted"
               },
               {
                 "name": "variant",
@@ -6623,8 +6522,7 @@
           "description": "Files are media and document assets uploaded to the merchant's store for use across\nproducts, pages, and content. Merchants and apps use the file library to manage shared\nstatic resources.\nProvides endpoints to create and query upload tasks, list files, and retrieve or delete a\nfile by URI."
         },
         "info": {
-          "summary": "Query and update core store settings and shop profile",
-          "description": "A shop represents a merchant's store and holds the account, contact, locale, currency,\ndomain, and subscription settings that other resources reference.\nProvides endpoints to retrieve shop details and update shop attributes."
+          "summary": "Read and update the shop profile and store settings."
         },
         "languages": {
           "summary": "Manage a store's languages: add, enable, disable, publish to markets, and delete",
@@ -6632,7 +6530,7 @@
         },
         "markets": {
           "summary": "Manage a store's markets: their lifecycle, domain, pricing, tax, status, default language, and product assignment",
-          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted and, except for its tax-inclusive setting, cannot be\nmodified.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, delete a market, and manage which products\na market sells along with market-specific fixed prices."
+          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted and, except for its tax-inclusive setting and its\ncountry, cannot be modified.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, switch the primary market's country, delete\na market, and manage which products a market sells along with market-specific fixed prices."
         },
         "menu": {
           "summary": "Manage the store's menus (navigation)",
@@ -6647,6 +6545,9 @@
         },
         "metafields-shop": {
           "summary": "Read and write metafields attached to the shop itself."
+        },
+        "notifications": {
+          "summary": "Read and update the shop's merchant notification switches."
         },
         "pages": {
           "summary": "Manage custom storefront pages such as About and Policy pages",
@@ -6698,7 +6599,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size for pagination",
+                "description": "Page size for pagination. Range: 1 to 500. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 500
@@ -6732,7 +6633,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Dimensions to retrieve. Supported values: - `land_url_path`: Landing page URL path - `last_template_name`: Page type - `last_referrer_show`: Last interactive source - `last_referrer_first_show`: Traffic type",
+                "description": "Dimensions to retrieve. At least 1 item. Supported values: - `land_url_path`: Landing page URL path - `last_template_name`: Page type - `last_referrer_show`: Last interactive source - `last_referrer_first_show`: Traffic type",
                 "min_length": 1
               },
               {
@@ -6789,7 +6690,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size for pagination",
+                "description": "Page size for pagination. Range: 1 to 500. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 500
@@ -6946,7 +6847,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size",
+                "description": "Page size. Range: 1 to 500. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 500
@@ -7058,7 +6959,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size for pagination",
+                "description": "Page size for pagination. Range: 1 to 500. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 500
@@ -7140,7 +7041,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Metrics to query. Categorized into two groups based on the requested dimensions: Custom indicators (valid with custom dimensions): - `pv`: Page views - `uv`: Unique visitors - `add_cart_uv`: Unique visitors who added to cart - `add_cart_qty`: Add-to-cart quantity - `add_payment_info_uv`: Unique visitors who submitted payment info - `begin_checkout_pv`: Begin-checkout page views - `begin_checkout_uv`: Begin-checkout unique visitors - `orders`: Number of orders - `sales`: Total sales amount - `conversion_rate`: Conversion rate - `impression`: Impression count UTM indicators (valid with UTM dimensions): - `pv`: Page views - `uv`: Unique visitors - `add_cart_uv`: Unique visitors who added to cart - `begin_checkout_pv`: Begin-checkout page views - `begin_checkout_uv`: Begin-checkout unique visitors - `orders`: Number of orders - `sales`: Total sales amount",
+                "description": "Metrics to query. At least 1 item. Categorized into two groups based on the requested dimensions: Custom indicators (valid with custom dimensions): - `pv`: Page views - `uv`: Unique visitors - `add_cart_uv`: Unique visitors who added to cart - `add_cart_qty`: Add-to-cart quantity - `add_payment_info_uv`: Unique visitors who submitted payment info - `begin_checkout_pv`: Begin-checkout page views - `begin_checkout_uv`: Begin-checkout unique visitors - `orders`: Number of orders - `sales`: Total sales amount - `conversion_rate`: Conversion rate - `impression`: Impression count UTM indicators (valid with UTM dimensions): - `pv`: Page views - `uv`: Unique visitors - `add_cart_uv`: Unique visitors who added to cart - `begin_checkout_pv`: Begin-checkout page views - `begin_checkout_uv`: Begin-checkout unique visitors - `orders`: Number of orders - `sales`: Total sales amount",
                 "min_length": 1
               },
               {
@@ -7152,7 +7053,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size",
+                "description": "Page size. Range: 1 to 200. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 200
@@ -7255,7 +7156,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size for pagination",
+                "description": "Page size for pagination. Range: 1 to 600. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 600
@@ -7263,7 +7164,7 @@
               {
                 "name": "keyword",
                 "type": "string",
-                "description": "Fuzzy match on the search keyword",
+                "description": "Fuzzy match on the search keyword. At most 500 characters",
                 "max_length": 500
               },
               {
@@ -7333,7 +7234,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Dimensions to group by. Supported values: - `last_referrer_first_show`: Traffic type (first-level channel) - `last_referrer_show`: Traffic channel (second-level channel)",
+                "description": "Dimensions to group by. At least 1 item. Supported values: - `last_referrer_first_show`: Traffic type (first-level channel) - `last_referrer_show`: Traffic channel (second-level channel)",
                 "min_length": 1
               },
               {
@@ -7343,7 +7244,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Metrics to query. Supported values: - `uv`: Number of visiting users - `sales`: Sales amount - `orders`: Number of orders - `uv_rate`: Share of visiting users against the grand total - `sales_rate`: Share of sales against the grand total - `orders_rate`: Share of orders against the grand total",
+                "description": "Metrics to query. At least 1 item. Supported values: - `uv`: Number of visiting users - `sales`: Sales amount - `orders`: Number of orders - `uv_rate`: Share of visiting users against the grand total - `sales_rate`: Share of sales against the grand total - `orders_rate`: Share of orders against the grand total",
                 "min_length": 1
               },
               {
@@ -7361,7 +7262,7 @@
                 "name": "page_size",
                 "type": "integer",
                 "format": "int32",
-                "description": "Page size for pagination",
+                "description": "Page size for pagination. Range: 1 to 500. Defaults to 10",
                 "default": 10,
                 "minimum": 1,
                 "maximum": 500
@@ -7369,7 +7270,7 @@
               {
                 "name": "sort_by",
                 "type": "string",
-                "description": "Field to sort by. Must be one of the requested `metrics`; `uv_rate`, `sales_rate` and `orders_rate` sort by their underlying raw values"
+                "description": "Field to sort by. Must be one of the requested `metrics`; `uv_rate`, `sales_rate` and `orders_rate` sort by their underlying raw values. Allowed values: `uv`, `sales`, `orders`, `uv_rate`, `sales_rate`, `orders_rate`"
               },
               {
                 "name": "sort_direction",
@@ -7978,7 +7879,7 @@
               "name": "folder",
               "in": "query",
               "type": "string",
-              "description": "The folder name to fetch files from. Defaults to \"all_upload\". Allowed values: -product - all_upload",
+              "description": "The folder name to fetch files from. Defaults to `all_upload`. Allowed values: `all_upload`, `product`",
               "default": "all_upload"
             },
             {
@@ -8055,7 +7956,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "A list of original file URLs to be uploaded. Each URL must be a valid link pointing to a file to process.Original source list, picture link, for example: [\"https://picx.zhimg.com/v2-3b4fc7e3a1195a081d0259246c38debc_720w.jpg?source=172ae18b\"]",
+                "description": "A list of original file URLs to be uploaded. Each URL must be a valid link pointing to a file to process.Original source list, picture link, for example: [\"https://picx.zhimg.com/v2-3b4fc7e3a1195a081d0259246c38debc_720w.jpg?source=172ae18b\"]. At least 1 item; each item must not be empty",
                 "min_length": 1
               }
             ]
@@ -8083,10 +7984,10 @@
               "items": {
                 "type": "string"
               },
-              "description": "Specifies which fields to include in the response. Example: ?fields=id\u0026fields=name"
+              "description": "Fields to return, e.g. `?fields=id\u0026fields=wholesale`. Returns all fields when omitted. Allowed values for each item: `account`, `address1`, `address2`, `anti_spider`, `city`, `company_name`, `country_code`, `created_at`, `currency`, `customer_email`, `customer_privacy`, `domain`, `email`, `financial_email`, `iana_timezone`, `icon`, `id`, `money_format`, `name`, `order_number`, `password_protection`, `phone`, `phone_area_code`, `phone_region_code`, `primary_locale`, `province_code`, `root_url`, `shop_owner`, `state`, `subscription`, `system_domain`, `timezone`, `timezone_abbreviation`, `timezone_offset`, `timezone_offset_minutes`, `updated_at`, `url`, `wholesale`, `zip`"
             }
           ],
-          "response_schema": "v202506.GetShopResponse"
+          "response_schema": "v202601.GetShopResponse"
         },
         {
           "id": "shop-update",
@@ -8095,7 +7996,7 @@
             "update"
           ],
           "summary": "Update shop details",
-          "description": "Update editable shop attributes.",
+          "description": "Update editable shop attributes and settings. Only the fields sent are updated. The update may partially fail; see the response message for details.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -8117,13 +8018,13 @@
               {
                 "name": "shop",
                 "type": "object",
-                "schema": "v202506.UpdateShopParam",
+                "schema": "v202601.UpdateShopParam",
                 "required": true,
-                "description": "Shop"
+                "description": "Shop fields to update"
               }
             ]
           },
-          "response_schema": "v202506.UpdateShopResponse"
+          "response_schema": "v202601.UpdateShopResponse"
         },
         {
           "id": "language-add",
@@ -8149,7 +8050,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "IETF language codes to add (e.g., [\"zh-CN\", \"ja-JP\"]). Each code must be one of the system supported languages; unsupported codes are silently dropped",
+                "description": "IETF language codes to add (e.g., [\"zh-CN\", \"ja-JP\"]). Each code must be one of the system supported languages; unsupported codes are silently dropped. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -8350,7 +8251,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Product IDs to add to this market",
+                "description": "Product IDs to add to this market. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -8460,7 +8361,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Product IDs to remove from this market",
+                "description": "Product IDs to remove from this market. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -8486,7 +8387,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Market ID",
+              "description": "Market ID. Must not be empty if provided",
               "min_length": 1
             }
           ],
@@ -8540,11 +8441,26 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Market ID",
+              "description": "Market ID. Must not be empty if provided",
               "min_length": 1
             }
           ],
           "response_schema": "v202601.ListMarketLanguagesResponse"
+        },
+        {
+          "id": "market-primary-country",
+          "command_path": [
+            "markets",
+            "list-primary-country"
+          ],
+          "summary": "List primary market countries",
+          "description": "List the countries the primary market can switch to, which are the countries that use the primary market's currency. Each country comes with the market it currently belongs to, and the current primary market country is listed first.",
+          "hidden": false,
+          "http": {
+            "method": "GET",
+            "path": "/openapi/2026-01/markets/primary-country"
+          },
+          "response_schema": "v202601.ListPrimaryCountriesResponse"
         },
         {
           "id": "market-products",
@@ -8814,7 +8730,7 @@
                 "name": "currency",
                 "type": "string",
                 "required": true,
-                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Must be supplied with the current currency even when only adjusting price. Switching currency clears all fixed prices already set for products in this market"
+                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Must be supplied with the current currency even when only adjusting price. Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
               },
               {
                 "name": "price_adjust",
@@ -8832,6 +8748,39 @@
             ]
           },
           "response_schema": "v202601.UpdateMarketPriceResponse"
+        },
+        {
+          "id": "market-primary-country-update",
+          "command_path": [
+            "markets",
+            "update-primary-country"
+          ],
+          "summary": "Update primary market country",
+          "description": "Switch the primary market to another country. Only the country changes and the primary market currency stays the same, so the new country must be one returned by List primary market countries. If the new country belongs to another market, it is moved out of that market; that market is deleted when no country is left, and its local-currency display is turned off when only one country is left. The previous primary market country is not added to any market.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2026-01/markets/primary-country",
+            "body": "*"
+          },
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "country_code",
+                "type": "string",
+                "required": true,
+                "description": "New primary market country, ISO 3166-1 alpha-2 code in upper case (e.g., `CA`). Must be one of the countries returned by List primary market countries",
+                "min_length": 1
+              },
+              {
+                "name": "confirm",
+                "type": "boolean",
+                "description": "Confirmation flag. When `false` (default) and the country is the only country of another market, the request is rejected because that market would be deleted. Resubmit with `true` to proceed; that market will be automatically deleted"
+              }
+            ]
+          },
+          "response_schema": "v202601.UpdatePrimaryCountryResponse"
         },
         {
           "id": "market-products-price-update",
@@ -8868,7 +8817,7 @@
                   "schema": "v202601.MarketProductPriceItem"
                 },
                 "required": true,
-                "description": "Per-product fixed-price operations",
+                "description": "Per-product fixed-price operations. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -8919,7 +8868,7 @@
             "update-tax"
           ],
           "summary": "Update market tax",
-          "description": "Change whether product prices include tax. This is the only update allowed on the primary market.",
+          "description": "Change whether product prices include tax. Apart from switching its country, this is the only update allowed on the primary market.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9144,7 +9093,7 @@
                 "format": "uint64"
               },
               "required": true,
-              "description": "Array of metafield definition IDs to count. Example: ?definition_ids=1001\u0026definition_ids=1002",
+              "description": "Array of metafield definition IDs to count. At least 1 item. Example: `?definition_ids=1001\u0026definition_ids=1002`",
               "min_length": 1
             }
           ],
@@ -9449,7 +9398,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield",
+                "description": "A brief description of the metafield. Must not be empty if provided",
                 "min_length": 1
               }
             ]
@@ -9632,7 +9581,7 @@
                 "type": "integer",
                 "format": "uint64"
               },
-              "description": "The metafield definition ID list. Example: ?definition_ids=1001\u0026definition_ids=1002"
+              "description": "The metafield definition ID list. Example: `?definition_ids=1001\u0026definition_ids=1002`"
             }
           ],
           "response_schema": "v202506.GetMetafieldListResponse"
@@ -9696,7 +9645,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield",
+                "description": "A brief description of the metafield. Must not be empty if provided",
                 "min_length": 1
               }
             ]
@@ -9753,7 +9702,7 @@
                 "name": "type",
                 "type": "string",
                 "required": true,
-                "description": "Metafield value type: - `JSON`: JSON value - `string`: String value",
+                "description": "Metafield value type: - `json`: JSON value - `string`: String value",
                 "min_length": 1
               },
               {
@@ -9950,7 +9899,7 @@
                 "name": "type",
                 "type": "string",
                 "required": true,
-                "description": "Metafield value type: - `JSON`: JSON value - `string`: String value",
+                "description": "Metafield value type: - `json`: JSON value - `string`: String value",
                 "min_length": 1
               },
               {
@@ -9968,6 +9917,49 @@
             ]
           },
           "response_schema": "v202506.UpdateShopMetafieldResponse"
+        },
+        {
+          "id": "shop-notifications-get",
+          "command_path": [
+            "notifications",
+            "get"
+          ],
+          "summary": "Get merchant notifications",
+          "description": "Get the notification settings of the current shop.",
+          "hidden": false,
+          "http": {
+            "method": "GET",
+            "path": "/openapi/2026-01/shop/notifications"
+          },
+          "response_schema": "v202601.GetShopNotificationsResponse"
+        },
+        {
+          "id": "shop-notifications-update",
+          "command_path": [
+            "notifications",
+            "update"
+          ],
+          "summary": "Update merchant notifications",
+          "description": "Update the merchant notification switches of the current shop.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2026-01/shop/notifications",
+            "body": "*"
+          },
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "notifications",
+                "type": "object",
+                "schema": "v202601.UpdateShopNotificationsParam",
+                "required": true,
+                "description": "Merchant notification settings to update"
+              }
+            ]
+          },
+          "response_schema": "v202601.UpdateShopNotificationsResponse"
         },
         {
           "id": "custom-page-batch-delete",
@@ -9994,7 +9986,7 @@
                   "format": "int32"
                 },
                 "required": true,
-                "description": "List of IDs",
+                "description": "List of IDs. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -10026,7 +10018,7 @@
                   "format": "int32"
                 },
                 "required": true,
-                "description": "List of IDs",
+                "description": "List of IDs. At least 1 item",
                 "min_length": 1
               }
             ]
@@ -10159,7 +10151,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of records per page. The default value is 10",
+              "description": "Number of records per page. The default value is 10. Minimum 1",
               "default": 10,
               "minimum": 1
             },
@@ -10342,7 +10334,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Number of URL redirects returned per page. Defaults to 20 and cannot exceed 250",
+              "description": "Number of URL redirects returned per page. Defaults to 20 and cannot exceed 250. Minimum 1",
               "default": 20,
               "minimum": 1,
               "maximum": 250
@@ -10486,7 +10478,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID whose app switches are updated; also resolves the default document and the rendering context"
+                "description": "Theme ID whose app switches are updated; also resolves the default document and the rendering context. UUID format"
               },
               {
                 "name": "category",
@@ -10555,7 +10547,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID whose app switches are updated; also resolves the default document and the rendering context"
+                "description": "Theme ID whose app switches are updated; also resolves the default document and the rendering context. UUID format"
               },
               {
                 "name": "category",
@@ -10688,7 +10680,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID (for rendering context url)"
+                "description": "Theme ID (for rendering context url). UUID format"
               },
               {
                 "name": "block",
@@ -10916,7 +10908,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID (for rendering context url)"
+                "description": "Theme ID (for rendering context url). UUID format"
               },
               {
                 "name": "block_index",
@@ -10984,7 +10976,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Batch form of `revert_id`, at most 20. Executed in array order. Takes precedence when both are given; at least one of the two is required",
+                "description": "Batch form of `revert_id`, at most 20. Executed in array order. Takes precedence when both are given; at least one of the two is required. Each item must be exactly 32 characters",
                 "max_length": 20
               }
             ]
@@ -11037,7 +11029,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID (for rendering context url)"
+                "description": "Theme ID (for rendering context url). UUID format"
               },
               {
                 "name": "block_index",
@@ -11138,7 +11130,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             }
           ],
           "response_schema": "v202506.DeleteThemeResponse"
@@ -11247,14 +11239,14 @@
               {
                 "name": "type",
                 "type": "string",
-                "description": "The type of file to delete: `layout`, `sections`, `snippets`, `assets`, `locales`, `blocks`. Defaults to `assets`",
+                "description": "The type of file to delete: `layout`, `sections`, `snippets`, `assets`, `locales`, `blocks`. Defaults to `assets`. Must not be empty if provided",
                 "default": "assets",
                 "min_length": 1
               },
               {
                 "name": "location",
                 "type": "string",
-                "description": "The location of the file within the theme. Always pass it explicitly: when omitted the request falls back to assets/a.js and deletes that file",
+                "description": "The location of the file within the theme. Always pass it explicitly: when omitted the request falls back to assets/a.js and deletes that file. Must not be empty if provided",
                 "default": "a.js",
                 "min_length": 1
               }
@@ -11281,20 +11273,20 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             },
             {
               "name": "type",
               "in": "query",
               "type": "string",
-              "description": "The type of file to retrieve: `layout`, `sections`, `snippets`, `assets`, `locales`, `blocks`. Defaults to `layout`",
+              "description": "The type of file to retrieve: `layout`, `sections`, `snippets`, `assets`, `locales`, `blocks`. Defaults to `layout`. Must not be empty if provided",
               "min_length": 1
             },
             {
               "name": "location",
               "in": "query",
               "type": "string",
-              "description": "The file's location. Defaults to theme.liquid",
+              "description": "The file's location. Defaults to theme.liquid. Must not be empty if provided",
               "min_length": 1
             }
           ],
@@ -11356,7 +11348,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "The unique ID of the theme for which the doc-tree is requested"
+              "description": "The unique ID of the theme for which the doc-tree is requested. UUID format"
             }
           ],
           "response_schema": "v202506.GetThemeDocTreeResponse"
@@ -11416,7 +11408,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             }
           ],
           "response_schema": "v202506.GetThemeResponse"
@@ -11469,7 +11461,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of theme IDs to filter by. Only themes matching the given IDs are returned. Example: ?ids=1001\u0026ids=1002"
+              "description": "List of theme IDs to filter by. Only themes matching the given IDs are returned. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "contain_ext_theme",
@@ -11795,7 +11787,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID for the render context url of the session insert"
+                "description": "Theme ID for the render context url of the session insert. UUID format"
               },
               {
                 "name": "template_name",
@@ -11988,7 +11980,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Page document IDs to publish. Only these documents are published; other unpublished changes in the theme stay unpublished. Omit to publish the whole theme"
+                "description": "Page document IDs to publish. Only these documents are published; other unpublished changes in the theme stay unpublished. Omit to publish the whole theme. Each item must not be empty"
               },
               {
                 "name": "funnel_id",
@@ -12053,7 +12045,7 @@
               "name": "theme_id",
               "in": "query",
               "type": "string",
-              "description": "Theme ID. Optional; only used by the `theme` source. Empty -\u003e the theme source returns empty"
+              "description": "Theme ID. Optional; only used by the `theme` source. Empty -\u003e the theme source returns empty. UUID format"
             },
             {
               "name": "source",
@@ -12282,7 +12274,7 @@
                 "name": "theme_id",
                 "type": "string",
                 "required": true,
-                "description": "Theme ID (used to build the rendering context url)"
+                "description": "Theme ID (used to build the rendering context url). UUID format"
               },
               {
                 "name": "props",
@@ -12348,7 +12340,7 @@
                   "schema": "v202601.ThemeOperation"
                 },
                 "required": true,
-                "description": "Ordered list of theme operations executed in one batch. Each op is applied and persisted independently, and a failure on one does not stop the others. See `ThemeOperation`.",
+                "description": "Ordered list of theme operations executed in one batch. Each op is applied and persisted independently, and a failure on one does not stop the others. See `ThemeOperation`. At least 1 item.",
                 "min_length": 1
               }
             ]
@@ -12545,7 +12537,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Page document IDs to save. Only these documents are checked for conflicts and saved into the theme's draft; other changes in the session stay in the session. Omit to save the whole session"
+                "description": "Page document IDs to save. Only these documents are checked for conflicts and saved into the theme's draft; other changes in the session stay in the session. Omit to save the whole session. Each item must not be empty"
               },
               {
                 "name": "funnel_id",
@@ -12693,7 +12685,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Task ID"
+              "description": "Task ID. UUID format"
             }
           ],
           "response_schema": "v202506.GetThemeTaskResponse"
@@ -12823,7 +12815,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme ID"
+              "description": "Theme ID. UUID format"
             },
             {
               "name": "type",
@@ -12965,14 +12957,14 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             },
             {
               "name": "version_id",
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Version's unique identifier"
+              "description": "Version's unique identifier. UUID format"
             }
           ],
           "response_schema": "v202506.GetThemeFileVersionResponse"
@@ -12996,13 +12988,13 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             },
             {
               "name": "type",
               "in": "query",
               "type": "string",
-              "description": "The type of file to list versions for: `layout`, `sections`, `snippets`, `assets`, `locales` (`blocks` is not supported here). Defaults to `layout`",
+              "description": "The type of file to list versions for: `layout`, `sections`, `snippets`, `assets`, `locales` (`blocks` is not supported here). Defaults to `layout`. Must not be empty if provided",
               "default": "layout",
               "min_length": 1
             },
@@ -13010,7 +13002,7 @@
               "name": "location",
               "in": "query",
               "type": "string",
-              "description": "The location of the file within the theme. Defaults to theme.liquid",
+              "description": "The location of the file within the theme. Defaults to theme.liquid. Must not be empty if provided",
               "default": "theme.liquid",
               "min_length": 1
             }
@@ -13036,7 +13028,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Theme's unique identifier"
+              "description": "Theme's unique identifier. UUID format"
             }
           ],
           "response_schema": "v202506.GetThemeAllFileVersionListResponse"
@@ -15045,7 +15037,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -15103,7 +15094,8 @@
         {
           "name": "position",
           "type": "integer",
-          "format": "int64"
+          "format": "int64",
+          "required": true
         },
         {
           "name": "extend",
@@ -15278,6 +15270,7 @@
             "type": "object",
             "schema": "v202506.CreateShippingPlanParam"
           },
+          "required": true,
           "min_length": 1
         },
         {
@@ -15287,6 +15280,7 @@
             "type": "object",
             "schema": "v202506.CreateShippingAreaParam"
           },
+          "required": true,
           "min_length": 1
         }
       ]
@@ -15521,7 +15515,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -17565,7 +17558,7 @@
         {
           "name": "Stock",
           "type": "integer",
-          "format": "int32"
+          "format": "int64"
         },
         {
           "name": "variants",
@@ -17619,126 +17612,6 @@
           "name": "metafield",
           "type": "object",
           "schema": "v202506.Metafield"
-        }
-      ]
-    },
-    "v202506.GetShopResponse": {
-      "fields": [
-        {
-          "name": "account",
-          "type": "string"
-        },
-        {
-          "name": "address1",
-          "type": "string"
-        },
-        {
-          "name": "address2",
-          "type": "string"
-        },
-        {
-          "name": "city",
-          "type": "string"
-        },
-        {
-          "name": "country_code",
-          "type": "string"
-        },
-        {
-          "name": "created_at",
-          "type": "string"
-        },
-        {
-          "name": "currency",
-          "type": "string"
-        },
-        {
-          "name": "customer_email",
-          "type": "string"
-        },
-        {
-          "name": "domain",
-          "type": "string"
-        },
-        {
-          "name": "email",
-          "type": "string"
-        },
-        {
-          "name": "icon",
-          "type": "object",
-          "schema": "v202506.Icon"
-        },
-        {
-          "name": "subscription",
-          "type": "object",
-          "schema": "v202506.SubscriptionStatus"
-        },
-        {
-          "name": "id",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "name",
-          "type": "string"
-        },
-        {
-          "name": "phone",
-          "type": "string"
-        },
-        {
-          "name": "primary_locale",
-          "type": "string"
-        },
-        {
-          "name": "province_code",
-          "type": "string"
-        },
-        {
-          "name": "root_url",
-          "type": "string"
-        },
-        {
-          "name": "shop_owner",
-          "type": "string"
-        },
-        {
-          "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "system_domain",
-          "type": "string"
-        },
-        {
-          "name": "timezone",
-          "type": "string"
-        },
-        {
-          "name": "updated_at",
-          "type": "string"
-        },
-        {
-          "name": "zip",
-          "type": "string"
-        },
-        {
-          "name": "iana_timezone",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset",
-          "type": "string"
-        },
-        {
-          "name": "timezone_abbreviation",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset_minutes",
-          "type": "integer",
-          "format": "int32"
         }
       ]
     },
@@ -19098,7 +18971,7 @@
         {
           "name": "stock",
           "type": "integer",
-          "format": "int32"
+          "format": "int64"
         }
       ]
     },
@@ -20470,8 +20343,7 @@
         },
         {
           "name": "has_only_default_variant",
-          "type": "boolean",
-          "required": true
+          "type": "boolean"
         },
         {
           "name": "inventory_tracking",
@@ -20607,6 +20479,14 @@
         },
         {
           "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "error_message",
           "type": "string"
         }
       ]
@@ -22768,6 +22648,7 @@
             "type": "object",
             "schema": "v202506.UpdateShippingPlanParam"
           },
+          "required": true,
           "min_length": 1
         },
         {
@@ -22777,6 +22658,7 @@
             "type": "object",
             "schema": "v202506.UpdateShippingAreaParam"
           },
+          "required": true,
           "min_length": 1
         }
       ]
@@ -22877,134 +22759,6 @@
           "name": "metafield",
           "type": "object",
           "schema": "v202506.Metafield"
-        }
-      ]
-    },
-    "v202506.UpdateShopParam": {
-      "fields": [
-        {
-          "name": "customer_email",
-          "type": "string"
-        }
-      ]
-    },
-    "v202506.UpdateShopResponse": {
-      "fields": [
-        {
-          "name": "account",
-          "type": "string"
-        },
-        {
-          "name": "address1",
-          "type": "string"
-        },
-        {
-          "name": "address2",
-          "type": "string"
-        },
-        {
-          "name": "city",
-          "type": "string"
-        },
-        {
-          "name": "country_code",
-          "type": "string"
-        },
-        {
-          "name": "created_at",
-          "type": "string"
-        },
-        {
-          "name": "currency",
-          "type": "string"
-        },
-        {
-          "name": "customer_email",
-          "type": "string"
-        },
-        {
-          "name": "domain",
-          "type": "string"
-        },
-        {
-          "name": "email",
-          "type": "string"
-        },
-        {
-          "name": "icon",
-          "type": "object",
-          "schema": "v202506.Icon"
-        },
-        {
-          "name": "subscription",
-          "type": "object",
-          "schema": "v202506.SubscriptionStatus"
-        },
-        {
-          "name": "id",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "name",
-          "type": "string"
-        },
-        {
-          "name": "phone",
-          "type": "string"
-        },
-        {
-          "name": "primary_locale",
-          "type": "string"
-        },
-        {
-          "name": "province_code",
-          "type": "string"
-        },
-        {
-          "name": "root_url",
-          "type": "string"
-        },
-        {
-          "name": "shop_owner",
-          "type": "string"
-        },
-        {
-          "name": "state",
-          "type": "string"
-        },
-        {
-          "name": "system_domain",
-          "type": "string"
-        },
-        {
-          "name": "timezone",
-          "type": "string"
-        },
-        {
-          "name": "updated_at",
-          "type": "string"
-        },
-        {
-          "name": "zip",
-          "type": "string"
-        },
-        {
-          "name": "iana_timezone",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset",
-          "type": "string"
-        },
-        {
-          "name": "timezone_abbreviation",
-          "type": "string"
-        },
-        {
-          "name": "timezone_offset_minutes",
-          "type": "integer",
-          "format": "int32"
         }
       ]
     },
@@ -23143,7 +22897,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -23221,7 +22974,6 @@
           "name": "price",
           "type": "number",
           "format": "double",
-          "required": true,
           "minimum": 0
         },
         {
@@ -23700,7 +23452,25 @@
         }
       ]
     },
-    "v202601.BatchDeleteProductsResponse": {},
+    "v202601.BatchDeleteProductsResponse": {
+      "fields": [
+        {
+          "name": "total_count",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "success_count",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "ignored_count",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
     "v202601.BatchListTransactionsResponse": {
       "fields": [
         {
@@ -25159,6 +24929,184 @@
         }
       ]
     },
+    "v202601.GetShopNotificationsResponse": {
+      "fields": [
+        {
+          "name": "notifications",
+          "type": "object",
+          "schema": "v202601.ShopNotifications"
+        }
+      ]
+    },
+    "v202601.GetShopResponse": {
+      "fields": [
+        {
+          "name": "account",
+          "type": "string"
+        },
+        {
+          "name": "address1",
+          "type": "string"
+        },
+        {
+          "name": "address2",
+          "type": "string"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "created_at",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "domain",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202506.Icon"
+        },
+        {
+          "name": "subscription",
+          "type": "object",
+          "schema": "v202506.SubscriptionStatus"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "phone",
+          "type": "string"
+        },
+        {
+          "name": "primary_locale",
+          "type": "string"
+        },
+        {
+          "name": "province_code",
+          "type": "string"
+        },
+        {
+          "name": "root_url",
+          "type": "string"
+        },
+        {
+          "name": "shop_owner",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "system_domain",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "zip",
+          "type": "string"
+        },
+        {
+          "name": "iana_timezone",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset",
+          "type": "string"
+        },
+        {
+          "name": "timezone_abbreviation",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset_minutes",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string"
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.ShopPasswordProtection"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.ShopAntiSpider"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.ShopWholesale"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.ShopOrderNumber"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.ShopCustomerPrivacy"
+        }
+      ]
+    },
     "v202601.GetThemeGlobalConfigResponse": {
       "fields": [
         {
@@ -25498,6 +25446,23 @@
         {
           "name": "has_more",
           "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ListPrimaryCountriesResponse": {
+      "fields": [
+        {
+          "name": "count",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "name": "countries",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202601.PrimaryCountryOption"
+          }
         }
       ]
     },
@@ -27201,6 +27166,30 @@
         }
       ]
     },
+    "v202601.PrimaryCountryOption": {
+      "fields": [
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "market_id",
+          "type": "string"
+        },
+        {
+          "name": "market_name",
+          "type": "string"
+        },
+        {
+          "name": "is_primary",
+          "type": "boolean"
+        },
+        {
+          "name": "market_status",
+          "type": "string"
+        }
+      ]
+    },
     "v202601.PromoteEditSessionResponse": {
       "fields": [
         {
@@ -27668,6 +27657,103 @@
         }
       ]
     },
+    "v202601.ShopAntiSpider": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopCustomerPrivacy": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "privacy_app_status",
+          "type": "string"
+        },
+        {
+          "name": "app_gdpr_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "app_ccpa_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopNotifications": {
+      "fields": [
+        {
+          "name": "order_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "delivered_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "review_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.ShopOrderNumber": {
+      "fields": [
+        {
+          "name": "prefix",
+          "type": "string"
+        },
+        {
+          "name": "suffix",
+          "type": "string"
+        },
+        {
+          "name": "number_type",
+          "type": "string"
+        },
+        {
+          "name": "order_id_type",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.ShopPasswordProtection": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "password",
+          "type": "string"
+        },
+        {
+          "name": "access_tips",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.ShopWholesale": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_min_quantity",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
     "v202601.SupportedLanguage": {
       "fields": [
         {
@@ -27944,6 +28030,10 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "redirect",
+          "type": "boolean"
         }
       ]
     },
@@ -28196,6 +28286,401 @@
         }
       ]
     },
+    "v202601.UpdatePrimaryCountryResponse": {},
+    "v202601.UpdateShopAntiSpiderParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopCustomerPrivacyParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopIconParam": {
+      "fields": [
+        {
+          "name": "path",
+          "type": "string",
+          "max_length": 128
+        }
+      ]
+    },
+    "v202601.UpdateShopNotificationsParam": {
+      "fields": [
+        {
+          "name": "order_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "delivered_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "review_enabled",
+          "type": "boolean"
+        }
+      ]
+    },
+    "v202601.UpdateShopNotificationsResponse": {
+      "fields": [
+        {
+          "name": "notifications",
+          "type": "object",
+          "schema": "v202601.ShopNotifications"
+        }
+      ]
+    },
+    "v202601.UpdateShopOrderNumberParam": {
+      "fields": [
+        {
+          "name": "prefix",
+          "type": "string",
+          "max_length": 20
+        },
+        {
+          "name": "suffix",
+          "type": "string",
+          "max_length": 20
+        },
+        {
+          "name": "number_type",
+          "type": "string"
+        },
+        {
+          "name": "order_id_type",
+          "type": "string"
+        }
+      ]
+    },
+    "v202601.UpdateShopParam": {
+      "fields": [
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "max_length": 64
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "max_length": 255
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "max_length": 3
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string",
+          "max_length": 3
+        },
+        {
+          "name": "province_code",
+          "type": "string",
+          "max_length": 64
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "max_length": 128
+        },
+        {
+          "name": "address1",
+          "type": "string",
+          "max_length": 255
+        },
+        {
+          "name": "zip",
+          "type": "string",
+          "max_length": 32
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "max_length": 32
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "primary_locale",
+          "type": "string",
+          "max_length": 8
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202601.UpdateShopIconParam"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.UpdateShopPasswordProtectionParam"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.UpdateShopAntiSpiderParam"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.UpdateShopWholesaleParam"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.UpdateShopOrderNumberParam"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.UpdateShopCustomerPrivacyParam"
+        }
+      ]
+    },
+    "v202601.UpdateShopPasswordProtectionParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "password",
+          "type": "string",
+          "max_length": 100
+        },
+        {
+          "name": "access_tips",
+          "type": "string",
+          "max_length": 500
+        }
+      ]
+    },
+    "v202601.UpdateShopResponse": {
+      "fields": [
+        {
+          "name": "account",
+          "type": "string"
+        },
+        {
+          "name": "address1",
+          "type": "string"
+        },
+        {
+          "name": "address2",
+          "type": "string"
+        },
+        {
+          "name": "city",
+          "type": "string"
+        },
+        {
+          "name": "country_code",
+          "type": "string"
+        },
+        {
+          "name": "created_at",
+          "type": "string"
+        },
+        {
+          "name": "currency",
+          "type": "string"
+        },
+        {
+          "name": "customer_email",
+          "type": "string"
+        },
+        {
+          "name": "domain",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "icon",
+          "type": "object",
+          "schema": "v202506.Icon"
+        },
+        {
+          "name": "subscription",
+          "type": "object",
+          "schema": "v202506.SubscriptionStatus"
+        },
+        {
+          "name": "id",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "phone",
+          "type": "string"
+        },
+        {
+          "name": "primary_locale",
+          "type": "string"
+        },
+        {
+          "name": "province_code",
+          "type": "string"
+        },
+        {
+          "name": "root_url",
+          "type": "string"
+        },
+        {
+          "name": "shop_owner",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "system_domain",
+          "type": "string"
+        },
+        {
+          "name": "timezone",
+          "type": "string"
+        },
+        {
+          "name": "updated_at",
+          "type": "string"
+        },
+        {
+          "name": "zip",
+          "type": "string"
+        },
+        {
+          "name": "iana_timezone",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset",
+          "type": "string"
+        },
+        {
+          "name": "timezone_abbreviation",
+          "type": "string"
+        },
+        {
+          "name": "timezone_offset_minutes",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "financial_email",
+          "type": "string"
+        },
+        {
+          "name": "company_name",
+          "type": "string"
+        },
+        {
+          "name": "url",
+          "type": "string"
+        },
+        {
+          "name": "money_format",
+          "type": "string"
+        },
+        {
+          "name": "phone_area_code",
+          "type": "string"
+        },
+        {
+          "name": "phone_region_code",
+          "type": "string"
+        },
+        {
+          "name": "password_protection",
+          "type": "object",
+          "schema": "v202601.ShopPasswordProtection"
+        },
+        {
+          "name": "anti_spider",
+          "type": "object",
+          "schema": "v202601.ShopAntiSpider"
+        },
+        {
+          "name": "wholesale",
+          "type": "object",
+          "schema": "v202601.ShopWholesale"
+        },
+        {
+          "name": "order_number",
+          "type": "object",
+          "schema": "v202601.ShopOrderNumber"
+        },
+        {
+          "name": "customer_privacy",
+          "type": "object",
+          "schema": "v202601.ShopCustomerPrivacy"
+        }
+      ]
+    },
+    "v202601.UpdateShopWholesaleParam": {
+      "fields": [
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "mixed_min_quantity",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
     "v202601.UpdateSmartCollectionRuleResponse": {
       "fields": [
         {
@@ -28313,63 +28798,6 @@
           "name": "extra_info",
           "type": "object",
           "schema": "v202601.RefundRecordExtraInfo"
-        }
-      ]
-    },
-    "v202601.request.Config": {
-      "fields": [
-        {
-          "name": "banner_url",
-          "type": "string"
-        },
-        {
-          "name": "count_down",
-          "type": "object",
-          "schema": "v202601.request.CountDown"
-        }
-      ]
-    },
-    "v202601.request.CountDown": {
-      "fields": [
-        {
-          "name": "background_color_end",
-          "type": "string"
-        },
-        {
-          "name": "background_color_start",
-          "type": "string"
-        },
-        {
-          "name": "color",
-          "type": "string"
-        },
-        {
-          "name": "count_down_background_color",
-          "type": "string"
-        },
-        {
-          "name": "count_down_color",
-          "type": "string"
-        },
-        {
-          "name": "detail_page_show_code",
-          "type": "boolean"
-        },
-        {
-          "name": "show_count_down",
-          "type": "boolean"
-        }
-      ]
-    },
-    "v202601.request.CouponSort": {
-      "fields": [
-        {
-          "name": "by",
-          "type": "string"
-        },
-        {
-          "name": "direction",
-          "type": "string"
         }
       ]
     },
@@ -28550,155 +28978,6 @@
         {
           "name": "enable_product_extends",
           "type": "boolean"
-        }
-      ]
-    },
-    "v202601.request.CreateCouponParam": {
-      "fields": [
-        {
-          "name": "title",
-          "type": "string",
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "remarks",
-          "type": "string",
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "life_cycle_type",
-          "type": "string",
-          "required": true
-        },
-        {
-          "name": "starts_at",
-          "type": "integer",
-          "format": "int64",
-          "required": true,
-          "minimum": 0
-        },
-        {
-          "name": "ends_at",
-          "type": "integer",
-          "format": "int64",
-          "required": true,
-          "minimum": -1
-        },
-        {
-          "name": "use_coupon_starts_at",
-          "type": "integer",
-          "format": "int64",
-          "required": true,
-          "minimum": 0
-        },
-        {
-          "name": "use_coupon_ends_at",
-          "type": "integer",
-          "format": "int64",
-          "required": true,
-          "minimum": -1
-        },
-        {
-          "name": "survival_time",
-          "type": "integer",
-          "format": "int64",
-          "required": true,
-          "minimum": 0
-        },
-        {
-          "name": "discount_type",
-          "type": "string",
-          "required": true
-        },
-        {
-          "name": "value",
-          "type": "string",
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "value_type",
-          "type": "string",
-          "required": true
-        },
-        {
-          "name": "unlimited_usage",
-          "type": "boolean"
-        },
-        {
-          "name": "stock",
-          "type": "integer",
-          "format": "int32",
-          "required": true,
-          "minimum": -1
-        },
-        {
-          "name": "once_per_customer",
-          "type": "integer",
-          "format": "int32",
-          "required": true,
-          "minimum": 0
-        },
-        {
-          "name": "user_with_other",
-          "type": "boolean",
-          "required": true
-        },
-        {
-          "name": "prerequisite_subtotal_range",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.request.ThresholdRange"
-          }
-        },
-        {
-          "name": "prerequisite_quantity_range",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.request.ThresholdRange"
-          }
-        },
-        {
-          "name": "entitled_product_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "entitled_collection_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "prerequisite_customer_segment_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "prerequisite_customer_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "sort",
-          "type": "object",
-          "schema": "v202601.request.CouponSort"
-        },
-        {
-          "name": "config",
-          "type": "object",
-          "schema": "v202601.request.Config"
         }
       ]
     },
@@ -29015,20 +29294,6 @@
         }
       ]
     },
-    "v202601.request.ThresholdRange": {
-      "fields": [
-        {
-          "name": "greater_than_or_equal_to",
-          "type": "string",
-          "min_length": 1
-        },
-        {
-          "name": "value",
-          "type": "string",
-          "min_length": 1
-        }
-      ]
-    },
     "v202601.request.UpdateAutomaticDiscountInfoReq": {
       "fields": [
         {
@@ -29147,67 +29412,6 @@
         }
       ]
     },
-    "v202601.request.UpdateCouponParam": {
-      "fields": [
-        {
-          "name": "title",
-          "type": "string",
-          "min_length": 1
-        },
-        {
-          "name": "remarks",
-          "type": "string",
-          "min_length": 1
-        },
-        {
-          "name": "starts_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "ends_at",
-          "type": "integer",
-          "format": "int64",
-          "minimum": -1
-        },
-        {
-          "name": "use_coupon_starts_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "use_coupon_ends_at",
-          "type": "integer",
-          "format": "int64",
-          "minimum": -1
-        },
-        {
-          "name": "survival_time",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "unlimited_usage",
-          "type": "boolean"
-        },
-        {
-          "name": "stock",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0
-        },
-        {
-          "name": "sort",
-          "type": "object",
-          "schema": "v202601.request.CouponSort"
-        },
-        {
-          "name": "config",
-          "type": "object",
-          "schema": "v202601.request.Config"
-        }
-      ]
-    },
     "v202601.request.UpdateDiscountLayerReq": {
       "fields": [
         {
@@ -29316,207 +29520,12 @@
     },
     "v202601.response.BatchDeleteDiscountsResponse": {},
     "v202601.response.CancelDiscountsResponse": {},
-    "v202601.response.CountDown": {
-      "fields": [
-        {
-          "name": "background_color_end",
-          "type": "string"
-        },
-        {
-          "name": "background_color_start",
-          "type": "string"
-        },
-        {
-          "name": "color",
-          "type": "string"
-        },
-        {
-          "name": "count_down_background_color",
-          "type": "string"
-        },
-        {
-          "name": "count_down_color",
-          "type": "string"
-        },
-        {
-          "name": "detail_page_show_code",
-          "type": "boolean"
-        },
-        {
-          "name": "show_count_down",
-          "type": "boolean"
-        }
-      ]
-    },
-    "v202601.response.Coupon": {
-      "fields": [
-        {
-          "name": "id",
-          "type": "string"
-        },
-        {
-          "name": "title",
-          "type": "string"
-        },
-        {
-          "name": "remarks",
-          "type": "string"
-        },
-        {
-          "name": "life_cycle_type",
-          "type": "string"
-        },
-        {
-          "name": "starts_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "ends_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "use_coupon_starts_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "use_coupon_ends_at",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "survival_time",
-          "type": "integer",
-          "format": "int64"
-        },
-        {
-          "name": "discount_type",
-          "type": "string"
-        },
-        {
-          "name": "value",
-          "type": "string"
-        },
-        {
-          "name": "value_type",
-          "type": "string"
-        },
-        {
-          "name": "unlimited_usage",
-          "type": "boolean"
-        },
-        {
-          "name": "stock",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "once_per_customer",
-          "type": "integer",
-          "format": "int32"
-        },
-        {
-          "name": "user_with_other",
-          "type": "boolean"
-        },
-        {
-          "name": "prerequisite_subtotal_range",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.response.CouponThresholdRange"
-          }
-        },
-        {
-          "name": "prerequisite_quantity_range",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.response.CouponThresholdRange"
-          }
-        },
-        {
-          "name": "entitled_product_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "entitled_collection_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "prerequisite_customer_segment_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "prerequisite_customer_ids",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "sort",
-          "type": "object",
-          "schema": "v202601.response.Sort"
-        },
-        {
-          "name": "config",
-          "type": "object",
-          "schema": "v202601.response.CouponConfig"
-        }
-      ]
-    },
-    "v202601.response.CouponConfig": {
-      "fields": [
-        {
-          "name": "banner_url",
-          "type": "string"
-        },
-        {
-          "name": "count_down",
-          "type": "object",
-          "schema": "v202601.response.CountDown"
-        }
-      ]
-    },
-    "v202601.response.CouponThresholdRange": {
-      "fields": [
-        {
-          "name": "greater_than_or_equal_to",
-          "type": "string"
-        },
-        {
-          "name": "value",
-          "type": "string"
-        }
-      ]
-    },
     "v202601.response.CreateAutomaticDiscountResponse": {
       "fields": [
         {
           "name": "discount",
           "type": "object",
           "schema": "v202601.response.DiscountDetail"
-        }
-      ]
-    },
-    "v202601.response.CreateCouponResponse": {
-      "fields": [
-        {
-          "name": "coupon",
-          "type": "object",
-          "schema": "v202601.response.Coupon"
         }
       ]
     },
@@ -29995,15 +30004,6 @@
         }
       ]
     },
-    "v202601.response.GetCouponResponse": {
-      "fields": [
-        {
-          "name": "coupon",
-          "type": "object",
-          "schema": "v202601.response.Coupon"
-        }
-      ]
-    },
     "v202601.response.GetDiscountResponse": {
       "fields": [
         {
@@ -30084,33 +30084,12 @@
         }
       ]
     },
-    "v202601.response.Sort": {
-      "fields": [
-        {
-          "name": "by",
-          "type": "string"
-        },
-        {
-          "name": "direction",
-          "type": "string"
-        }
-      ]
-    },
     "v202601.response.UpdateAutomaticDiscountResponse": {
       "fields": [
         {
           "name": "discount",
           "type": "object",
           "schema": "v202601.response.DiscountDetail"
-        }
-      ]
-    },
-    "v202601.response.UpdateCouponResponse": {
-      "fields": [
-        {
-          "name": "coupon",
-          "type": "object",
-          "schema": "v202601.response.Coupon"
         }
       ]
     },

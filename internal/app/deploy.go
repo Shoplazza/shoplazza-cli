@@ -72,7 +72,7 @@ type DeployResult struct {
 	Release  *Release `json:"release,omitempty"`
 }
 
-// Deploy runs the chain: remote extension_versions -> diff -> per-type build ->
+// Deploy runs the chain: generate version -> remote extension_versions -> match -> per-type build ->
 // OSS upload (checkout/theme only) -> upsert -> Dashboard deploy. checkout,
 // theme and function legs are all implemented.
 func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitError) {
@@ -117,17 +117,18 @@ func CheckDeployRelease(resp DeployResp, noRelease bool, warn io.Writer) *output
 	return ReleaseOutcome(resp.Release, warn)
 }
 
-// matchExtensions pairs each local extension with its server identity. It asks
-// extensions/resolve first; a 404 there means an older Dashboard without the
-// endpoint, so it falls back to extension_versions + Diff (previous behavior).
+// resolveExtensions pairs each local extension with its server identity through
+// extensions/resolve. ok is false when the endpoint answers 404 (an older
+// Dashboard without it): the caller then pairs with matchByVersions once the
+// new versions are generated (previous behavior).
 //
 // The extension name format is enforced only on the resolve path, where the
 // name is the server identity: a malformed name fails there (the server
 // rejects the whole request with a 400 before resolving anything) and is only
 // warned about on the fallback path, which never checked it.
-func matchExtensions(ctx context.Context, deps DeployDeps) ([]Pair, *output.ExitError) {
+func resolveExtensions(ctx context.Context, deps DeployDeps) (pairs []Pair, ok bool, ex *output.ExitError) {
 	if len(deps.Locals) == 0 {
-		return nil, nil
+		return nil, true, nil
 	}
 	formatErr := HandleFormatError(deps.Locals)
 	items := make([]ResolveItem, 0, len(deps.Locals))
@@ -141,19 +142,26 @@ func matchExtensions(ctx context.Context, deps DeployDeps) ([]Pair, *output.Exit
 	switch {
 	case formatErr != nil && (err == nil || isHTTP && he.StatusCode == http.StatusBadRequest):
 		resStep.Fail()
-		return nil, formatErr
+		return nil, false, formatErr
 	case err == nil:
 		resStep.Done()
-		return pairsFromResolve(deps, res)
+		pairs, ex = pairsFromResolve(deps, res)
+		return pairs, ex == nil, ex
 	case !isHTTP || he.StatusCode != http.StatusNotFound:
 		resStep.Fail()
-		return nil, apiOrInternal(err)
+		return nil, false, apiOrInternal(err)
 	}
 	resStep.Done()
 	if formatErr != nil && deps.Warn != nil {
 		fmt.Fprintf(deps.Warn, "warning: %s; newer servers reject these names, rename them before upgrading\n", formatErr.Detail.Message)
 	}
+	return nil, false, nil
+}
 
+// matchByVersions pairs locals with extension_versions for a Dashboard without
+// extensions/resolve: an unregistered function id that got a generated version
+// is adopted, the rest go through Diff (see matchLocals).
+func matchByVersions(ctx context.Context, deps DeployDeps, newVers map[string]string) ([]Pair, *output.ExitError) {
 	q := map[string]any{}
 	if deps.IsDev {
 		q["is_dev"] = "1"
@@ -165,7 +173,12 @@ func matchExtensions(ctx context.Context, deps DeployDeps) ([]Pair, *output.Exit
 		return nil, apiOrInternal(err)
 	}
 	verStep.Done()
-	return Diff(deps.Locals, remote.Extensions)
+	pairs, dx := matchLocals(deps.Locals, remote.Extensions, newVers)
+	if dx != nil {
+		return nil, dx
+	}
+	warnUnadopted(deps.Warn, pairs, newVers)
+	return pairs, nil
 }
 
 // pairsFromResolve maps resolve results back onto the locals by (type, handle)
@@ -228,6 +241,31 @@ func warnStoreSwitch(w io.Writer, r ResolvedExt, origin string) {
 	}
 }
 
+func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
+	if w == nil {
+		return
+	}
+	for _, p := range pairs {
+		l := p.Local
+		if p.Replaces != nil {
+			fmt.Fprintf(w, "warning: extensions/%s: function %s is adopted into this app and replaces the registered function %q (%s) of the same name, which leaves the app\n",
+				l.Dir, l.ExtensionID, p.Replaces.ExtensionName, p.Replaces.ExtensionID)
+			continue
+		}
+		if l.Type != "function" || l.ExtensionID == "" || newVers[l.ExtensionID] != "" ||
+			(p.Remote != nil && p.Remote.ExtensionID == l.ExtensionID) {
+			continue
+		}
+		if p.Remote != nil {
+			fmt.Fprintf(w, "warning: extensions/%s: function %s could not be adopted into this app; updating the registered function %q (%s) instead, and the id in its config will change\n",
+				l.Dir, l.ExtensionID, p.Remote.ExtensionName, p.Remote.ExtensionID)
+			continue
+		}
+		fmt.Fprintf(w, "warning: extensions/%s: function %s could not be adopted into this app; creating a new function instead, and the id in its config will change\n",
+			l.Dir, l.ExtensionID)
+	}
+}
+
 // versionOrDefault returns "1.0.0" when v is empty. On a first deploy
 // GenerateVersion returns no per-extension versions, so update-path extensions
 // (theme/function, which already carry an extension_id) end up with an empty
@@ -241,15 +279,16 @@ func versionOrDefault(v string) string {
 	return v
 }
 
-// buildUploadUpsert runs the shared first half of deploy/dev: validate locals,
-// fetch remote extension_versions, diff, generate the new app+extension versions,
-// then per-type build -> OSS upload (checkout/theme) -> upsert. It returns the
-// deployed extensions and the generated app_version. Both Deploy (then
-// ExtensionDeploy) and DevReport (then ExtensionDev) build on this.
+// buildUploadUpsert runs the shared first half of deploy/dev: resolve the
+// extensions' identities, generate the new app+extension versions (on a
+// Dashboard without resolve, then fetch extension_versions and match locals to
+// remotes), then per-type build -> OSS upload (checkout/theme) -> upsert. It
+// returns the deployed extensions and the generated app_version. Both Deploy
+// (then ExtensionDeploy) and DevReport (then ExtensionDev) build on this.
 //
-// Version flow (v1 parity, deploy.js/dev.js generateNewVersion):
-//   - generateVersion-first: after Diff, call GenerateVersion and build a
-//     newVers map (extension_id -> extension_version) from its extensions.
+// Version flow:
+//   - GenerateVersion carries the local function ids and builds newVers
+//     (extension_id -> extension_version) before matching.
 //   - update extensions (extension_id known, from remote or local toml): take
 //     their version from newVers[extID] BEFORE build/upsert.
 //   - add extensions (no extension_id): use "1.0.0" (the upsert create path).
@@ -263,19 +302,46 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	if maxRetry == 0 {
 		maxRetry = ThemeVersionTaskMaxPolls
 	}
-	pairs, mx := matchExtensions(ctx, deps)
-	if mx != nil {
-		return nil, "", mx
+	dirByID := make(map[string]string, len(deps.Locals))
+	for _, l := range deps.Locals {
+		if l.ExtensionID == "" {
+			continue
+		}
+		if first, ok := dirByID[l.ExtensionID]; ok {
+			return nil, "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+				fmt.Sprintf("extensions/%s and extensions/%s have the same extension id %s", first, l.Dir, l.ExtensionID),
+				"each extension needs its own id: delete the id from the copied extension's config")
+		}
+		dirByID[l.ExtensionID] = l.Dir
+	}
+
+	inputQueries := make(map[string]string)
+	for _, l := range deps.Locals {
+		if l.Type != "function" {
+			continue
+		}
+		iq, iqErr := BuildInputQuery(l.MetafieldsQuery)
+		if iqErr != nil {
+			return nil, "", wrapExtErr(l, output.ErrValidation("input_query: %s", iqErr.Error()))
+		}
+		inputQueries[l.Dir] = iq
+	}
+
+	pairs, resolved, rx := resolveExtensions(ctx, deps)
+	if rx != nil {
+		return nil, "", rx
 	}
 
 	// generateVersion-first: build newVers[extension_id] = extension_version from
 	// the freshly generated versions; keep gen.AppVersion for the app payload.
+	// The local function ids ride along so the backend can version an
+	// unregistered one in place (adoption, see matchLocals).
 	isDevStr := ""
 	if deps.IsDev {
 		isDevStr = "1"
 	}
 	genStep := deps.Progress.Begin("Generating version")
-	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID)
+	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals))
 	if err != nil {
 		genStep.Fail()
 		return nil, "", apiOrInternal(err)
@@ -291,6 +357,13 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		newVers[e.ExtensionID] = e.ExtensionVersion
 		if e.Handle != "" {
 			versByName[e.ExtensionType+"/"+e.Handle] = e.ExtensionVersion
+		}
+	}
+
+	if !resolved {
+		var mx *output.ExitError
+		if pairs, mx = matchByVersions(ctx, deps, newVers); mx != nil {
+			return nil, "", mx
 		}
 	}
 
@@ -425,14 +498,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			// 404 but a populated one still fails (404/500, non-deterministic), so a
 			// dev /deploy never completed a function deploy. We match v1 regardless.
 			entry := functionEntryPath(deps.ProjectRoot, p.Local.Dir)
-			// Validate + serialize the declared metafield reads up front so a bad
-			// toml fails before any upload. The declaration travels in the deploy
-			// payload below.
-			inputQuery, iqErr := BuildInputQuery(p.Local.MetafieldsQuery)
-			if iqErr != nil {
-				ups.Fail()
-				return nil, "", wrapExtErr(p.Local, output.ErrValidation("function %q input_query: %s", p.Local.Name, iqErr.Error()))
-			}
+			inputQuery := inputQueries[p.Local.Dir]
 			// extID + the generated version drive upsertFunction's commit path; an
 			// add (empty extID, version "1.0.0") takes the create path.
 			ext := Extension{

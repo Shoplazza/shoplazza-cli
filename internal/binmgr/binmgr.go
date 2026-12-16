@@ -64,6 +64,30 @@ func Ensure(ctx context.Context, spec Spec) (string, *output.ExitError) {
 	return p, nil
 }
 
+// Installed returns the cached binaries of name, keyed by version.
+func Installed(name string) map[string]string {
+	root, err := cacheRoot()
+	if err != nil {
+		return nil
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, e := range entries {
+		version, ok := strings.CutPrefix(e.Name(), name+"-")
+		if !ok || !e.IsDir() {
+			continue
+		}
+		p := filepath.Join(root, e.Name(), binName(name))
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			out[version] = p
+		}
+	}
+	return out
+}
+
 func cacheRoot() (string, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {

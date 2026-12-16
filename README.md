@@ -26,7 +26,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 | Domain | Capabilities |
 |--------|-------------|
 | 🛍️ Products | Catalog, variants, inventory, collections, images, gift cards, reviews, locations, suppliers & procurement |
-| 🏷️ Discounts | Automatic and code discounts, flash sales, coupon campaigns |
+| 🏷️ Discounts | Automatic and code discounts, flash sales |
 | 📦 Orders | Orders, fulfillment, refunds, transactions, risk, post-sales, shipping zones, tracking carriers |
 | 👤 Customers | Customer profiles, addresses, marketing subscription |
 | 🏪 Shop | Shop info, blogs & articles, pages, menus, files, metafields, markets, languages, redirects, carrier services, analytics |
@@ -188,10 +188,9 @@ shoplazza app release retry <release_id>        # Redo only the failed extension
 shoplazza app extension deactivate --name my-checkout --yes
 shoplazza app extension delete --name my-checkout --yes
 
-# Function extensions (compile/release individually)
+# Function extensions (compile and run individually; publish with app deploy)
 shoplazza app function compile --name my-fn
 shoplazza app function run --name my-fn --input cart.json   # Run locally under the online memory limit
-shoplazza app function release --name my-fn     # New app version with only this function changed; --no-release to register only
 shoplazza app function list
 ```
 
@@ -270,7 +269,7 @@ Prefixed with `+`, designed to be friendly for both humans and AI, with smart de
 
 ```bash
 shoplazza products +search --keyword "shirt"
-shoplazza discounts +percent-code --target order --percent 20 --code SAVE20
+shoplazza discounts +percent-code --target order --percent-off 20 --code SAVE20
 shoplazza orders +ship --order-id <order-id> --tracking <tracking-no>
 ```
 
@@ -368,7 +367,7 @@ npx skills remove --global shoplazza-billing shoplazza-common shoplazza-customer
 | `shoplazza-products` | Products, variants, inventory, collections, images, reviews, gift cards, locations, suppliers |
 | `shoplazza-orders` | Orders, fulfillments, refunds, transactions, risk, post-sales, shipping zones |
 | `shoplazza-customers` | Customers and their addresses |
-| `shoplazza-discounts` | Automatic and code discounts, coupon campaigns |
+| `shoplazza-discounts` | Automatic and code discounts |
 | `shoplazza-shop` | Shop info, blogs & articles, pages, files, metafields, markets, languages, redirects, carrier services, analytics |
 | `shoplazza-themes` | Store themes: page & card editing, theme settings, app embeds, custom templates, AI blocks, market & versions |
 | `shoplazza-billing` | Application charges (one-time, recurring, usage-based) |
@@ -441,7 +440,7 @@ shoplazza doctor check      # diagnose CLI health
 | Variable | Description |
 |----------|-------------|
 | `SHOPLAZZA_UAT` | User Access Token for non-interactive login (equivalent to `--uat`) |
-| `SHOPLAZZA_ACCESS_TOKEN` | Use this store access token directly, skipping login (CI). Needs a store target: `SHOPLAZZA_CLI_API_BASE_URL` or a profile |
+| `SHOPLAZZA_ACCESS_TOKEN` | Use this store access token directly, skipping login (CI). Needs a store target: `SHOPLAZZA_CLI_API_BASE_URL` or a profile. Set but empty (or only spaces) is an error; unset it to use the saved login |
 | `SHOPLAZZA_CLI_API_BASE_URL` | Store base URL used with `SHOPLAZZA_ACCESS_TOKEN` (e.g. `https://my-store.myshoplazza.com`) |
 | `SHOPLAZZA_CLI_PROFILE` | Profile to use (overridden by `--profile`) |
 | `SHOPLAZZA_CLI_FORMAT` | Pin the default output format (`json`/`pretty`/`table`/`ndjson`/`csv`), overriding TTY auto-detection; `--format` still overrides it. Use `=json` to force machine output in a pty |

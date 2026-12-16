@@ -11,7 +11,7 @@ import (
 )
 
 // localFunctionOptions lists the project's local function extensions for a fuzzy
-// --name picker (value = directory name, which compile/release resolve against).
+// --name picker (value = directory name, which compile resolves against).
 // It scans extensions/ under the --path project root — local FS, no network, so
 // it fits compile's zero-auth flow. On any error / empty scan the caller
 // (ResolveFlags) degrades to manual entry.

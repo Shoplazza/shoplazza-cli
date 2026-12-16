@@ -133,9 +133,6 @@ func (d *Dashboard) ExtensionDev(ctx context.Context, partnerID, clientID, store
 type DeployOptions struct {
 	// NoRelease registers the version without releasing it to stores.
 	NoRelease bool
-	// Partial builds the new app version on top of the released one, replacing
-	// or adding only the extensions in the payload (`app function release`).
-	Partial bool
 }
 
 // 9
@@ -145,15 +142,12 @@ func (d *Dashboard) ExtensionDeploy(ctx context.Context, partnerID, clientID, st
 	return out, d.c.PostJSON(ctx, p, deployRequestBody(appPayload, storeID, opts), &out)
 }
 
-// deployRequestBody adds the release switches to deployBody. Both keys are sent
+// deployRequestBody adds the release switch to deployBody. The key is sent
 // only when set, so a default deploy sends exactly the body older servers know.
 func deployRequestBody(appPayload any, storeID string, opts DeployOptions) map[string]any {
 	body := deployBody(appPayload, storeID)
 	if opts.NoRelease {
 		body["release"] = false
-	}
-	if opts.Partial {
-		body["partial"] = true
 	}
 	return body
 }
@@ -198,12 +192,15 @@ func (d *Dashboard) ResolveExtensions(ctx context.Context, partnerID, clientID, 
 
 // 11 — needs ?store_id so the backend can resolve/create the (dev) store;
 // without it the backend defaults to store 0 and 500s (v1 sent store_id too).
-func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string) (GenerateVersionResp, error) {
+func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string, functionIDs []string) (GenerateVersionResp, error) {
 	var out GenerateVersionResp
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/version/generate", base, partnerID, clientID)
 	q := map[string]any{"is_dev": isDev}
 	if storeID != "" {
 		q["store_id"] = storeID
+	}
+	if len(functionIDs) > 0 {
+		q["function_ids"] = functionIDs
 	}
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
 }

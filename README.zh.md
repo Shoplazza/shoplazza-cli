@@ -26,7 +26,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 | 业务域 | 能力 |
 |--------|------|
 | 🛍️ 商品 | 商品目录、变体、库存、合集、图片、礼品卡、买家评价、仓库、供应商与采购 |
-| 🏷️ 折扣 | 自动折扣与代码折扣、限时秒杀、优惠券活动 |
+| 🏷️ 折扣 | 自动折扣与代码折扣、限时秒杀 |
 | 📦 订单 | 订单、发货、退款、支付流水、风控、售后、运费区域、物流承运商 |
 | 👤 客户 | 客户资料、收货地址、营销订阅 |
 | 🏪 店铺 | 店铺信息、博客与文章、自定义页面、菜单、文件、metafields、市场、多语言、URL 重定向、实时运费承运商、数据分析 |
@@ -187,10 +187,9 @@ shoplazza app release retry <release_id>        # 只重做失败的扩展和店
 shoplazza app extension deactivate --name my-checkout --yes
 shoplazza app extension delete --name my-checkout --yes
 
-# Function 扩展（单独编译/发布）
+# Function 扩展（单独编译、本地运行；发布用 app deploy）
 shoplazza app function compile --name my-fn
 shoplazza app function run --name my-fn --input cart.json   # 按线上内存限制在本地运行
-shoplazza app function release --name my-fn     # 生成只替换该函数的新 App 版本并发布；--no-release 只登记
 shoplazza app function list
 ```
 
@@ -269,7 +268,7 @@ CLI 提供三种粒度的调用方式，覆盖从快速操作到完全自定义�
 
 ```bash
 shoplazza products +search --keyword "衬衫"
-shoplazza discounts +percent-code --target order --percent 20 --code SAVE20
+shoplazza discounts +percent-code --target order --percent-off 20 --code SAVE20
 shoplazza orders +ship --order-id <order-id> --tracking <tracking-no>
 ```
 
@@ -363,7 +362,7 @@ npx skills remove --global shoplazza-billing shoplazza-common shoplazza-customer
 | `shoplazza-products` | 商品、变体、库存、合集、图片、买家评价、礼品卡、仓库、供应商 |
 | `shoplazza-orders` | 订单、发货、退款、交易、风控、售后、运费区域 |
 | `shoplazza-customers` | 客户及其地址 |
-| `shoplazza-discounts` | 自动折扣与折扣码、优惠券活动 |
+| `shoplazza-discounts` | 自动折扣与折扣码 |
 | `shoplazza-shop` | 店铺信息、博客与文章、自定义页面、文件、metafields、市场、多语言、URL 重定向、实时运费承运商、数据分析 |
 | `shoplazza-themes` | 店铺主题：页面与卡片装修、主题设置、App 嵌入、自定义模板、AI 卡片、主题市场与版本 |
 | `shoplazza-billing` | 应用计费（一次性、订阅、按量） |
@@ -433,7 +432,7 @@ shoplazza doctor check      # 诊断 CLI 健康状况
 | 变量 | 说明 |
 |------|------|
 | `SHOPLAZZA_UAT` | 用于非交互式登录的 User Access Token（等同 `--uat`） |
-| `SHOPLAZZA_ACCESS_TOKEN` | 直接使用该店铺 Access Token，跳过登录（CI）。需要店铺目标：`SHOPLAZZA_CLI_API_BASE_URL` 或一个 profile |
+| `SHOPLAZZA_ACCESS_TOKEN` | 直接使用该店铺 Access Token，跳过登录（CI）。需要店铺目标：`SHOPLAZZA_CLI_API_BASE_URL` 或一个 profile。设了但为空（或只有空格）会报错；要用已保存的登录请 unset 它 |
 | `SHOPLAZZA_CLI_API_BASE_URL` | 配合 `SHOPLAZZA_ACCESS_TOKEN` 使用的店铺基础 URL（如 `https://my-store.myshoplazza.com`） |
 | `SHOPLAZZA_CLI_PROFILE` | 指定使用的 profile（`--profile` 优先） |
 | `SHOPLAZZA_CLI_FORMAT` | 固定默认输出格式（`json`/`pretty`/`table`/`ndjson`/`csv`），覆盖 TTY 自动判定；`--format` 仍优先。伪终端里可用 `=json` 强制机器输出 |

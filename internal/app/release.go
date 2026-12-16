@@ -187,11 +187,3 @@ func versionPrefix(v string) string {
 	}
 	return " " + v
 }
-
-// NewFunctionExtension is the /deploy payload entry for one function version.
-func NewFunctionExtension(id, name, version, versionID, inputQuery string) Extension {
-	return Extension{
-		ExtensionID: id, ExtensionName: name, ExtensionType: "function",
-		ExtensionVersion: version, ExtensionVersionID: flexStr(versionID), InputQuery: inputQuery,
-	}
-}

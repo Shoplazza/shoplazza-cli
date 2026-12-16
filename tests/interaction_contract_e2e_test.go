@@ -37,9 +37,9 @@ func TestInteraction_NonInteractiveContract(t *testing.T) {
 		args       []string
 	}{
 		{"shortcut fill: products +create", "required flag(s) not set", []string{"products", "+create"}},
-		{"shortcut fill: products +publish", "--id", []string{"products", "+publish"}},
-		{"shortcut fill: products +unpublish", "--id", []string{"products", "+unpublish"}},
-		{"shortcut fill: products +tag", "--id", []string{"products", "+tag"}},
+		{"shortcut fill: products +publish", "--product-id", []string{"products", "+publish"}},
+		{"shortcut fill: products +unpublish", "--product-id", []string{"products", "+unpublish"}},
+		{"shortcut fill: products +tag", "--product-id", []string{"products", "+tag"}},
 		{"shortcut fill: orders +refund", "--order-id", []string{"orders", "+refund", "--amount", "5"}},
 		{"shortcut fill: orders +ship", "--order-id", []string{"orders", "+ship", "--tracking", "X"}},
 		{"shortcut fill: orders +update-tracking", "--order-id", []string{"orders", "+update-tracking", "--tracking", "X"}},
@@ -67,8 +67,8 @@ func TestInteraction_NonInteractiveContract(t *testing.T) {
 		})
 	}
 
-	// app extension create / function release are gated by requireLogin, which a
-	// clean CI env cannot satisfy, so they reach a structured auth error rather
+	// app extension create is gated by requireLogin, which a
+	// clean CI env cannot satisfy, so it reaches a structured auth error rather
 	// than the fill prompt (the ResolveFlags fill itself is unit-tested). What
 	// still matters here is the contract: a structured error envelope, no prompt,
 	// no hang.
@@ -77,7 +77,6 @@ func TestInteraction_NonInteractiveContract(t *testing.T) {
 		args []string
 	}{
 		{"cmd structured: app extension create", []string{"app", "extension", "create"}},
-		{"cmd structured: app function release", []string{"app", "function", "release"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out := runFast(t, bin, env, c.args...)
