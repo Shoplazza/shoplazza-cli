@@ -80,6 +80,9 @@ func TestScanLocalExtensions_PostPurchaseValidation(t *testing.T) {
 		{"should-redirect entry missing", map[string]map[string]string{
 			"upsell": {"shoplazza.extension.toml": "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n", "src/index.js": "x"}},
 			"missing its entry extensions/upsell/src/should-redirect.js"},
+		{"directory named like the server artifact", map[string]map[string]string{
+			"upsell": postPurchaseFiles("upsell", testShouldRedirectJS), "upsell-should-redirect": checkout("upsell-should-redirect")},
+			"extensions/upsell-should-redirect has the name"},
 		{"page entry missing", map[string]map[string]string{
 			"upsell": {"shoplazza.extension.toml": "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n", "src/should-redirect.js": testShouldRedirectJS}},
 			"missing its entry extensions/upsell/src/index.js"},

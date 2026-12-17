@@ -63,6 +63,15 @@ func validatePostPurchase(root string, locals []LocalExt) *output.ExitError {
 	if len(dirs) == 0 {
 		return nil
 	}
+	// The server entry builds into dist/<dir>-should-redirect.*; a directory of
+	// that name would build into the same files and overwrite it.
+	for _, l := range locals {
+		if l.Dir == dirs[0]+shouldRedirectSuffix {
+			return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+				"extensions/"+l.Dir+" has the name the server entry of extensions/"+dirs[0]+" builds into",
+				"rename extensions/"+l.Dir)
+		}
+	}
 	for _, entry := range []string{pageEntry, shouldRedirectEntry} {
 		rel := filepath.ToSlash(filepath.Join(project.ExtensionsDir, dirs[0], entry))
 		src, err := os.ReadFile(filepath.Join(root, rel))
