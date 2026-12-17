@@ -258,6 +258,10 @@ func TestPostPurchaseUpsertErr(t *testing.T) {
 	if got := postPurchaseUpsertErr(pp, ex); !strings.Contains(got.Detail.Hint, "does not support post-purchase") {
 		t.Errorf("hint = %q", got.Detail.Hint)
 	}
+	badURL := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_RESOURCE_URL"}`, "")
+	if got := postPurchaseUpsertErr(pp, badURL); !strings.Contains(got.Detail.Hint, "did not accept the uploaded should-redirect bundle") {
+		t.Errorf("server resource hint = %q", got.Detail.Hint)
+	}
 	bound := output.ErrAPI(409, `{"code":"6","message":"EXTENSION_BOUND_TO_OTHER_APP"}`, "")
 	if got := postPurchaseUpsertErr(pp, bound); !strings.Contains(got.Detail.Hint, "belongs to another app") {
 		t.Errorf("bound hint = %q", got.Detail.Hint)

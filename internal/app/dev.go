@@ -14,6 +14,9 @@ type DevResult struct {
 	RedirectURL string        `json:"redirect_url"`
 	Version     string        `json:"version"`
 	Extensions  []DeployedExt `json:"extensions"`
+	// Warning is the platform's note on something it could not set up for this
+	// store, e.g. why a post-purchase page was not enabled. The session still runs.
+	Warning string `json:"warning,omitempty"`
 }
 
 // DevReport runs the dev half: build/upload/upsert the locals (is_dev), then
@@ -59,6 +62,7 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 	}
 	devStep.Done()
 	installURL, _ := m["install_url"].(string)
+	warning, _ := m["warning"].(string)
 
 	return DevResult{
 		InstallURL:  installURL,
@@ -66,5 +70,6 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 		RedirectURL: redirectURL,
 		Version:     appVersion,
 		Extensions:  deployed,
+		Warning:     warning,
 	}, nil
 }

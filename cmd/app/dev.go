@@ -219,6 +219,9 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if err := output.PrintAPISuccess(cmd.OutOrStdout(), res, cmdutil.GetFormat(cmd), ""); err != nil {
 				return err
 			}
+			if res.Warning != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", res.Warning)
+			}
 			// The URLs must be registered before the install link can complete OAuth.
 			fmt.Fprint(cmd.ErrOrStderr(), devNextSteps(res, p.Root, writtenConfig))
 			fmt.Fprintf(cmd.ErrOrStderr(), "\nDev server running on port %d. Press Ctrl+C to stop.\n", port)

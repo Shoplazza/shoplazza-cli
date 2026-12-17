@@ -121,8 +121,11 @@ func postPurchaseUpsertErr(l LocalExt, ex *output.ExitError) *output.ExitError {
 		return ex
 	}
 	text := ex.Detail.Code + " " + ex.Detail.Message
-	if strings.Contains(text, "INVALID_SERVER_POINT") || strings.Contains(text, "INVALID_SERVER_RESOURCE_URL") {
+	if strings.Contains(text, "INVALID_SERVER_POINT") {
 		ex.Detail.Hint = "this store's checkout does not support post-purchase extensions yet; try another development store or contact Shoplazza support"
+	}
+	if strings.Contains(text, "INVALID_SERVER_RESOURCE_URL") {
+		ex.Detail.Hint = "the platform did not accept the uploaded should-redirect bundle; update the CLI and deploy again, or contact Shoplazza support"
 	}
 	if strings.Contains(text, "EXTENSION_BOUND_TO_OTHER_APP") {
 		ex.Detail.Hint = "this extension id belongs to another app: clear id in shoplazza.extension.toml to create a new one"
