@@ -54,6 +54,9 @@ type DeployedExt struct {
 	Version     string `json:"version"`
 	VersionID   string `json:"version_id"`
 	ResourceURL string `json:"resource_url"`
+	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
+	// recorded with the app version alongside resource_url. Empty for others.
+	ServerResourceURL string `json:"server_resource_url,omitempty"`
 	// InputQuery is a function extension's declared metafield reads (input_query
 	// JSON string); carried into the deploy payload. Empty for others.
 	InputQuery string `json:"input_query,omitempty"`
@@ -83,7 +86,7 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 			ExtensionID: d.ExtensionID, ExtensionName: d.Name,
 			ExtensionType: d.Type, ExtensionVersion: d.Version,
 			ExtensionVersionID: flexStr(d.VersionID), ResourceURL: d.ResourceURL,
-			InputQuery: d.InputQuery,
+			ServerResourceURL: d.ServerResourceURL, InputQuery: d.InputQuery,
 		})
 	}
 	appPayload := map[string]any{"version": appVersion, "extensions": exts}
@@ -340,6 +343,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			deployed = append(deployed, DeployedExt{
 				ExtensionID: gotID, Name: p.Local.Name, Type: p.Local.Type,
 				Version: coVersion, VersionID: verID, ResourceURL: resourceURL,
+				ServerResourceURL: serverURL,
 			})
 		case "theme":
 			// extID + the generated version drive upsertTheme's update path; an add

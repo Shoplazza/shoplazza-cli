@@ -157,7 +157,7 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"pp-new","id":"v"}}}`))
 	})
-	var deployTypes map[string]string
+	var deployTypes, deployServerURLs map[string]string
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			App struct {
@@ -166,9 +166,10 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
-		deployTypes = map[string]string{}
+		deployTypes, deployServerURLs = map[string]string{}, map[string]string{}
 		for _, e := range body.App.Extensions {
 			deployTypes[e.ExtensionName] = e.ExtensionType
+			deployServerURLs[e.ExtensionName] = e.ServerResourceURL
 		}
 		mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"version": "1.0.0"}})
@@ -226,6 +227,10 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	}
 	if deployTypes["upsell"] != TypePostPurchase || len(deployTypes) != 1 {
 		t.Errorf("deploy extension types = %v", deployTypes)
+	}
+	// The app version records the server bundle beside the page bundle.
+	if deployServerURLs["upsell"] != "https://read.example/chick-extension/upsell-should-redirect.js" {
+		t.Errorf("deploy server_resource_url = %v", deployServerURLs)
 	}
 
 	var got struct {

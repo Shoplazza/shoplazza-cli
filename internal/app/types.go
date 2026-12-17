@@ -58,7 +58,7 @@ type AppConfig struct {
 type Extension struct {
 	ExtensionID      string `json:"extension_id"`
 	ExtensionName    string `json:"extension_name"`
-	ExtensionType    string `json:"extension_type"` // theme|checkout|function|checkout_post_purchase|checkout_post_purchase_should_redirect
+	ExtensionType    string `json:"extension_type"` // theme|checkout|function|checkout_post_purchase
 	ExtensionVersion string `json:"extension_version"`
 	// ExtensionVersionID is flexStr: the Dashboard's extension_versions /
 	// version/generate responses return it as a JSON NUMBER, while functions/
@@ -66,6 +66,9 @@ type Extension struct {
 	// quoted string for the deploy body (the shape that /deploy accepts).
 	ExtensionVersionID flexStr `json:"extension_version_id"`
 	ResourceURL        string  `json:"resource_url"`
+	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
+	// recorded with the app version; omitted for other types.
+	ServerResourceURL string `json:"server_resource_url,omitempty"`
 	// Exts is the version description sent to the version-task body as `exts`
 	// (v1 field name). json:"-" — the version-task/PUT bodies are hand-built maps,
 	// so this is a pure internal carrier and never marshals into any request body.
