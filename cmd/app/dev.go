@@ -244,6 +244,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 		"Your personal ngrok authtoken (get it at https://dashboard.ngrok.com/get-started/your-authtoken). "+
 			"Saved to <project>/.env as NGROK_AUTHTOKEN and reused on later runs, so you only pass it once. "+
 			"Used ONLY as a fallback when the primary cloudflared tunnel can't start.")
+	cmd.AddCommand(newCmdDevClean(f))
 	return cmd
 }
 

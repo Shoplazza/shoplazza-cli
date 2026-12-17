@@ -159,6 +159,7 @@ shoplazza app extension create --type checkout_post_purchase --name upsell   # p
 
 # 3. Local development (auto tunnel; re-run to apply changes) — store from the active app config
 shoplazza app dev
+shoplazza app dev clean    # Undo app dev on the store: take the dev extensions off (the app stays installed)
 
 # 4. Deploy all extensions
 shoplazza app deploy

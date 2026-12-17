@@ -158,6 +158,7 @@ shoplazza app extension create --type checkout_post_purchase --name upsell   # �
 
 # 3. 本地开发（自动隧道；改动后重跑 app dev 生效）— 店铺由当前活跃的 App 配置决定
 shoplazza app dev
+shoplazza app dev clean    # 撤销 app dev 对店铺的改动：撤下开发版扩展（不卸载应用）
 
 # 4. 部署所有扩展
 shoplazza app deploy
