@@ -19,6 +19,9 @@ type LocalExt struct {
 	// MetafieldsQuery carries a function extension's declared metafield reads
 	// through to UpsertFunction. Diff ignores it.
 	MetafieldsQuery []MetafieldsQueryItem
+	// Role is RoleShouldRedirect or RolePage for the two checkout extensions a
+	// checkout_post_purchase directory expands into; empty otherwise.
+	Role string
 }
 
 // Pair maps a local extension to its remote counterpart. Remote is nil when the

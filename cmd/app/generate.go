@@ -26,6 +26,8 @@ func templateTypeFor(extType string) (string, bool) {
 		return "ext_co", true
 	case "function":
 		return "ext_func", true
+	case app.TypePostPurchase:
+		return "ext_post_purchase", true
 	default:
 		return "", false
 	}
@@ -54,7 +56,20 @@ func runGenerateExtension(ctx context.Context, d *app.Dashboard, projectRoot, ex
 	}
 	templateType, ok := templateTypeFor(extType)
 	if !ok {
-		return output.ErrValidation("invalid --type %q: must be theme, checkout, or function", extType)
+		return output.ErrValidation("invalid --type %q: must be theme, checkout, function, or checkout_post_purchase", extType)
+	}
+	if extType == app.TypePostPurchase {
+		// Fail before cloning: an app has at most one checkout_post_purchase extension,
+		// and a broken extensions/ dir would fail the next dev or deploy anyway.
+		locals, scanErr := app.ScanLocalExtensions(projectRoot)
+		if scanErr != nil {
+			return scanErr
+		}
+		for _, l := range locals {
+			if l.Role != "" {
+				return output.ErrValidation("an app can have only one checkout_post_purchase extension: extensions/%s already is one", l.Dir)
+			}
+		}
 	}
 	if extType == "theme" && themeType != "basic" && themeType != "embed" {
 		return output.ErrValidation("--theme-type is required for theme extensions and must be basic or embed")
@@ -122,10 +137,15 @@ func newCmdExtensionCreate(f *cmdutil.Factory) *cobra.Command {
 	var extType, name, themeType, path string
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Scaffold a new extension (theme / checkout / function)",
-		Long:  "Scaffold a new extension under the current app project's extensions/ directory; --type selects theme, checkout, or function (theme also needs --theme-type).",
+		Short: "Scaffold a new extension (theme / checkout / function / checkout_post_purchase)",
+		Long: `Scaffold a new extension under the current app project's extensions/ directory; --type selects theme, checkout, function, or checkout_post_purchase (theme also needs --theme-type).
+
+A checkout_post_purchase extension shows a page between payment and the thank-you page. Its directory deploys as two checkout extensions: <name>-should-redirect (src/should-redirect.js, exports shouldRedirect, decides whether to show the page) and <name> (src/index.js, the page). An app can have one.`,
 		Example: `  # Scaffold a checkout extension
   shoplazza app extension create --type checkout --name my-checkout
+
+  # Scaffold a post-purchase upsell page
+  shoplazza app extension create --type checkout_post_purchase --name upsell
 
   # Scaffold a theme extension
   shoplazza app extension create --type theme --theme-type basic --name my-theme`,
@@ -136,7 +156,7 @@ func newCmdExtensionCreate(f *cmdutil.Factory) *cobra.Command {
 			// interactive callers must pass the flags. --theme-type applies only
 			// to theme extensions.
 			if err := cmdutil.ResolveFlags(cmd, f,
-				cmdutil.PromptField{Flag: "type", Title: "Extension type", Choices: []string{"theme", "checkout", "function"}},
+				cmdutil.PromptField{Flag: "type", Title: "Extension type", Choices: []string{"theme", "checkout", "function", app.TypePostPurchase}},
 				cmdutil.PromptField{Flag: "theme-type", Title: "Theme subtype", Choices: []string{"basic", "embed"},
 					When: func(c *cobra.Command) bool { t, _ := c.Flags().GetString("type"); return t == "theme" }},
 				cmdutil.PromptField{Flag: "name", Title: "Extension name (directory under extensions/)"},
@@ -154,7 +174,7 @@ func newCmdExtensionCreate(f *cmdutil.Factory) *cobra.Command {
 			return runGenerateExtension(cmd.Context(), d, p.Root, extType, name, themeType, cmd.OutOrStdout(), cmd.ErrOrStderr(), cmdutil.GetFormat(cmd), "")
 		},
 	}
-	cmd.Flags().StringVar(&extType, "type", "", "Extension type: theme, checkout, or function (required)")
+	cmd.Flags().StringVar(&extType, "type", "", "Extension type: theme, checkout, function, or checkout_post_purchase (required)")
 	cmd.Flags().StringVar(&name, "name", "", "Extension name / target directory (required)")
 	cmd.Flags().StringVar(&themeType, "theme-type", "", "Theme subtype: basic or embed (required when --type theme)")
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
@@ -165,7 +185,7 @@ func newCmdExtension(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "extension",
 		Short: "Create and manage app extensions",
-		Long: `Create and manage the current app's extensions (theme, checkout, function).
+		Long: `Create and manage the current app's extensions (theme, checkout, function, checkout_post_purchase).
 
 Run a subcommand with --help for its options and examples.`,
 	}

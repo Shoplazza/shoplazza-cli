@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `app extension create --type checkout_post_purchase` scaffolds a post-purchase extension: a page shown between payment and the thank-you page. Its directory holds `src/should-redirect.js`, which exports `shouldRedirect` and decides whether to show the page, and `src/index.js`, the page itself. `app dev` and `app deploy` build each entry on its own and deploy them as two checkout extensions, `<name>-should-redirect` first and then `<name>`, which points to it. Both ids are written back under `[should-redirect]` and `[page]` in `shoplazza.extension.toml`. When a store does not support post-purchase pages yet, the error says so.
+- `app dev`, `app deploy` and `app info` stop with a validation error when an app has more than one checkout_post_purchase extension, when a checkout_post_purchase entry is missing or `src/should-redirect.js` does not export `shouldRedirect`, or when another extension takes `<name>` or ends with `-should-redirect`.
+
 ## 2.2.10 - 2026-12-15
 
 ### Changed

@@ -58,7 +58,7 @@ type AppConfig struct {
 type Extension struct {
 	ExtensionID      string `json:"extension_id"`
 	ExtensionName    string `json:"extension_name"`
-	ExtensionType    string `json:"extension_type"` // theme|checkout|function
+	ExtensionType    string `json:"extension_type"` // theme|checkout|function|checkout_post_purchase|checkout_post_purchase_should_redirect
 	ExtensionVersion string `json:"extension_version"`
 	// ExtensionVersionID is flexStr: the Dashboard's extension_versions /
 	// version/generate responses return it as a JSON NUMBER, while functions/

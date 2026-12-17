@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
@@ -100,6 +101,8 @@ func TestTemplateTypeFor(t *testing.T) {
 		{"theme", "ext_thm", true},
 		{"checkout", "ext_co", true},
 		{"function", "ext_func", true},
+		{"checkout_post_purchase", "ext_post_purchase", true},
+		{"post_purchase", "", false},
 		{"unknown", "", false},
 		{"", "", false},
 	}
@@ -173,5 +176,29 @@ func TestRunGenerateExtension_DirExists_Validation(t *testing.T) {
 	}
 	if ee.Code != output.ExitValidation {
 		t.Fatalf("expected validation exit code %d, got %d", output.ExitValidation, ee.Code)
+	}
+}
+
+// A second checkout_post_purchase extension is refused before the template is fetched
+// (nil Dashboard: any fetch would panic).
+func TestRunGenerateExtension_SecondPostPurchaseRefused(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, project.ExtensionsDir, "upsell")
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for rel, body := range map[string]string{
+		"shoplazza.extension.toml": "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n",
+		"src/should-redirect.js":   "export function shouldRedirect() {}\n",
+		"src/index.js":             "x\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := runGenerateExtension(context.Background(), nil, root, "checkout_post_purchase", "another", "", nil, io.Discard, "json", "")
+	var ee *output.ExitError
+	if !errors.As(err, &ee) || ee.Code != output.ExitValidation || !strings.Contains(ee.Error(), "only one checkout_post_purchase") {
+		t.Fatalf("err = %v, want the one-per-app validation error", err)
 	}
 }
