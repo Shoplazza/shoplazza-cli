@@ -21,13 +21,6 @@ type scanExtToml struct {
 	// MetafieldsQuery is the function extension's declared metafield reads
 	// ([[metafields_query]] blocks); empty for theme/checkout extensions.
 	MetafieldsQuery []MetafieldsQueryItem `toml:"metafields_query"`
-	// ShouldRedirect and Page hold the two extension ids of a checkout_post_purchase extension.
-	ShouldRedirect struct {
-		ID string `toml:"id"`
-	} `toml:"should-redirect"`
-	Page struct {
-		ID string `toml:"id"`
-	} `toml:"page"`
 }
 
 // v1ExtConfig is the subset of the legacy v1 extension.config.json the scanner
@@ -62,10 +55,6 @@ func ScanLocalExtensions(root string) ([]LocalExt, *output.ExitError) {
 		}
 		var et scanExtToml
 		_, err := toml.DecodeFile(filepath.Join(dir, e.Name(), "shoplazza.extension.toml"), &et)
-		if err == nil && et.Type == TypePostPurchase {
-			out = append(out, expandPostPurchase(e.Name(), et)...)
-			continue
-		}
 		if err == nil {
 			out = append(out, LocalExt{
 				Dir:             e.Name(),

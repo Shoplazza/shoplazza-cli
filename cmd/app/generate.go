@@ -66,7 +66,7 @@ func runGenerateExtension(ctx context.Context, d *app.Dashboard, projectRoot, ex
 			return scanErr
 		}
 		for _, l := range locals {
-			if l.Role != "" {
+			if l.Type == app.TypePostPurchase {
 				return output.ErrValidation("an app can have only one checkout_post_purchase extension: extensions/%s already is one", l.Dir)
 			}
 		}
@@ -140,7 +140,7 @@ func newCmdExtensionCreate(f *cmdutil.Factory) *cobra.Command {
 		Short: "Scaffold a new extension (theme / checkout / function / checkout_post_purchase)",
 		Long: `Scaffold a new extension under the current app project's extensions/ directory; --type selects theme, checkout, function, or checkout_post_purchase (theme also needs --theme-type).
 
-A checkout_post_purchase extension shows a page between payment and the thank-you page. Its directory deploys as two checkout extensions: <name>-should-redirect (src/should-redirect.js, exports shouldRedirect, decides whether to show the page) and <name> (src/index.js, the page). An app can have one.`,
+A checkout_post_purchase extension shows a page between payment and the thank-you page. It has two entries: src/index.js renders the page, and src/should-redirect.js exports shouldRedirect, which runs on the server after payment and decides whether to show it. An app can have one.`,
 		Example: `  # Scaffold a checkout extension
   shoplazza app extension create --type checkout --name my-checkout
 

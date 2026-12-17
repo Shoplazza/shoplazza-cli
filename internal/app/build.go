@@ -161,8 +161,9 @@ func zipExtension(srcDir, outPath, topDir string) (string, error) {
 // internal/jsbuild) and returns the absolute artifact path.
 // extDirName is the local extension directory name under extensions/.
 // Artifacts[0] is relative to projectCwd (same convention as cmd/checkout/push.go:52).
-// entry/artifact override src/index.js and the directory name (checkout_post_purchase
-// builds two entries from one directory); empty keeps the defaults.
+// entry/artifact override src/index.js and the directory name (a
+// checkout_post_purchase extension also builds its server entry); empty keeps
+// the defaults.
 func buildCheckout(ctx context.Context, projectCwd, extDirName, entry, artifact string, debug bool) (string, *output.ExitError) {
 	res, exErr := jsbuild.RunBuild(ctx, jsbuild.BuildRequest{
 		Action: "build",
@@ -187,7 +188,7 @@ func buildCheckout(ctx context.Context, projectCwd, extDirName, entry, artifact 
 //   - function:  javy-compile extensions/<Dir>/src/index.js to app-deploy/<Name>.<hash>.wasm.
 func BuildArtifactFor(ctx context.Context, projectRoot string, l LocalExt, debug bool) (string, *output.ExitError) {
 	switch l.Type {
-	case "checkout", TypeCheckoutPostPurchaseShouldRedirect, TypePostPurchase:
+	case "checkout", TypePostPurchase:
 		entry, artifact := buildTarget(l)
 		return buildCheckout(ctx, projectRoot, l.Dir, entry, artifact, debug)
 	case "theme":

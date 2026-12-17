@@ -96,6 +96,27 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 	return DeployResult{Version: appVersion, Extensions: deployed}, nil
 }
 
+// buildAndUploadShouldRedirect builds a checkout_post_purchase extension's
+// server entry and uploads it, returning its URL.
+func buildAndUploadShouldRedirect(ctx context.Context, deps DeployDeps, up *ossupload.Uploader, l LocalExt) (string, *output.ExitError) {
+	srv := shouldRedirectBuild(l)
+	bld := deps.Progress.Begin("Building " + l.Name + " server entry")
+	artifact, ex := deps.BuildArtifact(ctx, srv)
+	if ex != nil {
+		bld.Fail()
+		return "", ex
+	}
+	bld.Done()
+	upl := deps.Progress.Begin("Uploading " + l.Name + " server entry")
+	url, ex := up.Upload(ctx, artifact)
+	if ex != nil {
+		upl.Fail()
+		return "", ex
+	}
+	upl.Done()
+	return url, nil
+}
+
 func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
 	if w == nil {
 		return
@@ -222,7 +243,6 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 	up := &ossupload.Uploader{Client: deps.Store, HTTPClient: httpc}
 
 	deployed := make([]DeployedExt, 0, len(pairs)) // non-nil so a no-extension deploy reports "[]", not null
-	shouldRedirectIDs := map[string]string{}       // checkout_post_purchase dir -> should-redirect id upserted in this run
 	for _, p := range pairs {
 		// extID is the existing extension id (remote match, else the local toml
 		// id). For an update (extID set) the version comes from the generated
@@ -241,8 +261,8 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		var coCfg map[string]any
 		if isCheckoutType(p.Local.Type) {
 			var cfgErr *output.ExitError
-			if p.Local.Role != "" {
-				coCfg, cfgErr = postPurchaseConfig(deps.ProjectRoot, p.Local, shouldRedirectIDs[p.Local.Dir])
+			if p.Local.Type == TypePostPurchase {
+				coCfg, cfgErr = postPurchaseConfig(deps.ProjectRoot, p.Local.Dir)
 			} else {
 				coCfg, cfgErr = loadCheckoutExtJSON(deps.ProjectRoot, p.Local.Dir)
 			}
@@ -273,9 +293,16 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		}
 		upl.Done()
 
+		serverURL := ""
+		if p.Local.Type == TypePostPurchase {
+			if serverURL, uErr = buildAndUploadShouldRedirect(ctx, deps, up, p.Local); uErr != nil {
+				return nil, "", wrapExtErr(p.Local, uErr)
+			}
+		}
+
 		ups := deps.Progress.Begin("Upserting " + p.Local.Name)
 		switch p.Local.Type {
-		case "checkout", TypeCheckoutPostPurchaseShouldRedirect, TypePostPurchase:
+		case "checkout", TypePostPurchase:
 			// Base payload is v1's app-module shape {name, version, resource_url}
 			// (+extension_id on commit). When extension.json exists it also rides
 			// as extends_fields (same as `checkout push`), carrying
@@ -295,10 +322,11 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 				"version":      coVersion,
 				"name":         p.Local.Name,
 			}
-			if p.Local.Role != "" {
-				// Post-purchase extensions carry the app's client_id: the platform
-				// picks the provider app, and its secret for signing, by it.
+			if p.Local.Type == TypePostPurchase {
+				// The platform picks the provider app, and its secret for signing,
+				// by the app's client_id; the server bundle rides alongside.
 				inner["app_id"] = deps.ClientID
+				inner[serverResourceField] = serverURL
 			}
 			if jErr := mergeCheckoutExtJSON(inner, coCfg, coVersion, commitID); jErr != nil {
 				ups.Fail()
@@ -308,9 +336,6 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			if cErr != nil {
 				ups.Fail()
 				return nil, "", wrapExtErr(p.Local, postPurchaseUpsertErr(p.Local, cErr))
-			}
-			if p.Local.Role == RoleShouldRedirect {
-				shouldRedirectIDs[p.Local.Dir] = gotID
 			}
 			deployed = append(deployed, DeployedExt{
 				ExtensionID: gotID, Name: p.Local.Name, Type: p.Local.Type,
@@ -371,14 +396,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		// Persist the server-issued id into the extension toml so the NEXT
 		// dev/deploy id-matches instead of re-creating (v1 deploy.js:156 /
 		// dev.js:154). Only on change — the common update path stays write-free.
-		if got := deployed[len(deployed)-1].ExtensionID; got != "" && deps.ProjectRoot != "" && p.Local.Role != "" {
-			// checkout_post_purchase: ids live under [should-redirect] / [page]; extension.json is not synced.
-			if got != p.Local.ExtensionID {
-				if wErr := writeBackPostPurchaseID(deps.ProjectRoot, p.Local.Dir, p.Local.Role, got); wErr != nil {
-					return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but writing back extension id failed: %v", wErr))
-				}
-			}
-		} else if got != "" && deps.ProjectRoot != "" {
+		if got := deployed[len(deployed)-1].ExtensionID; got != "" && deps.ProjectRoot != "" {
 			if got != p.Local.ExtensionID {
 				if wErr := WriteBackExtensionVersion(deps.ProjectRoot, p.Local.Dir, got, ""); wErr != nil {
 					return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but writing back extension id failed: %v", wErr))
@@ -391,7 +409,9 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			}
 			// Keep extension.json's id in sync too — `checkout push` reads only
 			// that file and would re-create the extension on a stale/empty id.
-			if coCfg != nil && strField(coCfg, "extensionId") != got {
+			// A checkout_post_purchase coCfg carries platform fields the CLI adds;
+			// its extension.json is not a `checkout push` input, so leave it as is.
+			if coCfg != nil && p.Local.Type == "checkout" && strField(coCfg, "extensionId") != got {
 				if wErr := writeBackExtensionJSONID(deps.ProjectRoot, p.Local.Dir, got, coCfg); wErr != nil {
 					return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but writing back extension.json failed: %v", wErr))
 				}

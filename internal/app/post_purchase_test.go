@@ -35,13 +35,13 @@ func writeExt(t *testing.T, root, dir string, files map[string]string) {
 
 func postPurchaseFiles(name, judge string) map[string]string {
 	return map[string]string{
-		"shoplazza.extension.toml": "name = \"" + name + "\"\ntype = \"checkout_post_purchase\"\n\n[should-redirect]\nid = \"sd-1\"\n\n[page]\nid = \"pg-1\"\n",
+		"shoplazza.extension.toml": "name = \"" + name + "\"\ntype = \"checkout_post_purchase\"\nid = \"pp-1\"\n",
 		"src/should-redirect.js":   judge,
 		"src/index.js":             "extend({});\n",
 	}
 }
 
-func TestScanLocalExtensions_PostPurchaseExpands(t *testing.T) {
+func TestScanLocalExtensions_PostPurchaseIsOneExtension(t *testing.T) {
 	root := t.TempDir()
 	writeExt(t, root, "upsell", postPurchaseFiles("upsell", testShouldRedirectJS))
 
@@ -49,18 +49,12 @@ func TestScanLocalExtensions_PostPurchaseExpands(t *testing.T) {
 	if ex != nil {
 		t.Fatalf("ScanLocalExtensions: %v", ex)
 	}
-	want := []LocalExt{
-		{Dir: "upsell", Name: "upsell-should-redirect", Type: TypeCheckoutPostPurchaseShouldRedirect, ExtensionID: "sd-1", Role: RoleShouldRedirect},
-		{Dir: "upsell", Name: "upsell", Type: TypePostPurchase, ExtensionID: "pg-1", Role: RolePage},
+	if len(locals) != 1 {
+		t.Fatalf("locals = %+v, want one extension", locals)
 	}
-	if len(locals) != len(want) {
-		t.Fatalf("locals = %+v", locals)
-	}
-	for i := range want {
-		if locals[i].Dir != want[i].Dir || locals[i].Name != want[i].Name || locals[i].Type != want[i].Type ||
-			locals[i].ExtensionID != want[i].ExtensionID || locals[i].Role != want[i].Role {
-			t.Errorf("locals[%d] = %+v, want %+v", i, locals[i], want[i])
-		}
+	l := locals[0]
+	if l.Dir != "upsell" || l.Name != "upsell" || l.Type != TypePostPurchase || l.ExtensionID != "pp-1" || l.Role != "" {
+		t.Errorf("local = %+v", l)
 	}
 }
 
@@ -81,15 +75,14 @@ func TestScanLocalExtensions_PostPurchaseValidation(t *testing.T) {
 			"upsell": postPurchaseFiles("upsell", "async function shouldRedirect() {}\nexport { shouldRedirect };\n")}, ""},
 		{"two checkout_post_purchase dirs", map[string]map[string]string{
 			"a": postPurchaseFiles("a", testShouldRedirectJS), "b": postPurchaseFiles("b", testShouldRedirectJS)}, "only one checkout_post_purchase"},
-		{"checkout takes the page name", map[string]map[string]string{
-			"upsell": postPurchaseFiles("upsell", testShouldRedirectJS), "co": checkout("upsell")}, "used more than once"},
-		{"checkout uses the reserved suffix", map[string]map[string]string{
-			"co": checkout("co-should-redirect")}, "reserved for checkout_post_purchase"},
 		{"shouldRedirect not exported", map[string]map[string]string{
 			"upsell": postPurchaseFiles("upsell", "function shouldRedirect() {}\n")}, "does not export shouldRedirect"},
 		{"should-redirect entry missing", map[string]map[string]string{
 			"upsell": {"shoplazza.extension.toml": "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n", "src/index.js": "x"}},
 			"missing its entry extensions/upsell/src/should-redirect.js"},
+		{"page entry missing", map[string]map[string]string{
+			"upsell": {"shoplazza.extension.toml": "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n", "src/should-redirect.js": testShouldRedirectJS}},
+			"missing its entry extensions/upsell/src/index.js"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -112,13 +105,14 @@ func TestScanLocalExtensions_PostPurchaseValidation(t *testing.T) {
 }
 
 func TestBuildTarget(t *testing.T) {
+	page := LocalExt{Dir: "upsell", Type: TypePostPurchase}
 	tests := []struct {
 		l                   LocalExt
 		wantEntry, wantName string
 	}{
-		{LocalExt{Dir: "upsell", Role: RoleShouldRedirect}, "src/should-redirect.js", "upsell-should-redirect"},
-		{LocalExt{Dir: "upsell", Role: RolePage}, "src/index.js", ""},
-		{LocalExt{Dir: "co"}, "", ""},
+		{shouldRedirectBuild(page), "src/should-redirect.js", "upsell-should-redirect"},
+		{page, "", ""},
+		{LocalExt{Dir: "co", Type: "checkout"}, "", ""},
 	}
 	for _, tt := range tests {
 		entry, name := buildTarget(tt.l)
@@ -126,11 +120,15 @@ func TestBuildTarget(t *testing.T) {
 			t.Errorf("buildTarget(%+v) = %q, %q; want %q, %q", tt.l, entry, name, tt.wantEntry, tt.wantName)
 		}
 	}
+	if page.Role != "" {
+		t.Error("shouldRedirectBuild must not change the extension it copies")
+	}
 }
 
-// A first deploy creates should-redirect, then the page with source = the
-// should-redirect id, and writes both ids back under their toml tables.
-func TestDeploy_PostPurchaseCreatesPairAndWritesBackIDs(t *testing.T) {
+// A first deploy builds and uploads both entries, creates ONE extension with
+// the page bundle as resource_url and the server bundle beside it, and writes
+// its id back to the toml.
+func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	var mu sync.Mutex
 	var creates []map[string]any
 	mux := http.NewServeMux()
@@ -153,10 +151,8 @@ func TestDeploy_PostPurchaseCreatesPairAndWritesBackIDs(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
 		creates = append(creates, body.Extension)
-		n := len(creates)
 		mu.Unlock()
-		id := map[int]string{1: "sd-new", 2: "pg-new"}[n]
-		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"` + id + `","id":"v"}}}`))
+		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"pp-new","id":"v"}}}`))
 	})
 	var deployTypes map[string]string
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +176,7 @@ func TestDeploy_PostPurchaseCreatesPairAndWritesBackIDs(t *testing.T) {
 
 	root := t.TempDir()
 	files := postPurchaseFiles("upsell", testShouldRedirectJS)
-	files["shoplazza.extension.toml"] = "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n\n[should-redirect]\nid = \"\"\n\n[page]\nid = \"\"\n"
+	files["shoplazza.extension.toml"] = "name = \"upsell\"\ntype = \"checkout_post_purchase\"\n"
 	files["extension.json"] = `{"extensionName":"Upsell","placeholder":"x"}`
 	writeExt(t, root, "upsell", files)
 	locals, ex := ScanLocalExtensions(root)
@@ -188,13 +184,19 @@ func TestDeploy_PostPurchaseCreatesPairAndWritesBackIDs(t *testing.T) {
 		t.Fatal(ex)
 	}
 
+	var built []string
 	store := client.New(srv.URL)
 	store.SetBearerToken("store-tok")
 	deps := DeployDeps{
 		Dashboard: NewDashboard(client.New(srv.URL), "ptok"), Store: store, HTTPClient: srv.Client(),
 		PartnerID: "p1", ClientID: "cid_1", ProjectRoot: root, Locals: locals,
 		BuildArtifact: func(ctx context.Context, l LocalExt) (string, *output.ExitError) {
-			p := filepath.Join(t.TempDir(), "b.js")
+			_, name := buildTarget(l)
+			if name == "" {
+				name = l.Dir
+			}
+			built = append(built, name)
+			p := filepath.Join(t.TempDir(), name+".js")
 			_ = os.WriteFile(p, []byte("bundle"), 0o644)
 			return p, nil
 		},
@@ -203,73 +205,45 @@ func TestDeploy_PostPurchaseCreatesPairAndWritesBackIDs(t *testing.T) {
 		t.Fatalf("Deploy: %v", ex)
 	}
 
-	if len(creates) != 2 {
-		t.Fatalf("creates = %d, want 2", len(creates))
+	if strings.Join(built, ",") != "upsell,upsell-should-redirect" {
+		t.Errorf("built = %v, want the page then the server entry", built)
 	}
-	sd, pg := creates[0], creates[1]
-	var sdFields map[string]any
-	_ = json.Unmarshal([]byte(sd["extends_fields"].(string)), &sdFields)
-	if sd["name"] != "upsell-should-redirect" || sd["template_name"] != "post_purchase" || sd["app_id"] != "cid_1" ||
-		sd["server_point"] != "Checkout::PostPurchase::ShouldRedirect" ||
-		sdFields["extensionType"] != "server" || sdFields["templateName"] != "post_purchase" {
-		t.Errorf("should-redirect create = %+v, extends_fields = %+v", sd, sdFields)
+	if len(creates) != 1 {
+		t.Fatalf("creates = %d, want 1", len(creates))
 	}
-	var pgFields map[string]any
-	_ = json.Unmarshal([]byte(pg["extends_fields"].(string)), &pgFields)
-	if pg["name"] != "upsell" || pg["template_name"] != "post_purchase" || pg["server_point"] != nil || pg["app_id"] != "cid_1" ||
-		pgFields["source"] != "sd-new" || pgFields["extensionType"] != "page" || pgFields["placeholder"] != "x" {
-		t.Errorf("page create = %+v, extends_fields = %+v", pg, pgFields)
+	c := creates[0]
+	var fields map[string]any
+	_ = json.Unmarshal([]byte(c["extends_fields"].(string)), &fields)
+	if c["name"] != "upsell" || c["template_name"] != "post_purchase" || c["app_id"] != "cid_1" ||
+		c["server_point"] != nil || fields["serverPoint"] != "Checkout::PostPurchase::ShouldRedirect" ||
+		c["resource_url"] != "https://read.example/chick-extension/upsell.js" ||
+		c[serverResourceField] != "https://read.example/chick-extension/upsell-should-redirect.js" ||
+		fields["extensionType"] != "page" || fields["templateName"] != "post_purchase" || fields["placeholder"] != "x" {
+		t.Errorf("create = %+v, extends_fields = %+v", c, fields)
 	}
-
-	// The app server stores these types and finds the should-redirect half by its type.
-	if deployTypes["upsell-should-redirect"] != TypeCheckoutPostPurchaseShouldRedirect || deployTypes["upsell"] != TypePostPurchase {
+	if deployTypes["upsell"] != TypePostPurchase || len(deployTypes) != 1 {
 		t.Errorf("deploy extension types = %v", deployTypes)
 	}
 
 	var got struct {
-		Type           string            `toml:"type"`
-		ShouldRedirect map[string]string `toml:"should-redirect"`
-		Page           map[string]string `toml:"page"`
-		ID             string            `toml:"id"`
+		Type string `toml:"type"`
+		ID   string `toml:"id"`
 	}
 	if _, err := toml.DecodeFile(filepath.Join(root, "extensions", "upsell", "shoplazza.extension.toml"), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ShouldRedirect["id"] != "sd-new" || got.Page["id"] != "pg-new" || got.ID != "" || got.Type != "checkout_post_purchase" {
+	if got.ID != "pp-new" || got.Type != "checkout_post_purchase" {
 		t.Errorf("toml after deploy = %+v", got)
 	}
 	raw, _ := os.ReadFile(filepath.Join(root, "extensions", "upsell", "extension.json"))
-	if strings.Contains(string(raw), "source") || strings.Contains(string(raw), "extensionId") {
+	if string(raw) != `{"extensionName":"Upsell","placeholder":"x"}` {
 		t.Errorf("extension.json must stay untouched, got %s", raw)
-	}
-}
-
-// Remote halves come back with the post-purchase types, so a redeploy updates
-// them in place instead of creating a second pair.
-func TestDiff_PostPurchaseMatchesRemoteByType(t *testing.T) {
-	locals := []LocalExt{
-		{Dir: "upsell", Name: "upsell-should-redirect", Type: TypeCheckoutPostPurchaseShouldRedirect, Role: RoleShouldRedirect},
-		{Dir: "upsell", Name: "upsell", Type: TypePostPurchase, Role: RolePage},
-	}
-	remotes := []Extension{
-		{ExtensionID: "pg-1", ExtensionName: "upsell", ExtensionType: TypePostPurchase},
-		{ExtensionID: "sd-1", ExtensionName: "upsell-should-redirect", ExtensionType: TypeCheckoutPostPurchaseShouldRedirect},
-	}
-	pairs, ex := Diff(locals, remotes)
-	if ex != nil {
-		t.Fatal(ex)
-	}
-	want := map[string]string{"upsell-should-redirect": "sd-1", "upsell": "pg-1"}
-	for _, p := range pairs {
-		if p.Remote == nil || p.Remote.ExtensionID != want[p.Local.Name] {
-			t.Errorf("%s matched %+v, want %s", p.Local.Name, p.Remote, want[p.Local.Name])
-		}
 	}
 }
 
 func TestIsCheckoutType(t *testing.T) {
 	for typ, want := range map[string]bool{
-		"checkout": true, TypeCheckoutPostPurchaseShouldRedirect: true, TypePostPurchase: true,
+		"checkout": true, TypePostPurchase: true,
 		"theme": false, "function": false, "post_purchase": false,
 	} {
 		if got := isCheckoutType(typ); got != want {
@@ -279,18 +253,18 @@ func TestIsCheckoutType(t *testing.T) {
 }
 
 func TestPostPurchaseUpsertErr(t *testing.T) {
-	ex := output.ErrAPI(400, `{"code":"InvalidTemplateName","message":"bad template"}`, "")
-	got := postPurchaseUpsertErr(LocalExt{Role: RolePage}, ex)
-	if !strings.Contains(got.Detail.Hint, "does not support post-purchase") {
+	pp := LocalExt{Type: TypePostPurchase}
+	ex := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_POINT"}`, "")
+	if got := postPurchaseUpsertErr(pp, ex); !strings.Contains(got.Detail.Hint, "does not support post-purchase") {
 		t.Errorf("hint = %q", got.Detail.Hint)
 	}
 	bound := output.ErrAPI(409, `{"code":"6","message":"EXTENSION_BOUND_TO_OTHER_APP"}`, "")
-	if got := postPurchaseUpsertErr(LocalExt{Role: RoleShouldRedirect}, bound); !strings.Contains(got.Detail.Hint, "belongs to another app") {
+	if got := postPurchaseUpsertErr(pp, bound); !strings.Contains(got.Detail.Hint, "belongs to another app") {
 		t.Errorf("bound hint = %q", got.Detail.Hint)
 	}
-	plain := output.ErrAPI(400, `{"code":"InvalidTemplateName","message":"bad"}`, "")
+	plain := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_POINT"}`, "")
 	hint := plain.Detail.Hint
-	if postPurchaseUpsertErr(LocalExt{}, plain).Detail.Hint != hint {
+	if postPurchaseUpsertErr(LocalExt{Type: "checkout"}, plain).Detail.Hint != hint {
 		t.Error("a plain checkout extension must keep its error as is")
 	}
 }
