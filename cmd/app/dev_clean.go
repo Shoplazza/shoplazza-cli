@@ -16,7 +16,7 @@ func newCmdDevClean(f *cmdutil.Factory) *cobra.Command {
 	var path string
 	cmd := &cobra.Command{
 		Use:   "clean",
-		Short: "Undo what app dev put on the current store",
+		Short: "Undo what app dev put on the current store (or the --profile store)",
 		Long: `Take the dev versions of the app's extensions off the current store, so the
 store goes back to how it was before 'shoplazza app dev'.
 
@@ -32,6 +32,9 @@ again is safe.`,
 		Example: `  # Clean the current store
   shoplazza app dev clean
 
+  # Clean another store you ran app dev on
+  shoplazza app dev clean --profile other-store
+
   # Clean for a project at another path
   shoplazza app dev clean --path ./my-app`,
 		Args:    cobra.NoArgs,
@@ -46,7 +49,7 @@ again is safe.`,
 			if ex != nil {
 				return ex
 			}
-			d, err := dashboardClient(ctx, f)
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}
@@ -54,7 +57,7 @@ again is safe.`,
 			if ex != nil {
 				return ex
 			}
-			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+			targetStore, err := appTargetStore(f, cmd)
 			if err != nil {
 				return err
 			}
