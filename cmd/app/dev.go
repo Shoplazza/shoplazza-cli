@@ -40,7 +40,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run the app in development mode",
-		Long:  "Run the app locally against your current store, opening a public tunnel and serving the OAuth install flow until you stop it.",
+		Long:  "Run the app locally against your current store (pick another store with --profile), opening a public tunnel and serving the OAuth install flow until you stop it.",
 		Example: `  # Start the dev server from the project root
   shoplazza app dev
 
@@ -63,7 +63,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			d, err := dashboardClient(ctx, f)
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}
@@ -73,7 +73,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+			targetStore, err := appTargetStore(f, cmd)
 			if err != nil {
 				return err
 			}

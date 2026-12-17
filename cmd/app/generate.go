@@ -167,7 +167,7 @@ A checkout_post_purchase extension shows a page between payment and the thank-yo
 			if err != nil {
 				return err
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}
