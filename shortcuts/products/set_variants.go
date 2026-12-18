@@ -1,6 +1,7 @@
 package products
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -1029,6 +1030,10 @@ func (p *editPlan) apply(m *matrix) error {
 			return output.ErrValidation("--existing %q names no dimension added by --add", name)
 		}
 	}
+	// Values first: their dimension must still go by its name as read.
+	slices.SortStableFunc(p.renames, func(a, b optionSpec) int {
+		return cmp.Compare(len(b.Renames), len(a.Renames))
+	})
 	for _, s := range p.renames {
 		if err := m.rename(s); err != nil {
 			return err
