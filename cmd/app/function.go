@@ -193,7 +193,7 @@ func newCmdFunctionList(f *cmdutil.Factory) *cobra.Command {
 			if ex != nil {
 				return ex
 			}
-			d, err := dashboardClient(ctx, f)
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}

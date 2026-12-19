@@ -150,14 +150,16 @@ The CLI covers the full app lifecycle: create, configure, develop, and deploy.
 # 1. Create a new app project (creates a sub-directory; add --partner <id> if your account has several partners)
 shoplazza app init --name "My App"
 
-# 2. Add extensions (theme / checkout / function)
+# 2. Add extensions (theme / checkout / function / checkout_post_purchase)
 cd my-app
 shoplazza app extension create --type checkout --name my-checkout
 shoplazza app extension create --type theme --name my-theme --theme-type basic
 shoplazza app extension create --type function --name my-fn
+shoplazza app extension create --type checkout_post_purchase --name upsell   # page between payment and thank-you; one per app
 
 # 3. Local development (auto tunnel; re-run to apply changes) — store from the active app config
 shoplazza app dev
+shoplazza app dev clean    # Undo app dev on the store: take the dev extensions off (the app stays installed)
 
 # 4. Deploy all extensions
 shoplazza app deploy

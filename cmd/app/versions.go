@@ -67,7 +67,7 @@ func newCmdVersions(f *cmdutil.Factory) *cobra.Command {
 				}
 				return output.ErrValidation("no partner_id; pass --partner or re-run 'shoplazza app config link'")
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}
