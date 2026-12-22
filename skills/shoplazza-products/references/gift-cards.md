@@ -29,17 +29,17 @@ Required body fields (both under the `gift_card` object, both **askable — neve
 - `code` — the card code the customer will redeem (8–20 characters).
 - `initial_value` — the stored value, **a string** in the schema (e.g. `"100"`).
 
-Optional: `expires_on` (date), `note`, `customer_id` (bind to a customer), `send_email`
-(bool), `currency`, `template_suffix`. Clarifying which customer to bind is fine; inventing
-a customer id is not.
+Optional: `expires_on` (RFC3339 with seconds and a time zone, not a bare date; use the store's
+offset), `note`, `customer_id` (bind to a customer), `send_email` (bool), `currency`,
+`template_suffix`. Clarifying which customer to bind is fine; inventing a customer id is not.
 
 ```bash
 # Fixed-value card, expiry from the user's own words — dry-run first (money)
 products gift-cards create \
-  --data '{"gift_card":{"code":"GIFT2026","initial_value":"100","expires_on":"2026-12-31"}}' \
+  --data '{"gift_card":{"code":"GIFT2026","initial_value":"100","expires_on":"2026-12-31T23:59:59+08:00"}}' \
   --dry-run
 products gift-cards create \
-  --data '{"gift_card":{"code":"GIFT2026","initial_value":"100","expires_on":"2026-12-31"}}'
+  --data '{"gift_card":{"code":"GIFT2026","initial_value":"100","expires_on":"2026-12-31T23:59:59+08:00"}}'
 ```
 
 ## Balance and lookup
@@ -51,7 +51,7 @@ The card object (under `.data.gift_card`) carries `balance`, `initial_value`, `e
 # Remaining balance
 products gift-cards get --gift-card-id <id> --jq '.data.gift_card.balance'
 
-# Find a card when you only have (part of) the code
+# Find a card by its full code or its last characters (a middle or leading part does not match)
 products gift-cards list --keyword GC9988
 ```
 

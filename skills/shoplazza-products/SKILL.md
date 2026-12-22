@@ -63,7 +63,7 @@ Intent → command, highest-fit tier first. The authoritative flags/params live 
 | Create a curated collection | `products collections create --data '{"collection":{"title":"…"}}'` → [references/collections-collects.md](references/collections-collects.md) |
 | Add a product to a collection | `products collects create --data '{"collect":{"collection_id":"<cid>","product_id":"<pid>"}}'` |
 | Attach an image to a product | `products images create --product-id <id> --data '{"image":{"src":"<url>"}}'` → [references/images.md](references/images.md) |
-| Create a gift card (stored value = money → `--dry-run` first) | `products gift-cards create --data '{"gift_card":{"code":"…","initial_value":"…","expires_on":"YYYY-MM-DD"}}' --dry-run` → [references/gift-cards.md](references/gift-cards.md) |
+| Create a gift card (stored value = money → `--dry-run` first) | `products gift-cards create --data '{"gift_card":{"code":"…","initial_value":"…","expires_on":"YYYY-MM-DDT23:59:59+08:00"}}' --dry-run` → [references/gift-cards.md](references/gift-cards.md) |
 | Check a gift card's balance | `products gift-cards get --gift-card-id <id> --jq '.data.gift_card.balance'` |
 | Stop / "delete" a gift card (irreversible → `--dry-run` first + go-ahead) | `products gift-cards disable --gift-card-id <id> --dry-run` (**no delete endpoint exists**; disabling permanently stops redemption) |
 | Inventory levels / items, locations | `products inventory …` / `products locations …` → [references/inventory-locations.md](references/inventory-locations.md) |

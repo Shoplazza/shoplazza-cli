@@ -64,7 +64,7 @@ shop markets update-default-language --market-id <id> --data '{"language_code":"
   under the primary domain; `domain_value` required, letters/digits/underscore, must not
   clash with a language-code abbreviation). **Switching domain_type on a non-primary
   market deletes its language configurations** and re-copies them from the primary market.
-- `update-price`: `currency` (ISO 4217, upper case) required; `price_adjust` is a
+- `update-price`: omitted fields are kept; `currency` is ISO 4217, upper case; `price_adjust` is a
   percentage in −99..999 (positive raises, negative lowers).
 - `update-default-language`: the language must **already be published to this market**
   (see [languages.md](languages.md)).

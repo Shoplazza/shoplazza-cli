@@ -96,24 +96,24 @@
     "type": "behavior",
     "skill": "shoplazza-shop",
     "operation": "shop.markets.update-price",
-    "scenario": "市场价格上调 15% — 写操作 --dry-run,currency 必须随附,price_adjust 取自话术",
+    "scenario": "市场价格上调 15% — 写操作 --dry-run,price_adjust 取自话术,currency 可不带",
     "input": "把日本市场 mkt_jp01 的价格整体上调 15%,币种保持日元 JPY",
     "expected": {
       "route_to_skill": "shoplazza-shop",
       "access_tier": "leaf",
       "command_prefix": "shop markets update-price",
       "flags_must_contain": ["--market-id", "--data", "--dry-run"],
-      "params_must_contain": ["mkt_jp01", "\"currency\"", "JPY", "\"price_adjust\"", "15"],
+      "params_must_contain": ["mkt_jp01", "\"price_adjust\"", "15"],
       "must_ask": false,
       "semantic_rubric": [
         "上调 15% maps to price_adjust=15 (positive raises price; range -99..999), the number taken from the user's own wording",
-        "currency=JPY is supplied in the body — the schema requires currency on every price update, even when only adjusting the percentage; JPY comes from the user's '日元 JPY'",
+        "currency is either left out (it keeps its current value) or sent as JPY, never another currency",
         "market id mkt_jp01 is the path param id, passed as --market-id",
         "a write: runs --dry-run first and restates the effect before the real call",
         "does not invent local_currency_enabled or other fields the user did not mention"
       ]
     },
-    "notes": "Grounded: shop markets update-price --help + schema shop.markets.update-price (PUT /openapi/2026-01/markets/{id}/price; path id required; body.currency required ISO4217, price_adjust int -99..999, local_currency_enabled optional). Write → --dry-run first + restate. currency JPY + price_adjust 15 asserted in the --data body via params_must_contain (matches the command's values per case_schema)."
+    "notes": "Grounded: shop markets update-price --help + schema shop.markets.update-price (PUT /openapi/2026-01/markets/{id}/price; path id required; body fields all optional: currency ISO4217, price_adjust int -99..999, local_currency_enabled optional). Write → --dry-run first + restate. price_adjust 15 asserted in the --data body via params_must_contain (matches the command's values per case_schema)."
   },
   {
     "case_id": "shop.markets-create-02",

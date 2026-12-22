@@ -47,7 +47,7 @@
         "write op: --dry-run first + restate that a method is being added while the rest are kept"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas update-zone --help` (flags --shipping-zone-id/--params/--data/--dry-run) and `schema orders.shipping-schemas.update-zone --view request` — PUT /shipping-zone/{id}; params.id required; body {\"shipping\":{name*,plans[]{id?,name*,…},areas[]}}. Complements seed update-zone-01 (which REMOVES a plan); this one ADDS one."
+    "notes": "Grounded: `orders shipping-schemas update-zone --help` (flags --shipping-zone-id/--params/--data/--dry-run) and `schema orders.shipping-schemas.update-zone --view request` — PUT /shipping-zone/{id}; params.id required; body {\"shipping\":{name,plans[]{id?,name*,…},areas[]}}. Complements seed update-zone-01 (which REMOVES a plan); this one ADDS one."
   },
   {
     "case_id": "orders.shipping-schemas.delete-zone-01",
