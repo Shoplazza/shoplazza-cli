@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-12-21T13:25:18Z",
+  "generated_at": "2026-12-22T03:05:18Z",
   "modules": [
     {
       "name": "billing",
@@ -15257,6 +15257,7 @@
           "items": {
             "type": "string"
           },
+          "required": true,
           "min_length": 1
         },
         {
@@ -15329,7 +15330,8 @@
         },
         {
           "name": "rule_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rule_range_min",
@@ -15350,7 +15352,8 @@
         },
         {
           "name": "rate_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rate_amount",
@@ -15379,7 +15382,8 @@
         {
           "name": "plan_type",
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "required": true
         },
         {
           "name": "plan_type_value",
@@ -22669,6 +22673,7 @@
           "items": {
             "type": "string"
           },
+          "required": true,
           "min_length": 1
         },
         {
@@ -22743,7 +22748,8 @@
         },
         {
           "name": "rule_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rule_range_min",
@@ -22764,7 +22770,8 @@
         },
         {
           "name": "rate_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rate_amount",
@@ -22793,7 +22800,8 @@
         {
           "name": "plan_type",
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "required": true
         },
         {
           "name": "plan_type_value",

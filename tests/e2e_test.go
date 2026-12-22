@@ -266,6 +266,8 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 			"missing_required_field", "discount.discount_info.display_name"},
 		{[]string{"products", "create", "--data", `{"product":{"title":"t","images":[{}]}}`, "--dry-run"},
 			"missing_required_field", "product.images[0].src"},
+		{[]string{"orders", "shipping-schemas", "create-zone", "--data", `{"shipping":{"schema_id":"1","name":"z","plans":[{"name":"p","rule_type":"pass","rate_type":"normal","plan_type":1}],"areas":[{"country_name":"Germany","country_code":"DE"}]}}`, "--dry-run"}, "missing_required_field", "shipping.areas[0].province_codes"},
+		{[]string{"orders", "shipping-schemas", "update-zone", "--shipping-zone-id", "1", "--data", `{"shipping":{"plans":[{"name":"p"}]}}`, "--dry-run"}, "missing_required_field", "shipping.plans[0].rule_type"},
 		{[]string{"shop", "blogs", "create", "--data", `{"blog":{"Title":"t"}}`, "--dry-run"}, "unknown_field", "blog.Title"},
 		{[]string{"discounts", "list", "--params", `{"per_page":5}`}, "unknown_param", "per_page"},
 		{[]string{"orders", "get", "--params", `{"id":"o1"}`, "--dry-run"}, "unknown_param", "id"},
