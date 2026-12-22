@@ -150,6 +150,7 @@
         "resolves the play id by name, then reads the current config with marketing plays get",
         "turns the subscription off with subscription.jq and an empty options list, and keeps the RT_LINKED_SUBSCRIPTION_PLAN rule in the request",
         "does not disable or delete the play, and does not call marketing selling-plans update / delete on the linked plan",
+        "tells the user that buyers who already subscribed keep renewing",
         "shows the update with --dry-run and asks for confirmation before the real run"
       ],
       "ask_must_cover": ["确认|confirm"]

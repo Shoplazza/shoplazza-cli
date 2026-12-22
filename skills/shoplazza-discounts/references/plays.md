@@ -21,10 +21,11 @@ All plays commands are spec leaves; there are no shortcuts.
 
 The writes return `ok: true` even when a play did not change. Before you report success, check:
 - `.data.failed[]` (batch commands): the ids that failed, with a `reason` (e.g. `PLAY_NOT_FOUND`).
-- `.data.sync[]`: plays whose linked discount was not changed right away. `state` is `retrying` or
-  `queued` when the change is accepted and finishes in the background: do not send it again, check
-  with `plays get` later (a new play is missing from `plays list` until then). `rejected` (batch
-  commands only) means nothing changed; `message` says why.
+- `.data.sync[]`: plays whose linked discount or subscription was not changed right away. `state` is
+  `retrying` or `queued` when the change is accepted and finishes in the background: do not send it
+  again, check with `plays get` later (a new play is missing from `plays list` until then). `rejected`
+  means it was refused, and `message` says why: nothing changed when the play is also in `failed`,
+  otherwise only the subscription was refused and the rest took effect.
 
 ## Values `schema` does not show
 
@@ -119,6 +120,8 @@ def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Ad
     | (.gift // {} | only(["qty", "product_ids", "variant_ids"])) as $_
     | (.upsell // {} | only(["qty", "product_ids", "variant_ids", "percent", "amount", "price"])) as $_ | .) | sort_by(.qty)) as $t
 | .layout.setting |= obj | .layout.i18n_fields |= obj | .rule.typed_rules[].rule_value |= obj
+| (.eligibility.time | if .schedule_mode == "SM_RANGE" then {starts_at, ends_at} else {} end) as $time
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_info) += $time
 | if any(.rule.typed_rules[].rule_value.activity_rule.layers[]?.plays // [] | map(.play_kind); length != (unique | length))
   then error("a tier has two add-ons of one kind: change it in the admin") else . end
 | .layout.setting.activity_rule.layers as $old
@@ -149,9 +152,9 @@ def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Ad
 
 ## Creating
 
-A second play for the same product is accepted without an error. First look for an active one
-(`plays list --statuses PS_ACTIVE`, then `plays get` for its products), and ask the user if the
-product already has one.
+A second play for the same product is accepted without an error. First look for an active or scheduled
+one (`plays list --statuses PS_ACTIVE,PS_NOT_STARTED`, then `plays get` for its products), and ask the
+user if the product already has one.
 
 The template below is a complete volume discount on one product with no end date, except for the
 tiers. `tiers.jq` fills them in and serializes the fields that are strings holding JSON.
@@ -218,7 +221,8 @@ marketing plays get --play-id <play-id> --jq '.data' \
 ```
 
 Change the names, schedule and products, in `eligibility` and inside `RT_LINKED_DISCOUNT`, before
-sending it. Always set the schedule in both: the linked discount's may differ from the play's.
+sending it. Always set the schedule in both: the linked discount's may differ from the play's. With a
+subscription, buyers also see a name in the last of the `tier_groups`: its `display_name`.
 
 ## Updating
 
@@ -244,8 +248,8 @@ marketing plays update --play-id <play-id> \
     --data '{"play":{"eligibility":{"time":{"schedule_mode":"SM_NONE"}},"rule":{"typed_rules":[{"rule_type":"RT_LINKED_DISCOUNT","rule_value":"{\"discount_info\":{\"starts_at\":<now, unix seconds>,\"ends_at\":-1}}"}]}},"update_paths":["eligibility.time","rule.typed_rules"]}'
   ```
 - These cannot be changed: the play type and the eligible customers. A subscription rule can be added
-  but not removed.
-  `enabled` changes only through `batch-enable` / `batch-disable`.
+  but not removed. `enabled` changes only through `batch-enable` / `batch-disable`: a disabled play
+  stays disabled when you update it.
 
 ### Changing the tiers
 
@@ -266,14 +270,18 @@ Existing tiers keep their texts and style. A text without placeholders such as `
 ## Subscriptions
 
 A play can let buyers subscribe to its products at a chosen frequency. The subscription discount is
-taken off the unit price first, then the tier offer. On a tier with a `price`, subscribers pay that
-same price, so the subscription saves them nothing there: tell the user. Renewal orders keep both
-discounts, but not the add-ons.
-The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
+taken off the unit price first, then the tier offer. Renewal orders keep both discounts, but not the
+add-ons. The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
 deleted together with the play.
 
-Buyers see the subscription only when the store has a payment method that supports subscriptions. The
-CLI cannot check this, so tell the user.
+Tell the user, when it applies:
+- Buyers see the subscription only when the store has a payment method that supports subscriptions. The
+  CLI cannot check this.
+- On a tier with a `price`, subscribers pay that same price, so the subscription saves them nothing.
+- A product that is already in a selling plan (`marketing selling-plans get-by-products`) is accepted
+  without an error, but while the play is active its page offers only the play's subscription.
+- Buyers who already subscribed keep renewing at the frequency and the discounts they bought with, also
+  after you change the subscription, turn it off or delete the play.
 
 List the frequencies, 1–20, each one once:
 
@@ -314,6 +322,8 @@ def option_text($off): "Delivered every {delivery_frequency} {delivery_interval}
 | any($o[]; .percent // .amount) as $off
 | (if any($o[]; .amount) then "fixed_amount" else "percentage" end) as $type
 | .layout.setting |= obj | .layout.i18n_fields |= obj | .rule.typed_rules[].rule_value |= obj
+| (.eligibility.time | if .schedule_mode == "SM_RANGE" then {starts_at, ends_at} else {} end) as $time
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_info) += $time
 | (first(.rule.typed_rules[] | select(.rule_type == "RT_LINKED_SUBSCRIPTION_PLAN").rule_value) // null) as $old
 | if $on or $old then . else error("this play has no subscription") end
 | (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value) |= (
@@ -337,12 +347,13 @@ def option_text($off): "Delivered every {delivery_frequency} {delivery_interval}
 | .layout.setting |= tojson | .layout.i18n_fields |= tojson | .rule.typed_rules[].rule_value |= tojson
 ```
 
-For a new play, run it on the `play.json` from [Creating](#creating). For an existing one, pass the
-full list: a frequency you leave out is deleted. An empty list turns the subscription off and keeps its
-settings.
+For a new play, run it on the `play.json` from [Creating](#creating). For an existing one, read the
+current frequencies first and pass the full list: one you leave out is deleted. An empty list turns the
+subscription off and keeps its settings.
 
 ```bash
 marketing plays get --play-id <play-id> --jq '.data' > play.json
+jq '.rule.typed_rules[] | select(.rule_type == "RT_LINKED_SUBSCRIPTION_PLAN") | .rule_value | fromjson' play.json
 jq --argjson options '[{"interval":"month","interval_count":1,"percent":10}]' -f subscription.jq play.json \
   | jq '{play: {rule, layout: (.layout | {setting, i18n_fields})}, update_paths: ["rule.typed_rules", "layout.setting", "layout.i18n_fields"]}' > update.json
 marketing plays update --play-id <play-id> --data @update.json --dry-run     # real run once the user agrees
