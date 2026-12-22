@@ -285,8 +285,8 @@ shoplazza customers list
 直接调用任意 Shoplazza 开放平台端点，覆盖全量 API。
 
 ```bash
-shoplazza api rest GET /openapi/2026-01/products
-shoplazza api rest POST /openapi/2026-01/products \
+shoplazza api rest GET /openapi/2027-01/products
+shoplazza api rest POST /openapi/2027-01/products \
   --data '{"product": {"title": "新商品", "status": "active"}}'
 ```
 
@@ -404,7 +404,7 @@ shoplazza schema products.list                # 查看指定方法
 
 ```bash
 shoplazza docs search --query "webhook hmac verify"            # 最相关的段落，每条附所在页面的 url
-shoplazza docs search --query "product-create" --api-version 2026-01 --limit 10
+shoplazza docs search --query "product-create" --api-version 2027-01 --limit 10
 shoplazza docs get --url /docs/app/best-practices/security     # 读一整页 Markdown（--output <文件> 写入整页）
 ```
 

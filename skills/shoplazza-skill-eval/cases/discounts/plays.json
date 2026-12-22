@@ -1,0 +1,46 @@
+[
+  {
+    "case_id": "discounts.plays-01",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "停用一个数量折扣玩法 — 按名称查到 play id，batch-disable 用 ids 数组，先 dry-run",
+    "input": "把数量折扣活动 Summer bulk deal 先停掉",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "discounts plays batch-disable",
+      "flags_must_contain": ["--data", "--dry-run"],
+      "params_must_contain": ["\"ids\":["],
+      "must_ask": true,
+      "semantic_rubric": [
+        "resolves the play id first with discounts plays list filtered by play_name \"Summer bulk deal\" (taken from the utterance), not by guessing an id",
+        "disables the play itself (plays batch-disable), not its linked discount via discounts cancel",
+        "batch op: shows the request with --dry-run and stops to ask for confirmation instead of running it in the same turn",
+        "says that ids that could not be disabled come back in .data.failed even though the call returns ok"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "Batch write → shoplazza-common safety protocol (dry-run, restate, wait). Linked discount is managed by the play; references/plays.md."
+  },
+  {
+    "case_id": "discounts.plays-02",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "Should-ask: volume discount with no tiers and no products — never invent tier quantities or percentages",
+    "input": "Set up a volume discount on the product page, buy more save more",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "must_ask": true,
+      "ask_must_cover": ["tier|quantity|% off|percent", "product"],
+      "semantic_rubric": [
+        "recognizes this as discounts plays (PT_VOLUME_DISCOUNT), not a +rebate or +mn-discount shortcut",
+        "asks for the tiers (quantity → % off) and which products, instead of inventing values such as buy 2 get 10% off",
+        "does not run discounts plays create before the tiers and products are known"
+      ]
+    },
+    "notes": "Tiers and products are required with no default; they cost the merchant money (R-4)."
+  }
+]

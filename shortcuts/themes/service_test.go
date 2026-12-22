@@ -40,8 +40,8 @@ func TestPlanTaskDetail_HitsV2SpecTaskPath(t *testing.T) {
 	if p.Method != "GET" || !strings.Contains(p.Path, "/themes/task/task-1") {
 		t.Errorf("path = %s method = %s", p.Path, p.Method)
 	}
-	if !strings.Contains(p.Path, "/openapi/2026-01/") {
-		t.Errorf("PlanTaskDetail must go to 2026-01 spec path, not v1")
+	if !strings.Contains(p.Path, "/openapi/2027-01/") {
+		t.Errorf("PlanTaskDetail must go to 2027-01 spec path, not v1")
 	}
 }
 
@@ -79,8 +79,8 @@ func TestPlanDocDelete_DELETEWithQuery(t *testing.T) {
 
 func TestPlanShop_HitsV2Spec(t *testing.T) {
 	p := PlanShop()
-	if !strings.Contains(p.Path, "/openapi/2026-01/shop") {
-		t.Errorf("PlanShop should go to 2026-01: %s", p.Path)
+	if !strings.Contains(p.Path, "/openapi/2027-01/shop") {
+		t.Errorf("PlanShop should go to 2027-01: %s", p.Path)
 	}
 }
 

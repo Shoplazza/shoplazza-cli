@@ -46,7 +46,11 @@ func sha256Hex(data []byte) string {
 }
 
 func specJSON(rev string) []byte {
-	return []byte(`{"version":"vTEST","generated_at":"` + rev + `","modules":[{"name":"zz-sync-probe","commands":[]}]}`)
+	return specJSONVersion(registry.EmbeddedVersion(), rev)
+}
+
+func specJSONVersion(version, rev string) []byte {
+	return []byte(`{"version":"` + version + `","generated_at":"` + rev + `","modules":[{"name":"zz-sync-probe","commands":[]}]}`)
 }
 
 // remote is a fake origin serving one manifest plus the spec archives on offer.
@@ -206,19 +210,25 @@ func TestDoRefresh_UpdatesAnAlreadyCachedSpec(t *testing.T) {
 
 func TestDoRefresh_Gates(t *testing.T) {
 	cases := []struct {
-		name     string
-		body     []byte // manifest body override; nil = the newer manifest
-		version  string
-		wantHits int64 // spec endpoint hits
+		name        string
+		body        []byte // manifest body override; nil = the newer manifest
+		spec        []byte // spec override; nil = a newer spec of the embedded API version
+		version     string
+		wantHits    int64 // spec endpoint hits
+		wantUpdated bool
 	}{
 		// protojson emits unpopulated fields, so the real up-to-date body
 		// carries the empty ones rather than omitting them.
 		{name: "server says up to date", body: []byte(`{"up_to_date":true,"revision":"","filename":"","sha256":""}`), version: "1.0.0"},
-		{name: "server serves a manifest", version: "1.0.0", wantHits: 1},
+		{name: "server serves a manifest", version: "1.0.0", wantHits: 1, wantUpdated: true},
+		{name: "server serves another API version", spec: specJSONVersion("v202601", futureRev), version: "1.0.0", wantHits: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := specJSON(futureRev)
+			if tc.spec != nil {
+				raw = tc.spec
+			}
 			gz := gzipBytes(t, raw)
 			r := newRemote(t, manifestFor(gz, futureRev), gz)
 			if tc.body != nil {
@@ -233,8 +243,11 @@ func TestDoRefresh_Gates(t *testing.T) {
 			if got := r.specHits.Load(); got != tc.wantHits {
 				t.Fatalf("spec hits = %d, want %d", got, tc.wantHits)
 			}
-			if res.Updated != (tc.wantHits == 1) {
-				t.Fatalf("Updated = %v, want %v", res.Updated, tc.wantHits == 1)
+			if res.Updated != tc.wantUpdated {
+				t.Fatalf("Updated = %v, want %v", res.Updated, tc.wantUpdated)
+			}
+			if !tc.wantUpdated && readCache(t) != nil {
+				t.Fatal("a spec that is not adopted must not be cached")
 			}
 			// A fully processed gate must advance the TTL clock.
 			if s := loadState(); s == nil || s.LastCheckedAt == 0 {

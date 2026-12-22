@@ -49,17 +49,17 @@ func NewCmdAPI(f *cmdutil.Factory) *cobra.Command {
 const apiRestLong = `Send a raw HTTP request to the Shoplazza Open Platform API.
 
 The path is sent literally — write the resolved URL yourself, e.g.
-"/openapi/2026-01/products/gid_123" rather than ".../products/{product_id}".
+"/openapi/2027-01/products/gid_123" rather than ".../products/{product_id}".
 This is by design so the URL preserves which endpoint is being invoked;
 use a higher-level command (shoplazza products get --params '{"product_id":"..."}')
 when you want automatic path-template substitution.
 
 Examples:
-  shoplazza api rest GET /openapi/2026-01/products
-  shoplazza api rest GET /openapi/2026-01/products --params '{"page_size":10}'
-  shoplazza api rest GET /openapi/2026-01/products/gid_123
-  shoplazza api rest POST /openapi/2026-01/products --data @product.json
-  shoplazza api rest POST /openapi/2026-01/discounts/automatic --data @discount.json
+  shoplazza api rest GET /openapi/2027-01/products
+  shoplazza api rest GET /openapi/2027-01/products --params '{"page_size":10}'
+  shoplazza api rest GET /openapi/2027-01/products/gid_123
+  shoplazza api rest POST /openapi/2027-01/products --data @product.json
+  shoplazza api rest POST /openapi/2027-01/discounts/automatic --data @discount.json
 
 For high-level commands, see 'shoplazza --help'.`
 

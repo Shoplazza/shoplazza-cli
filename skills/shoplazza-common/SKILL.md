@@ -177,9 +177,9 @@ Only when the first two tiers can't express it. Write the **resolved real URL** 
 template):
 
 ```bash
-shoplazza api rest GET  /openapi/2026-01/products
-shoplazza api rest GET  /openapi/2026-01/products/gid_123 --params '{"page_size":10}'
-shoplazza api rest POST /openapi/2026-01/discounts/automatic --data @body.json
+shoplazza api rest GET  /openapi/2027-01/products
+shoplazza api rest GET  /openapi/2027-01/products/gid_123 --params '{"page_size":10}'
+shoplazza api rest POST /openapi/2027-01/discounts/automatic --data @body.json
 ```
 
 Supports `--params` / `--data` (incl. `-` for stdin, `@file` for a file), `--dry-run`, `-q/--jq`.

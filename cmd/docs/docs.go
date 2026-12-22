@@ -61,7 +61,7 @@ content, score), best first; a page can appear more than once.
 Examples:
   shoplazza docs search --query "webhook hmac verify" --locale en
   shoplazza docs search --query "应用代理 签名" --locale zh-CN
-  shoplazza docs search --query "product-create" --api-version 202601`,
+  shoplazza docs search --query "product-create" --api-version 202701`,
 		Args: noPositional("--query"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			req := docs.SearchRequest{Query: strings.TrimSpace(query)}
@@ -98,7 +98,7 @@ Examples:
 	}
 	cmd.Flags().StringVar(&query, "query", "", "Search terms, e.g. an API or field name (required)")
 	cmd.Flags().StringVar(&locale, "locale", "", "Docs language: en|zh-CN (default: zh-CN if the query has Chinese, else en)")
-	cmd.Flags().StringVar(&apiVersion, "api-version", "", "API version, e.g. 202601 or 2026-01 (default: the site's default)")
+	cmd.Flags().StringVar(&apiVersion, "api-version", "", "API version, e.g. 202701 or 2027-01 (default: the site's default)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "Max results, 1-20 (default 10)")
 	_ = cmd.MarkFlagRequired("query")
 	return cmd

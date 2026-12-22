@@ -92,15 +92,15 @@ func sendSync(ctx context.Context, c *client.Client, req client.RawRequest) erro
 // docReq builds a /doc request for themeID. verb: create (POST stub), patch
 // (PATCH content), delete (DELETE by type+location).
 func docCreateReq(themeID, typ, loc string) client.RawRequest {
-	return client.RawRequest{Method: "POST", Path: themeBaseV202601 + "/" + themeID + "/doc",
+	return client.RawRequest{Method: "POST", Path: themeBase + "/" + themeID + "/doc",
 		Data: map[string]any{"doc": map[string]any{"type": typ, "location": loc}}}
 }
 func docPatchReq(themeID, typ, loc, content string) client.RawRequest {
-	return client.RawRequest{Method: "PATCH", Path: themeBaseV202601 + "/" + themeID + "/doc",
+	return client.RawRequest{Method: "PATCH", Path: themeBase + "/" + themeID + "/doc",
 		Data: map[string]any{"doc": map[string]any{"type": typ, "location": loc, "content": content}}}
 }
 func docDeleteReq(themeID, typ, loc string) client.RawRequest {
-	return client.RawRequest{Method: "DELETE", Path: themeBaseV202601 + "/" + themeID + "/doc",
+	return client.RawRequest{Method: "DELETE", Path: themeBase + "/" + themeID + "/doc",
 		Params: map[string]any{"type": typ, "location": loc}}
 }
 

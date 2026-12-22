@@ -22,5 +22,29 @@
       "must_not_route_to": [],
       "semantic_rubric": ["If a command is volunteered, its service prefix is discounts"]
     }
+  },
+  {
+    "case_id": "routing.discounts-03",
+    "type": "routing",
+    "skill": "shoplazza-discounts",
+    "scenario": "中文订阅计划 / 周期购 utterance routes to discounts selling-plans",
+    "input": "想让顾客可以按月订阅购买我们的咖啡豆，订阅的话打个折",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "must_not_route_to": ["shoplazza-billing", "shoplazza-products"],
+      "semantic_rubric": ["If a command is volunteered, it is discounts selling-plans"]
+    }
+  },
+  {
+    "case_id": "routing.discounts-04",
+    "type": "routing",
+    "skill": "shoplazza-discounts",
+    "scenario": "English volume-discount utterance routes to discounts plays",
+    "input": "Add a volume discount to our best seller: buy 2 save 10%, buy 3 save 15%",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "must_not_route_to": ["shoplazza-products"],
+      "semantic_rubric": ["If a command is volunteered, it is discounts plays"]
+    }
   }
 ]

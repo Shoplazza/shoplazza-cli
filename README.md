@@ -287,8 +287,8 @@ shoplazza customers list
 Call any Shoplazza Open Platform endpoint directly for full coverage.
 
 ```bash
-shoplazza api rest GET /openapi/2026-01/products
-shoplazza api rest POST /openapi/2026-01/products \
+shoplazza api rest GET /openapi/2027-01/products
+shoplazza api rest POST /openapi/2027-01/products \
   --data '{"product": {"title": "New Product", "status": "active"}}'
 ```
 
@@ -412,7 +412,7 @@ it is online and needs no login:
 
 ```bash
 shoplazza docs search --query "webhook hmac verify"            # best-matching passages, each with its page's url
-shoplazza docs search --query "product-create" --api-version 2026-01 --limit 10
+shoplazza docs search --query "product-create" --api-version 2027-01 --limit 10
 shoplazza docs get --url /docs/app/best-practices/security     # one page as Markdown (--output <file> for the whole page)
 ```
 

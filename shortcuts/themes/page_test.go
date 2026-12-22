@@ -53,7 +53,7 @@ func pageServer(t *testing.T, counters *pageServerCounters, sectionsPayload []by
 		w.Header().Set("Content-Type", "application/json")
 		p := r.URL.Path
 		switch {
-		case p == "/openapi/2026-01/themes":
+		case p == "/openapi/2027-01/themes":
 			counters.list.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{"themes": []any{map[string]any{"id": "t_pub"}}})
 		case strings.HasSuffix(p, "/doctree"):
@@ -523,7 +523,7 @@ func TestPage_ListDoctreeErrorPrecedence(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.URL.Path == "/openapi/2026-01/themes":
+		case r.URL.Path == "/openapi/2027-01/themes":
 			_ = json.NewEncoder(w).Encode(map[string]any{"themes": []any{map[string]any{"id": "t_pub"}}})
 		case strings.HasSuffix(r.URL.Path, "/doctree"):
 			w.WriteHeader(http.StatusInternalServerError)

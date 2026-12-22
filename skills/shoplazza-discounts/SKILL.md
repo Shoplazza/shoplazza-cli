@@ -1,6 +1,6 @@
 ---
 name: shoplazza-discounts
-description: Use when the user wants to manage discount activities on a shoplazza store through the CLI — promotional campaigns, coupon codes, flash sales, buy-X-get-Y offers, rebates / tiered satisfy-N-get-M discounts, free-shipping codes, M-for-N (Nth-item-off) discounts, or discount stacking / combination rules. Triggers include 满减 / 折扣码 / 优惠码 / 闪购 / 满X减Y. NOT gift cards (redeemable store credit → shoplazza-products `gift-cards`). NOT showing a sale inside a theme card / 首页促销卡片 (→ shoplazza-themes).
+description: Use when the user wants to manage discount activities on a shoplazza store through the CLI — promotional campaigns, coupon codes, flash sales, buy-X-get-Y offers, rebates / tiered satisfy-N-get-M discounts, free-shipping codes, M-for-N (Nth-item-off) discounts, or discount stacking / combination rules, volume-discount plays shown on the product page (数量折扣 / 买得越多省得越多 / volume discount), or selling plans that let buyers subscribe to products (订阅计划 / 周期购 / 订阅购买 / subscribe and save). Triggers include 满减 / 折扣码 / 优惠码 / 闪购 / 满X减Y. NOT an app charging the merchant a subscription fee (→ shoplazza-billing). NOT gift cards (redeemable store credit → shoplazza-products `gift-cards`). NOT showing a sale inside a theme card / 首页促销卡片 (→ shoplazza-themes).
 ---
 
 # shoplazza CLI — discounts module
@@ -16,6 +16,12 @@ The `discounts` module manages discount activities (automatic ones, and code-bas
 three access tiers apply (tier-selection rule is in shoplazza-common — prefer `+shortcut`).
 
 There is **no `+update`, `+cancel`, or `+restart` shortcut** — those lifecycle ops are spec leaves.
+
+Two sub-groups have spec leaves only:
+- `discounts plays`: volume discounts with their own product-page component. Read
+  `references/plays.md` before creating or updating one.
+- `discounts selling-plans`: subscription purchase options. Read `references/selling-plans.md`
+  before creating or updating one.
 
 ## Command map
 
@@ -41,6 +47,8 @@ and `shoplazza schema discounts.<cmd>`, not this table.
 | Update an automatic discount | `discounts update-automatic --params '{"id":"<id>"}' --data '<body>'` |
 | Update a non-automatic (code) discount | `discounts update-non-automatic --params '{"id":"<id>"}' --data '<body>'` |
 | Change which discount types existing discounts stack with | `discounts combine --data '{"ids":["<id>"],"discount_combines":["order","product"]}'` |
+| Volume discount (数量折扣, tiers shown on the product page) | `discounts plays create` / `list` / `get` / `update` / `batch-enable` / `batch-disable` / `batch-delete` — see `references/plays.md` |
+| Subscription plan (订阅计划 / 周期购) | `discounts selling-plans create` / `list` / `get` / `get-by-products` / `update` / `update-products` / `list-products` / `delete` — see `references/selling-plans.md` |
 
 ## Acting on a request
 
@@ -282,6 +290,7 @@ Reads like discounts, actually belongs elsewhere:
 |---|---|---|
 | 礼品卡 / 储值卡 / gift card (redeemable as store credit at checkout) | `shoplazza-products` | `products gift-cards` |
 | 首页限时促销卡片展示某个活动 / show a flash sale in a theme card | `shoplazza-themes` (creating the flash sale itself stays HERE) | `themes +edit` |
+| 应用订阅费 / charge the merchant a monthly fee for an app | `shoplazza-billing` (a buyer subscribing to products stays HERE: `selling-plans`) | `billing recurring create` |
 
 **"Coupon" means a discount code here:** the `+*-code` shortcuts create public codes shoppers type
 at checkout. The CLI has no command for vouchers assigned to specific customers; when the user
@@ -294,8 +303,8 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`get` / `get-by-code` / `list` / `+search`) | `read_price_rules` | `auth login --domain discounts` |
-| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`) | `write_price_rules` | `auth login --domain discounts` |
+| read (`get` / `get-by-code` / `list` / `+search`, and the `plays` / `selling-plans` reads) | `read_price_rules` | `auth login --domain discounts` |
+| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`, and the `plays` / `selling-plans` writes) | `write_price_rules` | `auth login --domain discounts` |
 
 The discounts scopes are named `read_price_rules` / `write_price_rules` — there is no scope with
 "discount" in its name. Check `granted_scopes` in `shoplazza auth scopes` for those two;
@@ -352,6 +361,8 @@ discounts delete --params "{\"id\":\"$ID\"}" --dry-run      # real run only afte
 
 ## References
 
+- Volume-discount plays: `references/plays.md`
+- Selling plans (subscriptions): `references/selling-plans.md`
 - Per-command flags: `shoplazza discounts <cmd> --help`
 - Spec-leaf params / body / response: `shoplazza schema discounts.<cmd>`
 - Cross-cutting mechanics (auth / tiers / output envelope / `--dry-run` / `--jq` / safety): `../shoplazza-common/SKILL.md`

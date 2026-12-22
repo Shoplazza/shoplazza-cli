@@ -19,7 +19,7 @@ func IDFlag(resource, description string) Flag {
 }
 
 // PageLimitFlag returns the standardized --page-limit int flag for pagination.
-// All v202601 list shortcuts use this name; no --limit / --per-page aliases.
+// All list shortcuts use this name; no --limit / --per-page aliases.
 func PageLimitFlag() Flag {
 	return Flag{
 		Name:        "page-limit",

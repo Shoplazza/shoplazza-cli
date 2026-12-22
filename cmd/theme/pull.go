@@ -113,7 +113,7 @@ func runPull(cmd *cobra.Command, f *cmdutil.Factory, themeID string) error {
 // bestEffortThemeName labels the progress header; a detail-endpoint blip must
 // not abort the pull (the download gives the authoritative answer).
 func bestEffortThemeName(ctx context.Context, rs resolvedStore, themeID string) string {
-	resp, err := rs.Client.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID})
+	resp, err := rs.Client.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/" + themeID})
 	if err != nil {
 		return ""
 	}

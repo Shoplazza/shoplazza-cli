@@ -43,6 +43,10 @@ func writeCachedSpec(t *testing.T, configDir, content string) {
 	}
 }
 
+func cachedSpecJSON(version, rev string) string {
+	return `{"version":"` + version + `","generated_at":"` + rev + `","modules":[{"name":"zz-cache-probe","commands":[]}]}`
+}
+
 func TestLoadSpec_CacheSelection(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -57,9 +61,14 @@ func TestLoadSpec_CacheSelection(t *testing.T) {
 		},
 		{
 			name:       "newer cache adopted",
-			cached:     `{"version":"v9","generated_at":"9999-01-01T00:00:00Z","modules":[{"name":"zz-cache-probe","commands":[]}]}`,
+			cached:     cachedSpecJSON(EmbeddedVersion(), "9999-01-01T00:00:00Z"),
 			wantSource: SourceCached,
 			wantModule: "zz-cache-probe",
+		},
+		{
+			name:       "newer cache of another API version ignored",
+			cached:     cachedSpecJSON("v202601", "9999-01-01T00:00:00Z"),
+			wantSource: SourceEmbedded,
 		},
 		{
 			name:       "older cache ignored",
@@ -156,7 +165,11 @@ func TestNewestLocalRevision_IgnoresInvalidCache(t *testing.T) {
 	if got := NewestLocalRevision(); got != embedded {
 		t.Fatalf("NewestLocalRevision() = %q, want embedded %q", got, embedded)
 	}
-	writeCachedSpec(t, dir, `{"version":"v9","generated_at":"9999-01-01T00:00:00Z","modules":[{"name":"zz","commands":[]}]}`)
+	writeCachedSpec(t, dir, cachedSpecJSON("v202601", "9999-01-01T00:00:00Z"))
+	if got := NewestLocalRevision(); got != embedded {
+		t.Fatalf("NewestLocalRevision() = %q, want embedded %q for another API version", got, embedded)
+	}
+	writeCachedSpec(t, dir, cachedSpecJSON(EmbeddedVersion(), "9999-01-01T00:00:00Z"))
 	if got := NewestLocalRevision(); got != "9999-01-01T00:00:00Z" {
 		t.Fatalf("NewestLocalRevision() = %q, want valid cache revision", got)
 	}

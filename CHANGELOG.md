@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `discounts plays list` / `get` / `create` / `update` / `batch-enable` / `batch-disable` / `batch-delete` manage the store's plays, promotions such as volume discounts.
+- `discounts selling-plans list` / `get-by-products` / `get` / `create` / `update` / `delete` / `list-products` / `update-products` manage selling plans, which let buyers subscribe to products. Plays and selling plans need the same scope as the other discount commands, `price_rules`.
+
+### Changed
+- The CLI calls API version 2027-01 instead of 2026-01: the API commands, the shortcuts, `themes` and the theme extension commands. `api rest` still sends the path it is given. Where 2027-01 differs from 2026-01:
+  - Orders: `tags` is an array of strings and `refund_status` is gone (`financial_status` carries it). `orders cancel` and `orders pay` return the full order, the same as `orders get`. Refund records carry `extra_info`.
+  - Products and variants no longer have `whole_prices`; use `wholesale_price`.
+  - Renamed response keys: `products inventory get` returns `stock` (was `Stock`), `products procurement create` / `cancel` return `procurement` (was `Procurement`), `products collections count` and `shop metafields-resource count` return `count` (was `Count` / `total_count`), and `shop blogs list` / `shop articles list` return `total` (was `count`).
+  - `shop blogs list` no longer takes `keyword`, `shop articles list` no longer takes `keyword` or `published`, and `products collections list` no longer takes `page` (page with `cursor`).
+  - `products locations deactivate` / `set-default` / `edit-priority` take their location ids in `--data` instead of `--params`, as numbers.
+  - `shop blogs create` / `update` take the blog title as `title`.
+  - Billing amounts are strings with at most two decimal places: `price` and `capped_amount` of recurring and usage charges (as one-time charges already were), and the amounts in charge transactions.
+- The CLI uses downloaded API metadata only when it describes the API version the CLI calls. Before, it used the newest download of any version, so the API commands could switch to another API version than the shortcuts. `shoplazza update` reports `meta_updated: false` when the published metadata is for another version.
+
 ## 2.2.10 - 2026-12-15
 
 ### Changed

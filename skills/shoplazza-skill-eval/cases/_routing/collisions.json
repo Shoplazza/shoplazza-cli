@@ -371,5 +371,29 @@
       "must_not_route_to": ["shoplazza-customers"],
       "semantic_rubric": ["If a command is named, it is shop info update with shop.customer_privacy.enabled (one switch for GDPR and CCPA), not a customers command"]
     }
+  },
+  {
+    "case_id": "collision.app-subscription-fee",
+    "type": "routing",
+    "skill": "shoplazza-billing",
+    "scenario": "跨域相似词: 应用向商家收的订阅费是 billing recurring，不是订阅计划",
+    "input": "我的应用要每月向商家收 29 美元订阅费",
+    "expected": {
+      "route_to_skill": "shoplazza-billing",
+      "must_not_route_to": ["shoplazza-discounts"],
+      "semantic_rubric": ["If a command is named, it is billing recurring create, not discounts selling-plans"]
+    }
+  },
+  {
+    "case_id": "collision.buyer-subscription",
+    "type": "routing",
+    "skill": "shoplazza-discounts",
+    "scenario": "跨域相似词: 买家按周期订阅商品是 discounts selling-plans，不是应用订阅费",
+    "input": "给店里的商品开通订阅购买，顾客每两周收到一次",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "must_not_route_to": ["shoplazza-billing"],
+      "semantic_rubric": ["If a command is named, it is discounts selling-plans, not billing recurring"]
+    }
   }
 ]

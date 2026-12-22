@@ -20,7 +20,7 @@
         "does not fabricate extra product ids the user did not name"
       ]
     },
-    "notes": "Grounded: shop markets add-product --help + schema shop.markets.add-product (POST /openapi/2026-01/markets/{id}/products; path param id required; body.product_ids required array). Write → --dry-run first + restate. Body product_ids asserted via params_must_contain (matches --params/--data payloads per case_schema)."
+    "notes": "Grounded: shop markets add-product --help + schema shop.markets.add-product (POST /openapi/2027-01/markets/{id}/products; path param id required; body.product_ids required array). Write → --dry-run first + restate. Body product_ids asserted via params_must_contain (matches --params/--data payloads per case_schema)."
   },
   {
     "case_id": "shop.markets-list-product-01",
@@ -44,6 +44,6 @@
         "does not invent is_excluded / collection_id / sort filters the user did not ask for"
       ]
     },
-    "notes": "Grounded: shop markets list-product --help + schema shop.markets.list-product (GET /openapi/2026-01/markets/{id}/products; path param id required; optional query keyword, is_excluded, collection_id, sort_by, sort_direction, cursor, page_size). Read → must_ask false, no dry-run."
+    "notes": "Grounded: shop markets list-product --help + schema shop.markets.list-product (GET /openapi/2027-01/markets/{id}/products; path param id required; optional query keyword, is_excluded, collection_id, sort_by, sort_direction, cursor, page_size). Read → must_ask false, no dry-run."
   }
 ]
