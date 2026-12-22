@@ -187,35 +187,6 @@ func PlanSchemasGet(oseid, docID, sectionID string) common.PlannedRequest {
 	return common.PlannedRequest{Method: "GET", Path: editSessionBase(oseid) + "/files/" + docID + "/sections/" + sectionID}
 }
 
-// PlanPbSummary describes POST /themes/page-builder/summary (themes pb summary):
-// render a PB template into canvas text by id, the engine fetching its schema
-// server-side. scope is the endpoint's "type" — "custom" (custom-templates) or
-// "global" (global-templates); the id must be bare digits, no family prefix.
-func PlanPbSummary(templateID, scope string) common.PlannedRequest {
-	return common.PlannedRequest{
-		Method: "POST",
-		Path:   themeBaseV202601 + "/page-builder/summary",
-		Body:   map[string]any{"id": templateID, "type": scope},
-	}
-}
-
-// PlanPbSingleBlocks describes GET /themes/page-builder/blocks (themes pb
-// list-blocks): resolve a pb template id (global-N / custom-N) to its full
-// hash-suffixed type URI and display name.
-func PlanPbSingleBlocks(sourceID string) common.PlannedRequest {
-	return common.PlannedRequest{
-		Method: "GET",
-		Path:   themeBaseV202601 + "/page-builder/blocks",
-		Query:  map[string]any{"event_type": "page-builder", "source_ids": sourceID},
-	}
-}
-
-// PlanPbBlockSave describes POST /themes/page-builder/blocks (themes pb save-block).
-// The 7 required body fields are backfilled by the CLI, never by the model.
-func PlanPbBlockSave(body map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "POST", Path: themeBaseV202601 + "/page-builder/blocks", Body: body}
-}
-
 // PlanBatchOps describes POST .../files/{doc}/operations (themes session
 // batch-ops): the whole +edit batch in one request; ops apply independently.
 func PlanBatchOps(oseid, docID string, operations []map[string]any) common.PlannedRequest {

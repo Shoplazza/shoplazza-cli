@@ -31,7 +31,6 @@ themes +page -t <theme_id> --list
 | `--area` | `all` (default: every row tagged with `area`, plus `areas` counts) · `page` · `header` · `footer` · `global`. A narrowed read carries no `area` tag on rows |
 | `--section <sid>` | One card; `sid` must come from a row this task's whole-page read returned |
 | `--include schema` | Field projection with zh-CN `label`s (`label`, `type`, `default`, `min`/`max`/`step`/`unit`, `options`, `visibleOn`, `info`) plus addable block types. Use with `--section` or `--area`, not on the whole-page list |
-| `--include pb` | Page-builder canvas — see [page-builder.md](page-builder.md) |
 
 ## Choosing the page
 
@@ -93,11 +92,11 @@ When the ask covers every field on the page holding some text ("replace 'Shop No
 
 ```bash
 themes +page -t <theme_id> --template index --session <oseid> \
-  --jq '[.data.sections[] | ({target: .section_id, op: "replace_props", settings}, (.blocks[]? | {target, op: "update_slot", settings})) | select(.settings | tostring | contains("<old text>")) | {op, target, keys: [.settings | to_entries[] | select(.value | tostring | contains("<old text>")) | .key]}]'
+  --jq '[.data.sections[] | select(.kind != "pb") | ({target: .section_id, op: "replace_props", settings}, (.blocks[]? | {target, op: "update_slot", settings})) | select(.settings | tostring | contains("<old text>")) | {op, target, keys: [.settings | to_entries[] | select(.value | tostring | contains("<old text>")) | .key]}]'
 ```
 
 Each hit gives the `op`, `target` and field keys to write; build the ops directly from it (no
-per-card read needed). Write the current value with only the old text swapped (keep wrappers
+per-card read needed). Page-builder cards are left out: their content can't be edited. Write the current value with only the old text swapped (keep wrappers
 such as `<p>…</p>`). Hits on header-, footer- or global-area rows change every page — say so.
 `contains` is case-sensitive.
 

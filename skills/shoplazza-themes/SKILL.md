@@ -71,7 +71,7 @@ take it in the `--data` body. `schema themes.<cmd>` shows which.
 | Generate a new AI card (asked for explicitly, or no existing card fits) | `themes block +edit -t <id> --session <oseid> --content <file> --template <name>` | [block/generate-block.md](references/block/generate-block.md) |
 | Change an AI card's source / delete it | `themes block +get` → `block +edit --id <gen_id>` · `themes block delete-gen` | [block/edit-block.md](references/block/edit-block.md) · [block/delete-block.md](references/block/delete-block.md) |
 | Theme files and their version history | `themes file tree` · `file get/create/update/rename/delete` · `themes version list/records/get` | [files-versions.md](references/files-versions.md) |
-| Page-builder (advanced) cards and templates | `themes pb …` | [page-builder.md](references/page-builder.md) |
+| Page-builder (advanced) cards: what `+edit` can do with them, custom card templates | `themes pb save-template` · `pb delete-template` | [page-builder.md](references/page-builder.md) |
 | Low-level session / card / block calls the shortcuts don't cover | `themes session …` · `themes section …` · `themes block add/remove/set-props` | [raw-leaves.md](references/raw-leaves.md) |
 
 ## Workflow — editing a theme page
