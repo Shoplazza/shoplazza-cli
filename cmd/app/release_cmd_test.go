@@ -31,6 +31,8 @@ type recorder struct {
 	mu     sync.Mutex
 	routes map[string]any
 	reqs   []string
+	// onBody, when set, sees every request body by route key.
+	onBody func(key string, body []byte)
 }
 
 func (r *recorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
@@ -38,7 +40,12 @@ func (r *recorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	r.mu.Lock()
 	r.reqs = append(r.reqs, key)
 	body, ok := r.routes[key]
+	onBody := r.onBody
 	r.mu.Unlock()
+	if onBody != nil {
+		b, _ := io.ReadAll(req.Body)
+		onBody(key, b)
+	}
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		return
@@ -204,6 +211,7 @@ func TestExtensionLifecycleCommands_RunE(t *testing.T) {
 		name     string
 		delete   bool
 		badToml  bool // add an undecodable extensions/broken toml
+		env      map[string]string
 		flags    map[string]string
 		routes   map[string]any
 		wantReq  string
@@ -235,6 +243,18 @@ func TestExtensionLifecycleCommands_RunE(t *testing.T) {
 		{name: "delete without --name is refused non-interactively", delete: true,
 			flags:    map[string]string{"yes": "true"},
 			wantCode: output.ExitValidation, wantErr: "--name"},
+		{name: "deactivate without --name is refused non-interactively",
+			flags:    map[string]string{"yes": "true"},
+			wantCode: output.ExitValidation, wantErr: "--name"},
+		{name: "delete rejects an unknown --type", delete: true,
+			flags:    map[string]string{"name": "old", "type": "widget", "yes": "true"},
+			wantCode: output.ExitValidation, wantErr: `invalid --type "widget"`},
+		{name: "deactivate with an unknown profile stops before the server", env: map[string]string{"SHOPLAZZA_CLI_PROFILE": "nope"},
+			flags:    map[string]string{"name": "upsell-banner", "yes": "true"},
+			wantCode: output.ExitValidation, wantErr: "profile nope not found"},
+		{name: "delete with an unknown profile stops before the server", delete: true, env: map[string]string{"SHOPLAZZA_CLI_PROFILE": "nope"},
+			flags:    map[string]string{"name": "upsell-banner", "yes": "true"},
+			wantCode: output.ExitValidation, wantErr: "profile nope not found"},
 		{name: "deactivate reports a malformed extension toml", badToml: true,
 			flags:    map[string]string{"name": "old", "type": "function", "yes": "true"},
 			wantCode: output.ExitValidation, wantErr: "extensions/broken/shoplazza.extension.toml is malformed"},
@@ -244,6 +264,9 @@ func TestExtensionLifecycleCommands_RunE(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
 			f, root, rec := releaseCmdEnv(t, tc.routes)
 			if tc.badToml {
 				writeBrokenExtension(t, root)
@@ -481,6 +504,66 @@ func TestPreviewStoreID(t *testing.T) {
 			}
 			if !strings.Contains(warn.String(), tc.wantWarn) || tc.wantWarn == "" && warn.Len() > 0 {
 				t.Fatalf("warnings = %q, want %q", warn.String(), tc.wantWarn)
+			}
+		})
+	}
+}
+
+// TestReleaseCommands_RunE_Failures: a failed lookup exits non-zero and prints
+// nothing on stdout.
+func TestReleaseCommands_RunE_Failures(t *testing.T) {
+	cases := []struct {
+		name     string
+		sub      string
+		args     []string
+		flags    map[string]string
+		env      map[string]string
+		noPID    bool // drop partner_id from the app toml
+		wantCode int
+		wantMsg  string
+		wantReqs int // -1 = do not check
+	}{
+		{name: "release needs --version", flags: map[string]string{}, wantCode: output.ExitValidation,
+			wantMsg: "--version is required", wantReqs: 0},
+		{name: "status: listing releases fails", sub: "status", wantCode: output.ExitAPI, wantReqs: -1},
+		{name: "status by id: release not found", sub: "status", args: []string{"999"}, wantCode: output.ExitAPI, wantReqs: -1},
+		{name: "retry: server refuses", sub: "retry", args: []string{"999"}, wantCode: output.ExitAPI, wantReqs: -1},
+		{name: "unknown SHOPLAZZA_CLI_PROFILE stops before any request", sub: "status",
+			env: map[string]string{"SHOPLAZZA_CLI_PROFILE": "nope"}, wantCode: output.ExitValidation,
+			wantMsg: "profile nope not found", wantReqs: 0},
+		{name: "partner id cannot be resolved", sub: "status", noPID: true, wantCode: output.ExitAPI, wantReqs: -1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			f, root, rec := releaseCmdEnv(t, map[string]any{})
+			if tc.noPID {
+				if err := os.WriteFile(filepath.Join(root, "shoplazza.app.toml"), []byte("client_id = \"cid_1\"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := newCmdRelease(f)
+			if tc.sub != "" {
+				cmd = subCmd(t, cmd, tc.sub)
+			}
+			flags := map[string]string{"path": root}
+			for k, v := range tc.flags {
+				flags[k] = v
+			}
+			out, _, err := runCmd(t, cmd, flags, tc.args...)
+			if code := exitCode(err); code != tc.wantCode {
+				t.Fatalf("exit = %d, want %d (err %v)", code, tc.wantCode, err)
+			}
+			if !strings.Contains(err.Error(), tc.wantMsg) {
+				t.Fatalf("error %q lacks %q", err, tc.wantMsg)
+			}
+			if out != "" {
+				t.Fatalf("stdout must stay empty on failure, got %q", out)
+			}
+			if tc.wantReqs >= 0 && len(rec.requests()) != tc.wantReqs {
+				t.Fatalf("requests = %v, want %d", rec.requests(), tc.wantReqs)
 			}
 		})
 	}

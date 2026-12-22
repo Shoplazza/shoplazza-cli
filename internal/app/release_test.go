@@ -127,6 +127,63 @@ func TestReleasePlan_Render(t *testing.T) {
 	}
 }
 
+func TestNotLive(t *testing.T) {
+	live := []Extension{ext("checkout", "upsell", "1.0.3"), ext("theme", "banner", "1.0.2")}
+	cases := []struct {
+		name   string
+		target []Extension
+		want   []Extension
+	}{
+		{"all live", []Extension{ext("checkout", "upsell", "1.0.4")}, nil},
+		{"same name, other type is not live", []Extension{ext("function", "upsell", "1.0.0")},
+			[]Extension{ext("function", "upsell", "1.0.0")}},
+		{"mixed keeps target order", []Extension{ext("theme", "hero", ""), ext("theme", "banner", ""), ext("function", "discount", "")},
+			[]Extension{ext("theme", "hero", ""), ext("function", "discount", "")}},
+		{"empty target", nil, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NotLive(tc.target, live); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("NotLive = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+	if got := PlanKey(ext("theme", "banner", "1.0.0")); got != "theme/banner" {
+		t.Fatalf("PlanKey = %q", got)
+	}
+}
+
+func TestReleasePlan_RenderNotes(t *testing.T) {
+	cases := []struct {
+		name string
+		plan ReleasePlan
+		want []string
+	}{
+		{"empty plan", ReleasePlan{}, []string{"Will go online:\n  (none)\nWill go offline:\n  (none)\n"}},
+		{"version change", ReleasePlan{Online: []PlanExt{{Type: "checkout", Name: "upsell", FromVersion: "1.0.3", ToVersion: "1.0.4"}}},
+			[]string{"  checkout upsell 1.0.3 -> 1.0.4\n"}},
+		{"deploy preview: live, target version unknown", ReleasePlan{Online: []PlanExt{{Type: "checkout", Name: "upsell", FromVersion: "1.0.3"}}},
+			[]string{"  checkout upsell (update from 1.0.3)\n"}},
+		{"back online with a version", ReleasePlan{Online: []PlanExt{{Type: "function", Name: "discount", ToVersion: "1.0.1", Reonline: true}}},
+			[]string{"  function discount 1.0.1 (back online; currently offline)\n"}},
+		{"new with and without a version", ReleasePlan{Online: []PlanExt{{Type: "theme", Name: "hero", ToVersion: "1.0.0"}, {Type: "theme", Name: "promo"}}},
+			[]string{"  theme hero 1.0.0 (new)\n", "  theme promo (new)\n"}},
+		{"offline only", ReleasePlan{Offline: []PlanExt{{Type: "theme", Name: "banner", FromVersion: "1.0.2"}}},
+			[]string{"Will go online:\n  (none)\n", "  theme banner 1.0.2\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			tc.plan.Render(&buf)
+			for _, w := range tc.want {
+				if !strings.Contains(buf.String(), w) {
+					t.Fatalf("render missing %q:\n%s", w, buf.String())
+				}
+			}
+		})
+	}
+}
+
 func TestDashboard_Releases(t *testing.T) {
 	const prefix = "/api/cli/v2/partners/p1/apps/cid_1/releases"
 	rel := map[string]any{"id": 742, "version": "1.3.0", "status": "running"}

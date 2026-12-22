@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
@@ -135,6 +136,15 @@ func TestRunExtensionDeactivate(t *testing.T) {
 			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
 			polls:    []any{http.StatusNotFound, succeeded},
 			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAPI, wantHint: "app release status 742"},
+		{name: "a 401 while polling keeps the login hint and names the release", ext: lifecycleTarget{Type: "function", Name: "discount"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "status": "running"},
+			polls:    []any{http.StatusUnauthorized},
+			wantPath: "GET " + releasesPath + "/742", wantCode: output.ExitAuth,
+			wantHint: "re-authenticate; release 742 was started; check its progress with: shoplazza app release status 742"},
+		{name: "progress without store counts prints the status only", ext: lifecycleTarget{Type: "checkout", Name: "upsell-banner"}, wait: true,
+			status: 200, body: map[string]any{"release_id": "742", "status": "pending"},
+			polls:    []any{map[string]any{"release": releaseJSON("running", map[string]any{"type": "checkout", "handle": "upsell-banner", "status": "running"})}, succeeded},
+			wantPath: "GET " + releasesPath + "/742", wantStdout: `"status": "succeeded"`, wantStderr: "release 742: running\n"},
 		{name: "already offline has no release", ext: lifecycleTarget{Type: "theme", Name: "banner"}, wait: true,
 			status: 200, body: map[string]any{"status": "deactivated"},
 			wantPath: "POST " + extensionsPath + "/theme/banner/deactivate", wantStdout: `"status": "deactivated"`},
@@ -259,6 +269,64 @@ func TestRunExtensionDelete(t *testing.T) {
 			}
 			if !strings.Contains(errOut.String(), tc.wantStderr) {
 				t.Errorf("stderr %q lacks %q", errOut.String(), tc.wantStderr)
+			}
+		})
+	}
+}
+
+// TestWaitRelease_Stops covers how a deactivate stops following its release
+// besides a final status: the timeout, the caller's cancel and a server that
+// cannot be reached.
+func TestWaitRelease_Stops(t *testing.T) {
+	running := map[string]any{"release": releaseJSON("running")}
+	alwaysRunning := func(w http.ResponseWriter, r *http.Request) { writeData(w, running) }
+
+	t.Run("timeout returns the last state", func(t *testing.T) {
+		tg := releaseTarget{d: dashFor(t, alwaysRunning), pid: "p1", cid: "cid_1"}
+		rel, ex := waitRelease(context.Background(), tg, "742", pollOptions{Wait: true, Interval: time.Millisecond}, &bytes.Buffer{})
+		if ex != nil || rel == nil || rel.Status != app.ReleaseRunning {
+			t.Fatalf("got %+v, %v; want the running release", rel, ex)
+		}
+	})
+	t.Run("caller cancel while waiting", func(t *testing.T) {
+		tg := releaseTarget{d: dashFor(t, alwaysRunning), pid: "p1", cid: "cid_1"}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		time.AfterFunc(100*time.Millisecond, cancel)
+		_, ex := waitRelease(ctx, tg, "742", pollOptions{Wait: true, Interval: time.Hour, Timeout: time.Hour}, &bytes.Buffer{})
+		if ex == nil || ex.Code != output.ExitCanceled {
+			t.Fatalf("got %v, want a cancel", ex)
+		}
+	})
+	t.Run("unreachable server is retried then reported", func(t *testing.T) {
+		tg := releaseTarget{d: app.NewDashboard(client.New(deadServerURL(t)), "ptok"), pid: "p1", cid: "cid_1"}
+		var errW bytes.Buffer
+		_, ex := waitRelease(context.Background(), tg, "742", pollOptions{Wait: true, Interval: time.Millisecond, Timeout: time.Minute}, &errW)
+		if ex == nil || ex.Detail == nil || !strings.Contains(ex.Detail.Hint, "app release status 742") {
+			t.Fatalf("got %v, want an error pointing at the release", ex)
+		}
+		if !strings.Contains(errW.String(), "(2/3), retrying") {
+			t.Fatalf("network errors must be retried, stderr %q", errW.String())
+		}
+	})
+}
+
+func TestTransientPollError(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"429", &client.HTTPError{StatusCode: http.StatusTooManyRequests}, true},
+		{"503", &client.HTTPError{StatusCode: http.StatusServiceUnavailable}, true},
+		{"404", &client.HTTPError{StatusCode: http.StatusNotFound}, false},
+		{"401", &client.HTTPError{StatusCode: http.StatusUnauthorized}, false},
+		{"other error", errors.New("boom"), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := transientPollError(tc.err); got != tc.want {
+				t.Fatalf("transientPollError(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
 	}

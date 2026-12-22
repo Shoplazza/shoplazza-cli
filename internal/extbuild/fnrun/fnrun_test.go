@@ -196,3 +196,91 @@ func TestClassify_TimeoutMessage(t *testing.T) {
 		t.Errorf("hint %q should mention --timeout", ex.Hint)
 	}
 }
+
+// wasmHeader is an empty module: valid, but it exports nothing.
+var wasmHeader = []byte{0x00, 'a', 's', 'm', 0x01, 0x00, 0x00, 0x00}
+
+// memoryImport is a module importing env.memory (min 1 page) and nothing else.
+func memoryImport() []byte {
+	payload := []byte{0x01, 0x03, 'e', 'n', 'v', 0x06, 'm', 'e', 'm', 'o', 'r', 'y', 0x02, 0x00, 0x01}
+	return append(append(append([]byte{}, wasmHeader...), 0x02, byte(len(payload))), payload...)
+}
+
+func TestRun_Rejections(t *testing.T) {
+	cases := []struct {
+		name     string
+		wasm     []byte
+		wantKind string
+		wantMsg  string
+	}{
+		{"no _start export", wasmHeader, KindInvalidArgument, "does not export _start"},
+		{"imported memory", memoryImport(), KindUnsupportedImport, "imports memory env.memory"},
+		{"wasm over the upload limit", make([]byte, BinaryLimitKB*1024+1), KindWasmTooLarge, "upload limit"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Run(context.Background(), tc.wasm, []byte(`{}`), 0)
+			var fe *Error
+			if !errors.As(err, &fe) {
+				t.Fatalf("Run error = %v, want *Error", err)
+			}
+			if fe.Kind != tc.wantKind || !fe.Validation || !strings.Contains(fe.Error(), tc.wantMsg) {
+				t.Fatalf("got kind %q validation %v msg %q; want %q containing %q", fe.Kind, fe.Validation, fe.Error(), tc.wantKind, tc.wantMsg)
+			}
+		})
+	}
+}
+
+// A caller that gives up (Ctrl-C) gets its context error, not a function failure.
+func TestRun_CallerContextDone(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := Run(ctx, fnruntest.Spin(), []byte(`{}`), 10*time.Second)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Run error = %v, want the caller's context error", err)
+	}
+	var fe *Error
+	if errors.As(err, &fe) {
+		t.Fatalf("a caller cancel must not be classified as %s", fe.Kind)
+	}
+}
+
+func TestClassify_TrapsAndExits(t *testing.T) {
+	cases := []struct {
+		name     string
+		callErr  error
+		stderr   string
+		wantKind string
+		wantMsg  string
+	}{
+		{"trap with an OOM line on stderr", errors.New("wasm error: unreachable"), "InternalError:out of memory;", KindLinearMemoryOOM, "out of memory"},
+		{"non-zero exit", sys.NewExitError(2), "", KindFunctionError, "module exited with code: 2"},
+		{"other trap keeps the first line", errors.New("wasm error: unreachable\nwasm stack trace:\n\tf()"), "", KindFunctionError, "wasm trap: wasm error: unreachable"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ex := classify(tc.callErr, "", tc.stderr, time.Second)
+			if ex == nil || ex.Kind != tc.wantKind || ex.Message != tc.wantMsg && !strings.Contains(ex.Message, tc.wantMsg) {
+				t.Fatalf("classify = %+v, want kind %q msg %q", ex, tc.wantKind, tc.wantMsg)
+			}
+			if strings.Contains(ex.Message, "\n") {
+				t.Fatalf("message must be one line: %q", ex.Message)
+			}
+		})
+	}
+}
+
+func TestFixedClocksAndHelpers(t *testing.T) {
+	if sec, nsec := fixedWalltime(); sec != 0 || nsec != 0 {
+		t.Fatalf("walltime = %d.%d, want 0", sec, nsec)
+	}
+	if fixedNanotime() != 0 {
+		t.Fatal("nanotime must not advance")
+	}
+	if memoryKB(nil) != 0 {
+		t.Fatal("memoryKB(nil) must be 0")
+	}
+	if got := firstLine("one"); got != "one" {
+		t.Fatalf("firstLine = %q", got)
+	}
+}

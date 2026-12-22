@@ -577,3 +577,58 @@ func TestDeploy_HandleFormat(t *testing.T) {
 		})
 	}
 }
+
+// TestDeploy_ResolveFallbackVersionsError: on a Dashboard without resolve
+// (404), a failed extension_versions fetch stops the deploy before any upsert.
+func TestDeploy_ResolveFallbackVersionsError(t *testing.T) {
+	const app = "/api/cli/v2/partners/p1/apps/cid_1"
+	var hits []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, r.URL.Path)
+		mu.Unlock()
+		switch r.URL.Path {
+		case app + "/extensions/resolve":
+			w.WriteHeader(http.StatusNotFound)
+		case app + "/version/generate":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "9.9.9"}})
+		case app + "/extension_versions":
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"code":"InvalidParam","message":"bad app"}`))
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	l := LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"}
+	_, ex := Deploy(context.Background(), resolveDeps(t, srv, newResolveProject(t, l), l, io.Discard))
+	if ex == nil || ex.Code != output.ExitAPI {
+		t.Fatalf("Deploy error = %v, want an API error", ex)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if last := hits[len(hits)-1]; last != app+"/extension_versions" {
+		t.Fatalf("deploy continued past the failed extension_versions: %v", hits)
+	}
+}
+
+func TestDeployWarnings_NilWriterAndQuietTypes(t *testing.T) {
+	l := LocalExt{Dir: "co", Name: "co", Type: "checkout", ExtensionID: "co-1"}
+	// A nil writer drops the notices instead of panicking.
+	warnStaleLocalID(nil, l, "co-2")
+	warnStoreSwitch(nil, ResolvedExt{Type: "checkout", Handle: "co"}, "456")
+
+	var buf bytes.Buffer
+	warnStoreSwitch(&buf, ResolvedExt{Type: "theme", Handle: "banner", ExtensionID: "th-1"}, "456")
+	if buf.Len() != 0 {
+		t.Fatalf("theme store switch must not print a notice, got %q", buf.String())
+	}
+	warnStoreSwitch(&buf, ResolvedExt{Type: TypePostPurchase, Handle: "upsell", ExtensionID: "pp-1"}, "456")
+	for _, want := range []string{`checkout_post_purchase extension "upsell" was first developed on store 456`, "--extension-id pp-1"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Fatalf("post-purchase notice %q missing %q", buf.String(), want)
+		}
+	}
+}
