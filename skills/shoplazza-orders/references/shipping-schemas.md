@@ -25,13 +25,16 @@ given order + address. This is the home of "运费区域 / 邮费 / shipping zon
   "schema_id": "<general-schema-id>",
   "name": "EU zone",
   "support_cod": 0,
-  "plans": [{"name": "Standard", "rule_type": "…", "rate_type": "…", "rate_amount": "…"}],
+  "plans": [{"name": "Standard", "plan_type": 1, "rule_type": "price", "rule_range_infinite": 1, "rate_type": "normal", "rate_amount": "8"}],
   "areas": [{"country_name": "Germany", "country_code": "DE", "province_codes": ["ALL"]}]
 }}
 ```
 
-Required: `schema_id`, `name`, `plans` and `areas` (at least one each); per plan `name`; per area
-`country_name` + `country_code`. `province_codes` cannot be an empty list; `["ALL"]` covers the whole country.
+Required: `schema_id`, `name`, `plans` and `areas` (at least one each); per plan `name`, `plan_type`,
+`rule_type`, `rate_type`, and either `rule_range_max` or `"rule_range_infinite": 1`; per area `country_name`,
+`country_code` and a non-empty `province_codes` (`["ALL"]` covers the whole country). Every plan and
+area sent to `update-zone` needs the same fields. The schema marks only the names and `country_code` as required, so
+`--dry-run` passes without the rest and the server answers 400.
 
 **Zone by postal code:** set `"area_type": 2` next to `areas`, with exactly one area whose `province_codes` is
 `["ALL"]` and whose `post_codes` lists the rules: `97133` (drop a hyphen inside a code), `SW4*`, `1000-9999`.
