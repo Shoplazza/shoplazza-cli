@@ -11,13 +11,13 @@ including `selling_plan_id`.
 | Intent | Command |
 |---|---|
 | List plans | `discounts selling-plans list` → `.data.selling_plan_list[]` (`selling_plan_id`, `selling_plan_name`, `cycle`, `plan_product_number`), `.data.total` |
-| Which plan a product / variant is in | `discounts selling-plans get-by-products --params '{"product_ids":["<product-id>"]}'` → `.data.product_ids[]` / `.data.variant_ids[]` |
-| One plan, full config | `discounts selling-plans get --params '{"selling_plan_id":"<id>"}'` |
-| Products in a plan | `discounts selling-plans list-products --params '{"selling_plan_id":"<id>"}'` → `.data.line_items[]` |
+| Which plan a product / variant is in | `discounts selling-plans get-by-products --product-ids <product-id>` → `.data.product_ids[]` / `.data.variant_ids[]` |
+| One plan, full config | `discounts selling-plans get --selling-plan-id <id>` |
+| Products in a plan | `discounts selling-plans list-products --selling-plan-id <id>` → `.data.line_items[]` |
 | Create | `discounts selling-plans create --data '{…}'` → `.data.selling_plan_id` |
-| Change the plan | `discounts selling-plans update --params '{"selling_plan_id":"<id>"}' --data '{…}'` (only the fields passed) |
-| Replace its products | `discounts selling-plans update-products --params '{"selling_plan_id":"<id>"}' --data '{"product_ids":[…],"variant_ids":[…]}'` |
-| Delete | `discounts selling-plans delete --params '{"selling_plan_id":"<id>"}'` |
+| Change the plan | `discounts selling-plans update --selling-plan-id <id> --data '{…}'` (only the fields passed) |
+| Replace its products | `discounts selling-plans update-products --selling-plan-id <id> --data '{"product_ids":[…],"variant_ids":[…]}'` |
+| Delete | `discounts selling-plans delete --selling-plan-id <id>` |
 
 ## Values `schema` does not show
 

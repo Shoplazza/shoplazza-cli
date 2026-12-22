@@ -1,6 +1,6 @@
 {
   "version": "v202701",
-  "generated_at": "2026-12-21T11:09:02Z",
+  "generated_at": "2026-12-22T02:44:42Z",
   "modules": [
     {
       "name": "billing",
@@ -924,7 +924,7 @@
             "update"
           ],
           "summary": "Update customer",
-          "description": "Update the details of an existing customer using its unique identifier. The email and phone number cannot be changed.",
+          "description": "Update the details of an existing customer using its unique identifier. The email and phone number cannot be changed.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -2822,7 +2822,7 @@
             "update"
           ],
           "summary": "Update fulfillment",
-          "description": "Updates the details of an existing fulfillment, such as its tracking information.",
+          "description": "Updates the details of an existing fulfillment, such as its tracking information.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3805,7 +3805,7 @@
             "update"
           ],
           "summary": "Update order risk record",
-          "description": "Modifies the risk level, detail reasons, or custom properties of an\nexisting risk record on the order. The record is located by its id;\nthe order itself is unchanged.",
+          "description": "Modifies the risk level, detail reasons, or custom properties of an\nexisting risk record on the order. The record is located by its id;\nthe order itself is unchanged.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3990,7 +3990,7 @@
             "update-zone"
           ],
           "summary": "Update shipping zone",
-          "description": "Replace the settings of an existing shipping zone. `plans` and `areas` are full replacements, not merges: plans and areas left out of the request are deleted, so read the zone with Get general shipping schema first and send the complete lists.\nA plan with an `id` is updated; a plan without one is created.",
+          "description": "Update the settings of an existing shipping zone. Only the fields provided are updated; omitted fields keep their current values. `plans` and `areas`, when provided, are full replacements, not merges: plans and areas left out of the list are deleted, so read the zone with Get general shipping schema first and send the complete lists.\nA plan with an `id` is updated; a plan without one is created.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -4013,7 +4013,7 @@
               {
                 "name": "shipping",
                 "type": "object",
-                "schema": "v202506.UpdateShippingParam",
+                "schema": "v202506.UpdateShippingZoneParam",
                 "required": true,
                 "description": "Updated shipping zone parameters"
               }
@@ -4339,7 +4339,7 @@
             "async-update-smart-rule"
           ],
           "summary": "Asynchronously update smart collection rules",
-          "description": "Replaces the match rules of a smart collection and re-matches its products in the background. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
+          "description": "Updates the match rules of a smart collection and re-matches its products in the background. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -4356,12 +4356,14 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "match_rules",
                 "type": "object",
                 "schema": "v202601.MatchRuleParam",
-                "description": "Smart collection match rules"
+                "required": true,
+                "description": "Smart collection match rules. `disjunctive` and `rule_modules` keep their current values when omitted; `rule_modules` replaces the whole list when provided"
               }
             ]
           },
@@ -4583,7 +4585,7 @@
             "update"
           ],
           "summary": "Update collection",
-          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.",
+          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width`, `height` and `alt` left out of it do not keep their current values. If `image.src` is the same as the current image, the whole `image` is ignored.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -4620,7 +4622,7 @@
             "update-smart-rule"
           ],
           "summary": "Update smart collection rules",
-          "description": "Replaces the match rules of a smart collection and re-matches its products. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
+          "description": "Updates the match rules of a smart collection and re-matches its products. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -4637,12 +4639,14 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "match_rules",
                 "type": "object",
                 "schema": "v202601.MatchRuleParam",
-                "description": "Smart collection match rules"
+                "required": true,
+                "description": "Smart collection match rules. `disjunctive` and `rule_modules` keep their current values when omitted; `rule_modules` replaces the whole list when provided"
               }
             ]
           },
@@ -5906,7 +5910,7 @@
             "update-item"
           ],
           "summary": "Update inventory item",
-          "description": "Updates the details of an existing inventory item.",
+          "description": "Updates the details of an existing inventory item.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6948,7 +6952,7 @@
             "update"
           ],
           "summary": "Update product",
-          "description": "Update an existing product with the provided details. `images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
+          "description": "Update an existing product with the provided details.\nOnly the fields provided are updated; omitted fields keep their current values.\n`images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8195,7 +8199,7 @@
             "update"
           ],
           "summary": "Update article",
-          "description": "Update an existing article by its ID.",
+          "description": "Update an existing article by its ID.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width` and `height` left out of it do not keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8361,7 +8365,7 @@
             "update"
           ],
           "summary": "Update blog",
-          "description": "Update the details of an existing blog using its unique identifier.",
+          "description": "Update the details of an existing blog using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8491,7 +8495,7 @@
             "update"
           ],
           "summary": "Update carrier service",
-          "description": "Allows users to update the details of an existing carrier service.",
+          "description": "Allows users to update the details of an existing carrier service.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9285,7 +9289,7 @@
             "update"
           ],
           "summary": "Update market",
-          "description": "Update a market's name or covered countries.",
+          "description": "Update a market's name or covered countries.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9415,7 +9419,7 @@
             "update-price"
           ],
           "summary": "Update market price",
-          "description": "Change a market's base currency, price adjustment and local-currency display. Custom exchange rate is not supported.",
+          "description": "Change a market's base currency, price adjustment and local-currency display. Custom exchange rate is not supported.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9433,13 +9437,11 @@
             }
           ],
           "body": {
-            "required": true,
             "fields": [
               {
                 "name": "currency",
                 "type": "string",
-                "required": true,
-                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Must be supplied with the current currency even when only adjusting price. Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
+                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
               },
               {
                 "name": "price_adjust",
@@ -9969,7 +9971,7 @@
             "update"
           ],
           "summary": "Update metafield definition",
-          "description": "Update an existing metafield definition.",
+          "description": "Update an existing metafield definition.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9996,7 +9998,8 @@
               {
                 "name": "name",
                 "type": "string",
-                "description": "Updated name of the metafield definition"
+                "description": "Updated name of the metafield definition. Must not be empty when provided",
+                "min_length": 1
               }
             ]
           },
@@ -10354,7 +10357,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield. Must not be empty if provided",
+                "description": "A brief description of the metafield. Omit it to keep the current description; it cannot be cleared with an empty string",
                 "min_length": 1
               }
             ]
@@ -10621,7 +10624,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield. For example, \"The color of the product\""
+                "description": "A brief description of the metafield. For example, \"The color of the product\". Omit it to keep the current description; an empty string does not clear it"
               }
             ]
           },
@@ -10906,7 +10909,7 @@
             "update"
           ],
           "summary": "Update page",
-          "description": "Update the details of an existing page using its unique identifier.",
+          "description": "Update the details of an existing page using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -11086,7 +11089,7 @@
             "update"
           ],
           "summary": "Update URL redirect",
-          "description": "Update the details of an existing url redirect using its unique identifier.",
+          "description": "Update the details of an existing url redirect using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -12433,7 +12436,7 @@
                 "name": "title",
                 "type": "object",
                 "schema": "google.protobuf.Struct",
-                "description": "Block title as an i18n map, e.g. `{\"en-US\": \"...\", \"zh-CN\": \"...\"}`"
+                "description": "Block title as an i18n map, e.g. `{\"en-US\": \"...\", \"zh-CN\": \"...\"}`. When provided, it replaces the whole title, and languages left out become empty"
               },
               {
                 "name": "action",
@@ -12547,7 +12550,7 @@
                 "name": "title",
                 "type": "object",
                 "schema": "google.protobuf.Struct",
-                "description": "Template title (i18n map). Optional; defaults to the source template's title"
+                "description": "Template title (i18n map). Optional; languages not provided keep the source template's title"
               },
               {
                 "name": "category",
@@ -13325,7 +13328,7 @@
             "update-file"
           ],
           "summary": "Update edit session file",
-          "description": "Overwrite a template file in the edit session with the given card configs; cards missing from\nthe list are removed. For partial changes, use Batch edit operations.",
+          "description": "Update a template file in the edit session. Only the fields provided are updated; omitted fields keep their current values. `config`, when provided, overwrites the card configs of the file as a whole, and cards missing from the list are removed. To change only some cards, use Batch edit operations.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -13359,7 +13362,7 @@
                   "type": "object",
                   "schema": "v202601.EditSessionConfigItem"
                 },
-                "description": "The file's complete, ordered list of section configs. This is a whole-file write: the list REPLACES the file's current sections and any section omitted here is removed. Array order is the on-page render order. For incremental edits use the batch-operations endpoint"
+                "description": "The file's complete, ordered list of section configs. When provided, the list REPLACES the file's current sections and any section omitted here is removed; array order is the on-page render order. Omit to keep the current sections. For incremental edits use the batch-operations endpoint"
               },
               {
                 "name": "global_config",
@@ -13926,7 +13929,7 @@
             "update"
           ],
           "summary": "Update a webhook",
-          "description": "Update a webhook with a unique identifier, notification URL, event name, and format.",
+          "description": "Update a webhook with a unique identifier, notification URL, event name, and format.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -15620,6 +15623,14 @@
             "type": "string"
           },
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -15661,6 +15672,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -20262,6 +20278,13 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ]
     },
@@ -20450,6 +20473,11 @@
             "type": "object",
             "schema": "v202506.ShippingArea"
           }
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -21076,13 +21104,11 @@
         {
           "name": "callback_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "active",
-          "type": "boolean",
-          "required": true
+          "type": "boolean"
         }
       ]
     },
@@ -21100,7 +21126,6 @@
         {
           "name": "title",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
@@ -21291,8 +21316,7 @@
           "type": "array",
           "items": {
             "type": "string"
-          },
-          "min_length": 1
+          }
         },
         {
           "name": "properties",
@@ -21431,6 +21455,14 @@
             "type": "string"
           },
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -21470,6 +21502,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -21554,6 +21591,41 @@
         }
       ]
     },
+    "v202506.UpdateShippingZoneParam": {
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "min_length": 1
+        },
+        {
+          "name": "support_cod",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "plans",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202506.UpdateShippingPlanParam"
+          }
+        },
+        {
+          "name": "areas",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202506.UpdateShippingAreaParam"
+          }
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
     "v202506.UpdateShippingZoneResponse": {
       "fields": [
         {
@@ -21618,19 +21690,16 @@
         {
           "name": "from_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "redirect_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "status",
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },

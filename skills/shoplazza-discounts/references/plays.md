@@ -10,10 +10,10 @@ All plays commands are spec leaves; there are no shortcuts.
 
 | Intent | Command |
 |---|---|
-| List / filter | `discounts plays list --params '{"play_name":"…","statuses":["PS_ACTIVE"]}'` → `.data.list[]`, `.data.count` |
-| One play, full config | `discounts plays get --params '{"id":"<play-id>"}'` |
+| List / filter | `discounts plays list --play-name … --statuses PS_ACTIVE` → `.data.list[]`, `.data.count` |
+| One play, full config | `discounts plays get --play-id <play-id>` |
 | Create (enabled on creation) | `discounts plays create --data @play.json` → `.data.id` |
-| Change some fields | `discounts plays update --params '{"id":"<play-id>"}' --data '{"play":{…},"update_paths":[…]}'` |
+| Change some fields | `discounts plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
 | Turn on / off | `discounts plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
 | Delete (with its linked discount, no undo) | `discounts plays batch-delete --data '{"ids":["<play-id>"]}'` |
 
@@ -110,7 +110,7 @@ discounts plays create --data @play.json --dry-run     # real run once the user 
 }
 ```
 
-To copy a play the store already has, use `discounts plays get --params '{"id":"<play-id>"}' --jq '.data'`.
+To copy a play the store already has, use `discounts plays get --play-id <play-id> --jq '.data'`.
 It returns this body, already serialized, plus read-only fields. `create` accepts it as is: it
 ignores the read-only fields and the linked discount's `id`, and creates a new linked discount.
 Change the names, schedule and products, in `eligibility` and inside `RT_LINKED_DISCOUNT`, before
@@ -122,7 +122,7 @@ sending it.
 without `basic_info.id`:
 
 ```bash
-discounts plays update --params '{"id":"<play-id>"}' \
+discounts plays update --play-id <play-id> \
   --data '{"play":{"basic_info":{"play_name":"Summer bulk deal"}},"update_paths":["basic_info.play_name"]}'
 ```
 

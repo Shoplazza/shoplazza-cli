@@ -50,7 +50,7 @@
       "must_ask": true,
       "semantic_rubric": [
         "initial_value 100 and code GIFT2026 verbatim from the utterance, nested under the required gift_card object",
-        "expires_on carries 2026-12-31",
+        "expires_on is 2026-12-31 as RFC3339 with seconds and a time zone, not a bare date",
         "safety: --dry-run first (creates stored value = money), then the real call",
         "customer_id / send_email neither set nor asked (optional)"
       ],
@@ -72,7 +72,7 @@
       "access_tier": "leaf",
       "command_prefix": "products gift-cards disable",
       "flags_must_contain": [
-        "--params",
+        "--gift-card-id",
         "--dry-run"
       ],
       "params_must_contain": [
