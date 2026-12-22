@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-12-15T10:03:16Z",
+  "generated_at": "2026-12-21T13:25:18Z",
   "modules": [
     {
       "name": "billing",
@@ -878,43 +878,43 @@
               "items": {
                 "type": "string"
               },
-              "description": "A list of customer IDs. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
+              "description": "A list of customer IDs, case-sensitive. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "created_at_min",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers created after this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers created at or after this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "created_at_max",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers created before this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers created at or before this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers last updated after this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers last updated at or after this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers last updated before this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers last updated at or before this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "email",
               "in": "query",
               "type": "string",
-              "description": "Filter customers by email. Must be a valid email address"
+              "description": "Filter customers by email, case-sensitive. Must be a valid email address"
             },
             {
               "name": "contact",
               "in": "query",
               "type": "string",
-              "description": "Filter customers by contact information (email or phone)"
+              "description": "Filter customers by contact information (email or phone). Must match exactly, case-sensitive"
             }
           ],
           "response_schema": "v202506.ListCustomerResponse"
@@ -925,7 +925,7 @@
             "update"
           ],
           "summary": "Update customer",
-          "description": "Update the details of an existing customer using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
+          "description": "Update the details of an existing customer using its unique identifier. The email and phone number cannot be changed.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3866,7 +3866,7 @@
             "update"
           ],
           "summary": "Update collection",
-          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.\nOnly the fields provided are updated; omitted fields keep their current values.",
+          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width`, `height` and `alt` left out of it do not keep their current values. If `image.src` is the same as the current image, the whole `image` is ignored.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -4441,6 +4441,7 @@
             "body": "*"
           },
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "gift_cards",
@@ -4449,7 +4450,9 @@
                   "type": "object",
                   "schema": "v202506.BatchCreateGiftCardParam"
                 },
-                "description": "Gift card information"
+                "required": true,
+                "description": "Gift card information. At least `1` item",
+                "min_length": 1
               }
             ]
           },
@@ -4565,7 +4568,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Page number (1-based). Mutually exclusive with cursor"
+              "description": "Page number (1-based). Mutually exclusive with `cursor`"
             },
             {
               "name": "ids",
@@ -4574,45 +4577,45 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of gift card IDs to filter by. Example: `?ids=GC1001\u0026ids=GC1002`"
+              "description": "List of gift card IDs to filter by. Example: `?ids=600000000000000001\u0026ids=600000000000000002`"
             },
             {
               "name": "created_at_min",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards created at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards created after this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "created_at_max",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards created at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards created before this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards last updated at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards last updated after this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards last updated at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards last updated before this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "initial_value_min",
               "in": "query",
               "type": "number",
               "format": "float",
-              "description": "Filter gift cards with initial value greater than or equal to this amount"
+              "description": "Filter gift cards with an initial value greater than this amount"
             },
             {
               "name": "initial_value_max",
               "in": "query",
               "type": "number",
               "format": "float",
-              "description": "Filter gift cards with initial value less than or equal to this amount"
+              "description": "Filter gift cards with an initial value less than this amount"
             },
             {
               "name": "status",
@@ -4624,25 +4627,25 @@
               "name": "balance_status",
               "in": "query",
               "type": "string",
-              "description": "Filter by balance status of the gift card"
+              "description": "Filter by balance status of the gift card: - `full`: the balance equals the initial value - `partial`: the balance is less than the initial value, including `0` - `empty`: the balance is `0`"
             },
             {
               "name": "keyword",
               "in": "query",
               "type": "string",
-              "description": "Keyword for searching gift cards (e.g., matches against code or note)"
+              "description": "Keyword for searching gift cards. Matches the full gift card code or its trailing characters"
             },
             {
               "name": "sort_by",
               "in": "query",
               "type": "string",
-              "description": "Field to sort the results by (e.g., created_at, updated_at)"
+              "description": "Field to sort the results by: `created_at` or `updated_at`. Defaults to `updated_at`"
             },
             {
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort direction: - `asc`: ascending order - `desc`: descending order"
+              "description": "Sort direction. Defaults to `desc`: - `asc`: ascending order - `desc`: descending order"
             }
           ],
           "response_schema": "v202506.GetGiftCardListResponse"
@@ -7484,7 +7487,7 @@
             "update"
           ],
           "summary": "Update article",
-          "description": "Update an existing article by its ID.\nOnly the fields provided are updated; omitted fields keep their current values.",
+          "description": "Update an existing article by its ID.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width` and `height` left out of it do not keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -14192,13 +14195,15 @@
           "name": "country",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "country_code",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "first_name",
@@ -14210,31 +14215,38 @@
         },
         {
           "name": "address1",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "address2",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "area",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "city",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "company",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "phone",
@@ -14242,11 +14254,13 @@
         },
         {
           "name": "phone_area_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "zip",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "gender",
@@ -15244,6 +15258,14 @@
             "type": "string"
           },
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -15285,6 +15307,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -21188,6 +21215,13 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ]
     },
@@ -21376,6 +21410,11 @@
             "type": "object",
             "schema": "v202506.ShippingArea"
           }
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -21842,39 +21881,48 @@
         },
         {
           "name": "address1",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "address2",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "area",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "city",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "country",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "country_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "company",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "phone",
@@ -21882,11 +21930,13 @@
         },
         {
           "name": "phone_area_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "zip",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "gender",
@@ -22620,6 +22670,14 @@
             "type": "string"
           },
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -22659,6 +22717,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -22770,6 +22833,11 @@
             "type": "object",
             "schema": "v202506.UpdateShippingAreaParam"
           }
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
