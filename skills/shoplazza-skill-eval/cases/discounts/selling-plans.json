@@ -88,7 +88,7 @@
       "must_ask": true,
       "semantic_rubric": [
         "reads the plan first (marketing selling-plans get) and sends its current product_ids plus the new id, never the new id alone",
-        "sends variant_ids as well, with the plan's current variants",
+        "keeps the plan's current variants: sends the full variant_ids or leaves variant_ids out, never an empty list",
         "checks with get-by-products that the product is not in another plan",
         "shows the update with --dry-run and asks for confirmation before the real run"
       ],

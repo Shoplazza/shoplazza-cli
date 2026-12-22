@@ -71,16 +71,18 @@ marketing selling-plans update --selling-plan-id <id> --data @options.json --dry
 - `{"discount_enabled":false}` removes the discount from every option, and
   `{"adjustment_discount_enabled":false}` removes the renewal discount. Turning either on again needs
   the options with their discounts, or `discount_rule`, in the same update.
-- To move a plan from all products to some, `update` it with `"applicable_product_type":"10"` and the
-  products together; `update-products` does not work on a plan for all products.
+- To move a plan to all products, `update` it with `"applicable_product_type":"1"`. This clears its
+  product lists, so note them first in case the user wants them back. To move a plan from all
+  products to some, `update` it with `"applicable_product_type":"10"` and the products together;
+  `update-products` does not work on a plan for all products.
 - Error "marketing plan is read only": the subscription belongs to a volume discount, and is changed there in the admin.
   `list` and `get-by-products` do not return these.
-- Change the products with `update-products`. Always send **both** complete lists, and keep at least
-  one product or variant. To add a product:
+- Change the products with `update-products`. A list you pass replaces the whole current one; a list
+  you leave out stays as it is. At least one product or variant must remain. To add a product:
 
 ```bash
 marketing selling-plans get --selling-plan-id <id> \
-  --jq '{product_ids: ((.data.product_ids // []) + ["<product-id>"]), variant_ids: (.data.variant_ids // [])}' > products.json
+  --jq '{product_ids: ((.data.product_ids // []) + ["<product-id>"])}' > products.json
 marketing selling-plans update-products --selling-plan-id <id> --data @products.json --dry-run
 ```
 

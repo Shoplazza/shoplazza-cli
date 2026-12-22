@@ -33,7 +33,7 @@ The writes return `ok: true` even when a play did not change. Before you report 
 |---|---|
 | `basic_info.play_type` | `PT_VOLUME_DISCOUNT` |
 | `basic_info.play_name` | 1–50 characters, admin only |
-| `eligibility.time.schedule_mode` | `SM_NONE` (no time limit) · `SM_RANGE` (`starts_at` / `ends_at`, unix seconds; `ends_at` `-1` = no end) |
+| `eligibility.time.schedule_mode` | `SM_NONE` (no time limit) · `SM_RANGE` (`starts_at` / `ends_at`, unix seconds; `ends_at` `-1` = no end). Dates the user gives are in the store time zone (`shop info get`), the end date through 23:59:59 |
 | `eligibility.entitled_product.selection` | `ES_ALL` · `ES_ENTITLED` (only the listed `product_ids` / `variant_ids` / `collection_ids`) · `ES_EXCLUDED` (all except them) |
 | `placement.page_ids` | `[1]` (product detail page; the only page a volume discount supports) |
 | `layout.template_type` | `TT_VD_DEFAULT` |
@@ -71,7 +71,7 @@ and checkout charges another. So do not edit them by hand: list the tiers as bel
 | `qty` | Units of one product needed for the tier. Its variants count together, different products do not. 1–10 tiers, each `qty` once |
 | `percent` | % off, a whole number (9折 → `10`) |
 | `amount` | Amount off **each** unit |
-| `price` | Price of the whole `qty` (3 for $50 → `"qty": 3, "price": 50`). Units above `qty` pay the same average |
+| `price` | Price of the whole `qty` (3 for $50 → `"qty": 3, "price": 50`). Units above `qty` pay the same average. The amount is the same for every product and variant in the play, so check it against each one's price, also when you add products or copy the play |
 | none of the three | No discount on the product (a "buy 1" tier, or a tier with only an add-on) |
 | `gift` | Free items: `product_ids` or `variant_ids` (10 products at most) and `qty`, the most that are free |
 | `upsell` | Another product at a lower price: one product, `qty`, and `percent`, `amount` or `price` (each unit) |
@@ -79,6 +79,11 @@ and checkout charges another. So do not edit them by hand: list the tiers as bel
 
 Only the highest tier reached applies, to all units of that product. An add-on does not carry over to
 the next tier: repeat it on every tier that has it. Ask the user when their request leaves this open.
+
+A `gift` or `upsell` product that the play itself covers counts towards the tiers. On that product's
+page, buy 2 plus 1 add-on is priced as 3 units, and the play does not show at all when that tier saves
+nothing on it. Before you create a play like this, or add such a product to one, tell the user and
+suggest leaving that product out of the play.
 
 Save this as `tiers.jq`:
 
@@ -213,7 +218,8 @@ marketing plays update --play-id <play-id> \
 ```
 
 - `eligibility.time`, `eligibility.entitled_product`, `placement` and `layout` are replaced as a
-  whole. The linked discount follows the new products, and the new schedule when it is `SM_RANGE`.
+  whole. Before you add products, check for other active plays that have them, as in
+  [Creating](#creating). The linked discount follows the new products, and the new schedule when it is `SM_RANGE`.
 - `rule.typed_rules` is merged by `rule_type`. Only the rules you pass change, and each `rule_value`
   is applied as a JSON Merge Patch. Arrays such as `layers` are replaced whole.
 - **From `SM_RANGE` to `SM_NONE`, the linked discount keeps its old start and end time**: the play is
