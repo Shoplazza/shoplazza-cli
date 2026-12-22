@@ -124,7 +124,7 @@
       "flags_must_contain": ["--data", "--dry-run"],
       "must_ask": true,
       "semantic_rubric": [
-        "puts the subscription into the play (RT_LINKED_SUBSCRIPTION_PLAN rule built with subscription.jq), instead of creating a separate plan with marketing selling-plans create",
+        "builds the subscription with subscription.jq after tiers.jq, so the request has the RT_LINKED_SUBSCRIPTION_PLAN rule and the linked discount's calculate_schema has a subscription:month:1 and a subscription:week:2 tier with the same discounts, instead of creating a separate plan with marketing selling-plans create",
         "passes month / 1 / 10 % as the default option and week / 2 / 5 % as the other one, and the tier {qty 2, percent 20}",
         "says that buyers see the subscription only when the store has a payment method that supports subscriptions",
         "shows the request with --dry-run and asks for confirmation before the real run"

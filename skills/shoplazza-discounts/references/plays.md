@@ -110,6 +110,7 @@ def addons: [
     (select(.free_shipping) | {play_kind: "PK_FREE_SHIPPING", max_discount:
       (if .free_shipping == true then {enabled: false} else {enabled: true, amount: "\(.free_shipping)"} end)})]
   | to_entries | map({seq: (.key + 1)} + .value | del(.. | nulls));
+def is_subscription: any(.tiers[]; .application.target == "price_adjustment");
 def title: if tier_offer[0] == "OM_NO_DISCOUNT" then "Buy {min_qty}" else "Buy {min_qty} save {total_discounted_percentage}" end;
 def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Add-on deal", upsell: {default_selected: false}},
   PK_FREE_SHIPPING: {title: "Free shipping", free_shipping: {}}}[.play_kind] + {seq, play_kind, show_only_when_layer_selected: false};
@@ -122,12 +123,14 @@ def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Ad
   then error("a tier has two add-ons of one kind: change it in the admin") else . end
 | .layout.setting.activity_rule.layers as $old
 | ([.rule.typed_rules[].rule_value.activity_rule.layers[]? | {(.condition_value): .seq}] | add // {}) as $seq
+| [.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema.tier_groups[]? | select(is_subscription)] as $sub
 | (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema) = {tier_groups: [
-    group($t; {application: {scope: "all"}, reward: tier_offer[2]}),
+    (group($t; {application: {scope: "all"}, reward: tier_offer[2]}) + (if $sub == [] then {} else {renewal: true} end)),
     (select(any($t[]; .free_shipping)) | group($t; select(.free_shipping) | {application: {scope: "shipping"}, reward:
       (if .free_shipping == true then {type: "percent_off", percent: 100} else {type: "amount_off", amount: .free_shipping} end)})),
     (select(any($t[]; .gift)) | group($t; select(.gift) | {application: (.gift | picked), reward: {type: "free_gift"}})),
-    (select(any($t[]; .upsell)) | group($t; select(.upsell) | {application: (.upsell | picked), reward: (.upsell | upsell_offer[2])}))]}
+    (select(any($t[]; .upsell)) | group($t; select(.upsell) | {application: (.upsell | picked), reward: (.upsell | upsell_offer[2])})),
+    $sub[]]}
 | (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.activity_rule.layers) = [$t | to_entries[]
     | .key as $k | .value | tier_offer as $o
     | {seq: ($k + 1), condition_value: "\(.qty)", obtain_type: $o[0], obtain_value: $o[1], plays: addons}]
@@ -262,7 +265,10 @@ Existing tiers keep their texts and style. A text without placeholders such as `
 
 ## Subscriptions
 
-A play can let buyers subscribe to its products at a chosen frequency, with the tier offers on top.
+A play can let buyers subscribe to its products at a chosen frequency. The subscription discount is
+taken off the unit price first, then the tier offer. On a tier with a `price`, subscribers pay that
+same price, so the subscription saves them nothing there: tell the user. Renewal orders keep both
+discounts, but not the add-ons.
 The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
 deleted together with the play.
 
@@ -282,25 +288,40 @@ List the frequencies, 1–20, each one once:
 | `percent` or `amount` | Subscription discount: % off, or an amount off each unit. Use the same one for all frequencies; leave it out for no discount |
 | `default` | `true` on the frequency selected first; without it, the first in the list |
 
-Save this as `subscription.jq`. It writes the four places that must match: the plan rule, the switch in
-`RT_VD_QUOTE`, the purchase types of the linked discount (without `PUR_SUBSCRIPTION`, subscribers get
-no tier offer) and the texts in `layout.setting`.
+The subscription is stored in four places that must match: the plan rule (the frequencies buyers see),
+the linked discount (what subscribers pay), the switch in `RT_VD_QUOTE` and the texts in
+`layout.setting`. The API does not check the linked discount: when it is not filled in, the page shows a
+subscription discount that checkout does not give. So let `subscription.jq` write all four, and run it
+after `tiers.jq`. Save this as `subscription.jq`:
 
 ```jq
 def obj: if type == "string" then fromjson else . end;
 def only($allowed): (keys_unsorted - $allowed) as $k | if $k == [] then . else error("unknown keys: \($k)") end;
-def freq: "\(.interval_count) \(.interval)";
+def freq: "\(.interval):\(.interval_count)";
+def is_subscription: any(.tiers[]; .application.target == "price_adjustment");
+def subscription_tier: {
+  interval: {type: "item_set", item_set: [{quantity: 1, match: {all: [{by: "purchase", ids: ["subscription:\(freq)"]},
+    {not: {by: "properties", properties: [{key: "_subscription_source", value: "app"}]}}]}}]},
+  application: {scope: "all", target: "price_adjustment"},
+  reward: (if .percent then {type: "percent_off", percent, basis: "per_item"}
+    elif .amount then {type: "amount_off", amount, basis: "per_item"} else {type: "none"} end)};
+def option_text($off): "Delivered every {delivery_frequency} {delivery_interval}" + (if $off then ", {discount_value} off" else "" end);
 ($options | map(only(["interval", "interval_count", "percent", "amount", "default"]))) as $o
 | if any($o[]; .percent) and any($o[]; .amount) then error("use percent or amount, not both") else . end
 | if ([$o[] | select(.default)] | length) > 1 then error("more than one default") else . end
+| if ($o | map(freq) | length != (unique | length)) then error("a frequency is listed twice") else . end
 | ($o | length > 0) as $on
 | any($o[]; .percent // .amount) as $off
 | (if any($o[]; .amount) then "fixed_amount" else "percentage" end) as $type
 | .layout.setting |= obj | .layout.i18n_fields |= obj | .rule.typed_rules[].rule_value |= obj
 | (first(.rule.typed_rules[] | select(.rule_type == "RT_LINKED_SUBSCRIPTION_PLAN").rule_value) // null) as $old
 | if $on or $old then . else error("this play has no subscription") end
-| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.entitled_purchase.purchase_types) =
-    ["PUR_ONE_TIME"] + (if $on then ["PUR_SUBSCRIPTION"] else [] end)
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value) |= (
+    .entitled_purchase.purchase_types = ["PUR_ONE_TIME"] + (if $on then ["PUR_SUBSCRIPTION"] else [] end)
+    | (first(.discount_rule.calculate_schema.tier_groups[] | select(is_subscription).display_name) // "\(.discount_info.display_name) Subscription") as $name
+    | .discount_rule.calculate_schema.tier_groups |= (map(select(is_subscription | not)
+          | if all(.tiers[]; .application.scope == "all") then (if $on then .renewal = true else del(.renewal) end) else . end)
+        + (if $on then [{display_name: $name, mode: "best_match", renewal: true, tiers: ($o | map(subscription_tier))}] else [] end)))
 | (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.subscription.enabled) = $on
 | .rule.typed_rules |= map(select(.rule_type != "RT_LINKED_SUBSCRIPTION_PLAN")) + [{rule_type: "RT_LINKED_SUBSCRIPTION_PLAN", rule_value:
     (if $on then {subscription_enabled: true, discount_enabled: $off, options: [$o | to_entries[] | .key as $k | .value
@@ -309,10 +330,10 @@ def freq: "\(.interval_count) \(.interval)";
           + (freq as $f | first($old.options[]? | select(freq == $f) | {selling_plan_option_id}) // {})]}
      else $old | .subscription_enabled = false end)}]
 | .layout.setting.subscription_bar |= ({section_title: "", title: "Subscribe & Save", subtitle: "", label: "",
-    option_text: {no_discount: "Delivered every {delivery_frequency} {delivery_interval}",
-      discount: "Delivered every {delivery_frequency} {delivery_interval} , {discount_value} off"},
-    default_selected: true, price: {show_subscription_price: false, show_compare_at: false}} * (. // {}))
-| .layout.i18n_fields += (["title", "option_text.no_discount", "option_text.discount"] | map("subscription_bar.\(.)")) - .layout.i18n_fields
+    option_text: option_text($off), default_selected: true, price: {show_subscription_price: false, show_compare_at: false}} * (. // {})
+    | if $on and .option_text == option_text($off | not) then .option_text = option_text($off) else . end)
+| .layout.i18n_fields = ((.layout.setting.subscription_bar as $bar | ["section_title", "title", "subtitle", "label", "option_text"]
+    | map(select($bar[.] | . != null and . != "") | "subscription_bar.\(.)")) as $new | .layout.i18n_fields + ($new - .layout.i18n_fields))
 | .layout.setting |= tojson | .layout.i18n_fields |= tojson | .rule.typed_rules[].rule_value |= tojson
 ```
 
