@@ -36,16 +36,6 @@ const (
 	serverResourceField = "server_resource_url"
 )
 
-// hasPostPurchase reports whether any local is a checkout_post_purchase extension.
-func hasPostPurchase(locals []LocalExt) bool {
-	for _, l := range locals {
-		if l.Type == TypePostPurchase {
-			return true
-		}
-	}
-	return false
-}
-
 // isCheckoutType reports whether t builds and upserts as a checkout extension.
 func isCheckoutType(t string) bool {
 	return t == "checkout" || t == TypePostPurchase

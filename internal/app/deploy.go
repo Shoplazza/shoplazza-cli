@@ -138,15 +138,6 @@ func resolveExtensions(ctx context.Context, deps DeployDeps) (pairs []Pair, ok b
 	for _, l := range deps.Locals {
 		items = append(items, ResolveItem{Type: l.Type, Handle: l.Name, LocalID: l.ExtensionID})
 	}
-	if hasPostPurchase(deps.Locals) {
-		// extensions/resolve does not take checkout_post_purchase yet (it
-		// answers 400), so an app with one keeps the extension_versions + Diff
-		// path, as on a Dashboard without resolve.
-		if formatErr != nil && deps.Warn != nil {
-			fmt.Fprintf(deps.Warn, "warning: %s; newer servers reject these names, rename them before upgrading\n", formatErr.Detail.Message)
-		}
-		return nil, false, nil
-	}
 	resStep := deps.Progress.Begin("Resolving extensions")
 	res, err := deps.Dashboard.ResolveExtensions(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, deps.IsDev, items)
 	var he *client.HTTPError
@@ -243,8 +234,8 @@ func warnStoreSwitch(w io.Writer, r ResolvedExt, origin string) {
 		return
 	}
 	switch r.Type {
-	case "checkout":
-		fmt.Fprintf(w, "notice: checkout extension %q was first developed on store %s; that store keeps showing its last dev version (it overrides the published one). "+
+	case "checkout", TypePostPurchase:
+		fmt.Fprintf(w, "notice: "+r.Type+" extension %q was first developed on store %s; that store keeps showing its last dev version (it overrides the published one). "+
 			"To remove it, switch to store %s and run: shoplazza checkout-extension undeploy --extension-id %s\n",
 			r.Handle, origin, origin, r.ExtensionID)
 	case "function":

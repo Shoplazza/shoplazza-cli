@@ -138,15 +138,14 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/extension_versions", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"extensions": []any{}}})
 	})
-	// extensions/resolve rejects checkout_post_purchase (400 InvalidParameter);
-	// the deploy must not call it and keep the extension_versions + Diff path.
+	// extensions/resolve takes checkout_post_purchase like checkout: a first
+	// deploy resolves it as new.
 	resolveCalls := 0
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/extensions/resolve", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		resolveCalls++
 		mu.Unlock()
-		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"code":"InvalidParameter","message":"extensions[0].type \"checkout_post_purchase\" is invalid"}`))
+		_, _ = w.Write([]byte(resolved(TypePostPurchase, "upsell", "new", "", false, false)))
 	})
 	var ossURL string
 	mux.HandleFunc("/openapi/checkout_extensions/file/sign", func(w http.ResponseWriter, r *http.Request) {
@@ -219,8 +218,8 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 		t.Fatalf("Deploy: %v", ex)
 	}
 
-	if resolveCalls != 0 {
-		t.Errorf("extensions/resolve called %d times, want 0 for an app with a checkout_post_purchase extension", resolveCalls)
+	if resolveCalls != 1 {
+		t.Errorf("extensions/resolve called %d times, want 1", resolveCalls)
 	}
 	if strings.Join(built, ",") != "upsell,upsell-should-redirect" {
 		t.Errorf("built = %v, want the page then the server entry", built)
