@@ -59,6 +59,8 @@ products gift-cards list --keyword GC9988
 
 ## Updating vs disabling
 
+- `update` with an `expires_on` that is a bare date or has no time zone succeeds but **keeps the old
+  date** — check `.data.gift_card.expires_on` in the response (returned in UTC).
 - Value/balance is **not editable** — `update` only touches `expires_on` / `note` /
   `template_suffix`. "改面值" cannot be done; disable and issue a new card instead.
 - `disable` is the endpoint of record for stopping a card. Destructive intent → restate
