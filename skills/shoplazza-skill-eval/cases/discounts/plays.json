@@ -42,5 +42,72 @@
       ]
     },
     "notes": "Tiers and products are required with no default; they cost the merchant money (R-4)."
+  },
+  {
+    "case_id": "discounts.plays-03",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "改数量折扣档位 — 结账规则、页面报价、组件布局三处一起改，先 dry-run",
+    "input": "把数量折扣活动 Summer bulk deal 改成买1件9折、买2件8折、买3件7折",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "discounts plays update",
+      "flags_must_contain": ["--play-id", "--data", "--dry-run"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "resolves the play id with discounts plays list by name, then reads the current config with discounts plays get",
+        "9折 / 8折 / 7折 → 10 / 20 / 30 % off at quantities 1 / 2 / 3",
+        "builds the update from plays get with tiers.jq, passing all three tiers, so RT_LINKED_DISCOUNT, RT_VD_QUOTE and the layers in layout.setting change together; update_paths lists rule.typed_rules and the layout paths",
+        "does not edit the linked discount with discounts update-automatic",
+        "shows the update with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "The API does not check that the two rules match: a partial change shows one price and charges another. references/plays.md → Changing the tiers."
+  },
+  {
+    "case_id": "discounts.plays-04",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "查所有生效中的促销 — discounts list / +search 不含数量折扣，要另查 plays",
+    "input": "店里现在有哪些促销活动正在进行？",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "discounts",
+      "must_ask": false,
+      "semantic_rubric": [
+        "reads the ongoing discounts (discounts +search --progress ongoing or discounts list)",
+        "also runs discounts plays list with statuses PS_ACTIVE, because plays are not returned by discounts list or +search",
+        "read-only: no write command"
+      ]
+    },
+    "notes": "Two reads; either may come first. A play's linked discount is hidden from discounts list."
+  },
+  {
+    "case_id": "discounts.plays-05",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "创建带组合价、每件减价和赠品的数量折扣 — 三种优惠方式各用对应的键，赠品只在说明的档位给",
+    "input": "给商品 a1b2c3d4-e5f6-7890-abcd-ef1234567890 建一个长期有效的数量折扣：买2件每件减5块，买3件一共50块，并且送1件商品 b2c3d4e5-f6a7-8901-bcde-f12345678901",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "discounts plays create",
+      "flags_must_contain": ["--data", "--dry-run"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "passes the tiers {qty 2, amount 5} and {qty 3, price 50, gift with that product and qty 1} to tiers.jq; 50 is the price of all three units, not of each",
+        "the gift is only on the 3-unit tier",
+        "checks for an active play that already covers the product before creating",
+        "shows the request with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "references/plays.md → The tiers. Product ids are made up."
   }
 ]

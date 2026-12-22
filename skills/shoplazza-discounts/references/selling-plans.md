@@ -10,14 +10,14 @@ including `selling_plan_id`.
 
 | Intent | Command |
 |---|---|
-| List plans | `discounts selling-plans list` → `.data.selling_plan_list[]` (`selling_plan_id`, `selling_plan_name`, `cycle`, `plan_product_number`), `.data.total` |
-| Which plan a product / variant is in | `discounts selling-plans get-by-products --product-ids <product-id>` → `.data.product_ids[]` / `.data.variant_ids[]` |
+| List plans | `discounts selling-plans list` → `.data.selling_plan_list[]?` (`selling_plan_id`, `selling_plan_name`, `cycle`, `plan_product_number`), `.data.total` (both are absent when there is no plan) |
+| Which plan a product is in | `discounts selling-plans get-by-products --product-ids <product-id> --variant-ids <all its variant ids>` → `.data.product_ids[]?` / `.data.variant_ids[]?` |
 | One plan, full config | `discounts selling-plans get --selling-plan-id <id>` |
-| Products in a plan | `discounts selling-plans list-products --selling-plan-id <id>` → `.data.line_items[]` |
+| Products in a plan | `discounts selling-plans list-products --selling-plan-id <id>` → `.data.line_items[]?` (none for a plan that covers all products) |
 | Create | `discounts selling-plans create --data '{…}'` → `.data.selling_plan_id` |
 | Change the plan | `discounts selling-plans update --selling-plan-id <id> --data '{…}'` (only the fields passed) |
 | Replace its products | `discounts selling-plans update-products --selling-plan-id <id> --data '{"product_ids":[…],"variant_ids":[…]}'` |
-| Delete | `discounts selling-plans delete --selling-plan-id <id>` |
+| Delete (`--dry-run` first) | `discounts selling-plans delete --selling-plan-id <id>` |
 
 ## Values `schema` does not show
 
@@ -35,17 +35,44 @@ renewal-discount fields are not:
 | `selling_plan_options[].selected_enabled` | `true` on exactly one option: the frequency selected by default |
 | `discount_rule.adjustment_discount_rule` | `{start_num, discount_type, discount_value}`: from cycle `start_num` (1-based) on, use this discount instead; `discount_type` adds `none`. Used only when `adjustment_discount_enabled` is `true` |
 
+## Creating
+
+A product can be in only one plan, and a plan for all products must be the store's only plan. So
+run `get-by-products` first, with the product ids **and** all their variant ids: a plan linked to a
+product is not found by its variants, nor the reverse. If a plan comes back, tell the user and
+offer to change that plan instead.
+
 Monthly, 10% off, on one product:
 
 ```bash
 discounts selling-plans create --data '{"selling_plan_name":"Monthly 10% off","applicable_product_type":"10","product_ids":["<product-id>"],"cycles":2,"discount_enabled":true,"selling_plan_options":[{"interval_count":"1","interval":"month","discount_type":"percentage","discount_value":"10","selected_enabled":true}]}' --dry-run
 ```
 
+To give 20% off from the 3rd cycle on, add
+`"adjustment_discount_enabled":true,"discount_rule":{"adjustment_discount_rule":{"start_num":3,"discount_type":"percentage","discount_value":"20"}}`.
+
 ## Updating
 
-- `update` changes only the fields you pass. Every list you pass **replaces** the current one:
-  `product_ids`, `variant_ids` and `selling_plan_options`.
-- To keep an existing option, pass it with the `selling_plan_option_id` that `get` returns. An
-  option without an id is added, and every current option you leave out is deleted.
-- `update-products` also replaces both lists; `[]` removes all products or all variants. To add
-  one product, `get` the plan first and send the current list plus the new id.
+- `update` changes only the fields you pass, but `selling_plan_options` replaces the whole list:
+  every current option you leave out is deleted. Take the list from `get` and edit it there. The
+  `selling_plan_option_id` it carries is needed to change an option's frequency; without an id, an
+  option updates the current one with the same frequency, or is added.
+- Change the products with `update-products`. Always send **both** complete lists, and keep at least
+  one product or variant. To add a product:
+
+```bash
+discounts selling-plans get --selling-plan-id <id> \
+  --jq '{product_ids: ((.data.product_ids // []) + ["<product-id>"]), variant_ids: (.data.variant_ids // [])}' > products.json
+discounts selling-plans update-products --selling-plan-id <id> --data @products.json --dry-run
+```
+
+## Existing subscribers
+
+Tell the user what happens to current subscribers before you change or delete a plan:
+
+- They keep the frequency and the subscription discount they bought with; changes to those apply to
+  new subscribers only.
+- A changed renewal discount (`discount_rule`) applies to them from their next renewal. It stops
+  when the option they chose is deleted.
+- Deleting the plan does not cancel their subscriptions. They go on renewing at the discount they
+  bought with, without the renewal discount.

@@ -1,25 +1,29 @@
 # Plays (volume discounts)
 
 A play is a promotion with its own component on the product detail page. The only play type is
-the volume discount (`PT_VOLUME_DISCOUNT`, 数量折扣 / 买得越多省得越多): tiered % off by quantity,
+the volume discount (`PT_VOLUME_DISCOUNT`, 数量折扣 / 买得越多省得越多): offers tiered by quantity,
 shown as selectable tiers on the product page. Each play owns a **linked discount** that does the
-checkout math. `create`, `update` and `batch-delete` keep it in step, so never edit or cancel
-that discount on its own.
+checkout math. The plays commands keep it in step, so never edit or cancel that discount on its
+own. `discounts list` and `+search` do not return it.
 
 All plays commands are spec leaves; there are no shortcuts.
 
 | Intent | Command |
 |---|---|
-| List / filter | `discounts plays list --play-name … --statuses PS_ACTIVE` → `.data.list[]`, `.data.count` |
+| List / filter | `discounts plays list --play-name … --statuses PS_ACTIVE` → `.data.list[]?`, `.data.count` (both are absent when nothing matches) |
 | One play, full config | `discounts plays get --play-id <play-id>` |
 | Create (enabled on creation) | `discounts plays create --data @play.json` → `.data.id` |
 | Change some fields | `discounts plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
+| Change the tiers | `discounts plays update` with the body built in [Changing the tiers](#changing-the-tiers) |
 | Turn on / off | `discounts plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
-| Delete (with its linked discount, no undo) | `discounts plays batch-delete --data '{"ids":["<play-id>"]}'` |
+| Delete (with its linked discount, no undo → `--dry-run` first) | `discounts plays batch-delete --data '{"ids":["<play-id>"]}'` |
 
-The batch commands return `ok: true` even when some ids fail. Each failed id is listed in
-`.data.failed[]` with a `reason` (e.g. `PLAY_NOT_FOUND`), so check `.data.failed` before you report
-success.
+The writes return `ok: true` even when a play did not change. Before you report success, check:
+- `.data.failed[]` (batch commands): the ids that failed, with a `reason` (e.g. `PLAY_NOT_FOUND`).
+- `.data.sync[]`: plays whose linked discount was not changed right away. `state` is `retrying` or
+  `queued` when the change is accepted and finishes in the background: do not send it again, check
+  with `plays get` later (a new play is missing from `plays list` until then). `rejected` (batch
+  commands only) means nothing changed; `message` says why.
 
 ## Values `schema` does not show
 
@@ -37,32 +41,122 @@ success.
 | `rule.typed_rules[]` | exactly one `RT_LINKED_DISCOUNT` (the linked discount) and one `RT_VD_QUOTE` (the tier prices shown on the page); each `rule_value` is a JSON object **serialized as a string** |
 | `basic_info.status` (read-only) | `PS_NOT_STARTED` · `PS_ACTIVE` · `PS_INACTIVE` (disabled or ended) |
 
-The tiers in the two rules must match one by one: tier quantity and % off in `RT_VD_QUOTE`'s
-`activity_rule.layers[]` and in `RT_LINKED_DISCOUNT`'s `discount_rule.calculate_schema`. The API does
-not check this. When they differ, the product page shows one price and checkout charges another.
-The schedule and products inside `RT_LINKED_DISCOUNT` must also equal `eligibility.time` and
+The schedule and products inside `RT_LINKED_DISCOUNT` must equal `eligibility.time` and
 `eligibility.entitled_product`:
 - For `SM_NONE`, `discount_info.starts_at` is the current time and `ends_at` is `-1`.
 - `selection` is spelled `EPS_ALL` / `EPS_ENTITLED` / `EPS_EXCLUDE` there.
 - On create, `entitled_customer` is `{"enable_all_customers": true}`.
 
+Its `discount_rule` also holds the usage limits (`limit_max_discount` in total, `limit_user_discount`
+per customer; `-1` = no limit) and what it combines with (`discount_combines`: `DC_PRODUCT`,
+`DC_ORDER`, `DC_SHIPPING`).
+
+## The tiers
+
+The tiers are stored in three places that must match: `calculate_schema` in `RT_LINKED_DISCOUNT`
+(what checkout charges), `layers` in `RT_VD_QUOTE` (the prices on the page) and `layers` in
+`layout.setting` (the texts). The API does not check this. When they differ, the page shows one price
+and checkout charges another. So do not edit them by hand: list the tiers as below, and let
+`tiers.jq` write all three.
+
+```json
+[{"qty": 1},
+ {"qty": 2, "percent": 10, "upsell": {"product_ids": ["<product-id>"], "qty": 1, "percent": 50}},
+ {"qty": 3, "amount": 5, "gift": {"product_ids": ["<product-id>"], "qty": 1}},
+ {"qty": 4, "price": 40, "free_shipping": true}]
+```
+
+| Key | Meaning |
+|---|---|
+| `qty` | Units of one product needed for the tier. Its variants count together, different products do not. 1–10 tiers, each `qty` once |
+| `percent` | % off, a whole number (9折 → `10`) |
+| `amount` | Amount off **each** unit |
+| `price` | Price of the whole `qty` (3 for $50 → `"qty": 3, "price": 50`). Units above `qty` pay the same average |
+| none of the three | No discount on the product (a "buy 1" tier, or a tier with only an add-on) |
+| `gift` | Free items: `product_ids` or `variant_ids` (10 products at most) and `qty`, the most that are free |
+| `upsell` | Another product at a lower price: one product, `qty`, and `percent`, `amount` or `price` (each unit) |
+| `free_shipping` | `true`, or a number: the most that is taken off the shipping fee |
+
+Only the highest tier reached applies, to all units of that product. An add-on does not carry over to
+the next tier: repeat it on every tier that has it. Ask the user when their request leaves this open.
+
+Save this as `tiers.jq`:
+
+```jq
+def obj: if type == "string" then fromjson else . end;
+def only($allowed): (keys_unsorted - $allowed) as $k | if $k == [] then . else error("unknown keys: \($k)") end;
+def offer($price):   # [obtain_type, obtain_value, reward]
+  if (.percent // 0) > 0 then ["OM_PERCENT", "\(.percent)", {type: "percent_off", percent}]
+  elif .amount then ["OM_PER_ITEM_AMOUNT_OFF", "\(.amount)", {type: "amount_off", amount, basis: "per_item"}]
+  elif .price then [$price[0], "\(.price)", $price[1]]
+  else ["OM_NO_DISCOUNT", "", {type: "none"}] end;
+def tier_offer: offer(["OM_BUNDLE_PRICE", {type: "volume_price", price, quantity: .qty}]);
+def upsell_offer: offer(["OM_PER_ITEM_FIXED_PRICE", {type: "fixed_price", price, basis: "per_item"}])
+  | if .[2].type == "percent_off" then .[2].basis = "per_item" else . end;
+def picked: {scope: "specific_items", item_set: [
+  (if .variant_ids then {by: "sku", ids: .variant_ids} else {by: "spu", ids: .product_ids} end) + {quantity: .qty, sort: "price_desc"}]};
+def group($t; f): {mode: "highest", partition: {by: "spu"}, tiers: [$t[]
+  | {interval: {type: "item_index", min: .qty, sort: "price_desc"}} + (f // {application: {scope: "all"}, reward: null})]};
+def addons: [
+    (select(.gift) | .gift | {play_kind: "PK_GIFT", obtain_qty: "\(.qty)"} + {product_ids, variant_ids}),
+    (select(.upsell) | .upsell | upsell_offer as $o
+      | {play_kind: "PK_UPSELL", obtain_qty: "\(.qty)", obtain_type: $o[0], obtain_value: $o[1]} + {product_ids, variant_ids}),
+    (select(.free_shipping) | {play_kind: "PK_FREE_SHIPPING", max_discount:
+      (if .free_shipping == true then {enabled: false} else {enabled: true, amount: "\(.free_shipping)"} end)})]
+  | to_entries | map({seq: (.key + 1)} + .value | del(.. | nulls));
+def title: if tier_offer[0] == "OM_NO_DISCOUNT" then "Buy {min_qty}" else "Buy {min_qty} save {total_discounted_percentage}" end;
+def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Add-on deal", upsell: {default_selected: false}},
+  PK_FREE_SHIPPING: {title: "Free shipping", free_shipping: {}}}[.play_kind] + {seq, play_kind, show_only_when_layer_selected: false};
+
+($tiers | map(only(["qty", "percent", "amount", "price", "gift", "upsell", "free_shipping"])
+    | (.gift // {} | only(["qty", "product_ids", "variant_ids"])) as $_
+    | (.upsell // {} | only(["qty", "product_ids", "variant_ids", "percent", "amount", "price"])) as $_ | .) | sort_by(.qty)) as $t
+| .layout.setting |= obj | .layout.i18n_fields |= obj | .rule.typed_rules[].rule_value |= obj
+| if any(.rule.typed_rules[].rule_value.activity_rule.layers[]?.plays // [] | map(.play_kind); length != (unique | length))
+  then error("a tier has two add-ons of one kind: change it in the admin") else . end
+| .layout.setting.activity_rule.layers as $old
+| ([.rule.typed_rules[].rule_value.activity_rule.layers[]? | {(.condition_value): .seq}] | add // {}) as $seq
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema) = {tier_groups: [
+    group($t; {application: {scope: "all"}, reward: tier_offer[2]}),
+    (select(any($t[]; .free_shipping)) | group($t; select(.free_shipping) | {application: {scope: "shipping"}, reward:
+      (if .free_shipping == true then {type: "percent_off", percent: 100} else {type: "amount_off", amount: .free_shipping} end)})),
+    (select(any($t[]; .gift)) | group($t; select(.gift) | {application: (.gift | picked), reward: {type: "free_gift"}})),
+    (select(any($t[]; .upsell)) | group($t; select(.upsell) | {application: (.upsell | picked), reward: (.upsell | upsell_offer[2])}))]}
+| (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.activity_rule.layers) = [$t | to_entries[]
+    | .key as $k | .value | tier_offer as $o
+    | {seq: ($k + 1), condition_value: "\(.qty)", obtain_type: $o[0], obtain_value: $o[1], plays: addons}]
+| .layout.setting.activity_rule.layers = ([$t | to_entries[] | .key as $k | .value as $v
+    | (first($old[] | select(.seq == $seq["\($v.qty)"])) // ($old[0] | .default_selected = false | .badge = {enabled: false} | .texts.title = "")) | .seq = $k + 1
+    | if .texts.title | . == "" or . == "Buy {min_qty}" or . == "Buy {min_qty} save {total_discounted_percentage}"
+      then .texts.title = ($v | title) else . end
+    | (.plays // []) as $was | .plays = [$v | addons[] | . as $a
+        | (first($was[] | select(.play_kind == $a.play_kind)) // ($a | addon_text)) + {seq}]]
+    | if any(.[]; .default_selected) then . else .[0].default_selected = true end)
+| .layout.i18n_fields = ((.layout.i18n_fields | map(select([scan("layers\\.([0-9]+)")[0] | tonumber] | all(. <= ($t | length))))) as $keep
+    | $keep + ([.layout.setting.activity_rule.layers[] | .seq as $s | "activity_rule.layers.\($s).texts.title",
+        "activity_rule.layers.\($s).plays.\(.plays[].seq).title"] - $keep))
+| .layout.setting |= tojson | .layout.i18n_fields |= tojson | .rule.typed_rules[].rule_value |= tojson
+```
+
 ## Creating
 
-`layout.setting`, `layout.i18n_fields` and each `rule_value` are strings that hold JSON. They are
-easiest to write as plain JSON and serialize just before sending.
-The template below is a complete volume discount: buy 1 get 10% off, buy 2 get 20% off, no end
-date, on one product.
+A second play for the same product is accepted without an error. First look for an active one
+(`plays list --statuses PS_ACTIVE`, then `plays get` for its products), and ask the user if the
+product already has one.
+
+The template below is a complete volume discount on one product with no end date, except for the
+tiers. `tiers.jq` fills them in and serializes the fields that are strings holding JSON.
 
 - Replace `<product-id>` and `<now, unix seconds>`.
 - Set the names: `play_name`, plus `discount_name` and `display_name` (20 characters max).
-- For other tiers, change every tier in step: the `tiers` and the two `layers` lists, and the
-  `activity_rule.layers.N.texts.title` entries of `i18n_fields`.
 
 ```bash
-jq '.layout.setting |= tojson | .layout.i18n_fields |= tojson | .rule.typed_rules[].rule_value |= tojson' \
-  play.src.json > play.json
+jq --argjson tiers '[{"qty":1,"percent":10},{"qty":2,"percent":20}]' -f tiers.jq play.src.json > play.json
 discounts plays create --data @play.json --dry-run     # real run once the user agrees
 ```
+
+After creating, ask the user to check the product page. The tiers show only when the theme's product
+page has the volume discount component; the discount applies at checkout either way.
 
 `play.src.json`:
 
@@ -78,12 +172,12 @@ discounts plays create --data @play.json --dry-run     # real run once the user 
     "template_type": "TT_VD_DEFAULT",
     "setting": {
       "basic_info": {"section_title": "Buy more save more"},
-      "activity_rule": {"layers": [{"seq": 1, "texts": {"title": "Buy {min_qty} save {total_discounted_percentage}", "label": "", "subtitle": ""}, "text_order": ["LTF_TITLE", "LTF_LABEL", "LTF_SUBTITLE"], "icon": {"type": "LIT_DEFAULT", "size": 20}, "badge": {"enabled": false}, "plays": [], "default_selected": true}, {"seq": 2, "texts": {"title": "Buy {min_qty} save {total_discounted_percentage}", "label": "", "subtitle": ""}, "text_order": ["LTF_TITLE", "LTF_LABEL", "LTF_SUBTITLE"], "icon": {"type": "LIT_DEFAULT", "size": 20}, "badge": {"enabled": false}, "plays": [], "default_selected": false}]},
+      "activity_rule": {"layers": [{"seq": 1, "texts": {"title": "", "label": "", "subtitle": ""}, "text_order": ["LTF_TITLE", "LTF_LABEL", "LTF_SUBTITLE"], "icon": {"type": "LIT_DEFAULT", "size": 20}, "badge": {"enabled": false}, "plays": [], "default_selected": true}]},
       "general_setting": {"price": {"price_order": ["total_price", "unit_price"], "total_price": {"enabled": true, "show_compare_at": true, "show_discounted": true}, "unit_price": {"enabled": false, "unit_label": "", "show_compare_at": true, "show_discounted": true}}, "variant_selector": {"disable_single_qty_selector": false, "image": {"enabled": false, "size": 80, "radius": 8}, "price": {"show_compare_at": false, "show_discounted": false}}, "countdown": {"enabled": false, "text": "Hurry up! Offer expire in {countdown_time}", "format": "DD:HH:mm:ss"}},
       "style_setting": {"follow_theme": true, "layout": {"spacing_scale_pct": 100, "radius_scale_pct": 100}, "typography": {"font_size_scale_pct": 100}, "custom_elements": {"color_scheme": "theme", "colors_enabled": false, "text_enabled": false}},
       "sticky_bar_setting": {"enabled": true, "title": "{product_title}", "label": "save {total_discounted_percentage}", "show_layer_selector": true, "image": {"size": 40, "radius": 8}, "price": {"show_compare_at": true, "show_discounted": true}}
     },
-    "i18n_fields": ["basic_info.section_title", "activity_rule.layers.1.texts.title", "activity_rule.layers.2.texts.title", "sticky_bar_setting.title", "sticky_bar_setting.label"]
+    "i18n_fields": ["basic_info.section_title", "sticky_bar_setting.title", "sticky_bar_setting.label"]
   },
   "rule": {"typed_rules": [
     {"rule_type": "RT_LINKED_DISCOUNT", "rule_value": {
@@ -92,18 +186,10 @@ discounts plays create --data @play.json --dry-run     # real run once the user 
       "entitled_product": {"selection": "EPS_ENTITLED", "product_ids": ["<product-id>"]},
       "discount_rule": {
         "limit_max_discount": -1, "limit_user_discount": -1,
-        "discount_combines": ["DC_PRODUCT", "DC_SHIPPING"], "combine_mode": "CM_BEST_PRICE",
-        "calculate_schema": {"tier_groups": [{"mode": "highest", "partition": {"by": "spu"}, "tiers": [
-          {"interval": {"type": "item_index", "min": 1, "sort": "price_desc"}, "reward": {"type": "percent_off", "percent": 10}, "application": {"scope": "all"}},
-          {"interval": {"type": "item_index", "min": 2, "sort": "price_desc"}, "reward": {"type": "percent_off", "percent": 20}, "application": {"scope": "all"}}
-        ]}]}
+        "discount_combines": ["DC_PRODUCT", "DC_SHIPPING"], "combine_mode": "CM_BEST_PRICE"
       }
     }},
     {"rule_type": "RT_VD_QUOTE", "rule_value": {
-      "activity_rule": {"layers": [
-        {"seq": 1, "condition_value": "1", "obtain_type": "OM_PERCENT", "obtain_value": "10"},
-        {"seq": 2, "condition_value": "2", "obtain_type": "OM_PERCENT", "obtain_value": "20"}
-      ]},
       "general_setting": {"price": {"compare_at": {"source": "CAS_PRICE"}}}
     }}
   ]}
@@ -114,7 +200,7 @@ To copy a play the store already has, use `discounts plays get --play-id <play-i
 It returns this body, already serialized, plus read-only fields. `create` accepts it as is: it
 ignores the read-only fields and the linked discount's `id`, and creates a new linked discount.
 Change the names, schedule and products, in `eligibility` and inside `RT_LINKED_DISCOUNT`, before
-sending it.
+sending it. Always set the schedule in both: the linked discount's may differ from the play's.
 
 ## Updating
 
@@ -127,9 +213,32 @@ discounts plays update --play-id <play-id> \
 ```
 
 - `eligibility.time`, `eligibility.entitled_product`, `placement` and `layout` are replaced as a
-  whole. The linked discount follows the new products, and also the new schedule when it is
-  `SM_RANGE`.
+  whole. The linked discount follows the new products, and the new schedule when it is `SM_RANGE`.
 - `rule.typed_rules` is merged by `rule_type`. Only the rules you pass change, and each `rule_value`
   is applied as a JSON Merge Patch. Arrays such as `layers` are replaced whole.
+- **From `SM_RANGE` to `SM_NONE`, the linked discount keeps its old start and end time**: the play is
+  `PS_ACTIVE`, but outside those times the page shows no tiers and there is no discount. Reset them in
+  the same update:
+
+  ```bash
+  discounts plays update --play-id <play-id> \
+    --data '{"play":{"eligibility":{"time":{"schedule_mode":"SM_NONE"}},"rule":{"typed_rules":[{"rule_type":"RT_LINKED_DISCOUNT","rule_value":"{\"discount_info\":{\"starts_at\":<now, unix seconds>,\"ends_at\":-1}}"}]}},"update_paths":["eligibility.time","rule.typed_rules"]}'
+  ```
 - These cannot be changed: the play type, the set of rule types and the eligible customers.
   `enabled` changes only through `batch-enable` / `batch-disable`.
+
+### Changing the tiers
+
+`tiers.jq` replaces the full list, add-ons included. First read the current tiers, and pass the ones
+that stay together with the changes:
+
+```bash
+discounts plays get --play-id <play-id> --jq '.data' > play.json
+jq '.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE") | .rule_value | fromjson | .activity_rule.layers' play.json
+jq --argjson tiers '[{"qty":1,"percent":10},{"qty":2,"percent":20},{"qty":3,"percent":30}]' -f tiers.jq play.json \
+  | jq '{play: {rule, layout: (.layout | {setting, i18n_fields})}, update_paths: ["rule.typed_rules", "layout.setting", "layout.i18n_fields"]}' > update.json
+discounts plays update --play-id <play-id> --data @update.json --dry-run     # real run once the user agrees
+```
+
+Existing tiers keep their texts and style. A text without placeholders such as `{min_qty}` or
+`{total_discounted_percentage}` does not follow the new tiers, so ask the user for new wording.

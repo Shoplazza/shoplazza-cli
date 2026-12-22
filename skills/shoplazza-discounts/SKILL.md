@@ -18,10 +18,11 @@ three access tiers apply (tier-selection rule is in shoplazza-common — prefer 
 There is **no `+update`, `+cancel`, or `+restart` shortcut** — those lifecycle ops are spec leaves.
 
 Two sub-groups have spec leaves only:
-- `discounts plays`: volume discounts with their own product-page component. Read
-  `references/plays.md` before creating or updating one.
+- `discounts plays`: volume discounts with their own product-page component. `discounts list` and
+  `+search` do not return them, so when the user asks which promotions are running, also run
+  `discounts plays list --statuses PS_ACTIVE`. Read `references/plays.md` before any write.
 - `discounts selling-plans`: subscription purchase options. Read `references/selling-plans.md`
-  before creating or updating one.
+  before any write, deletes included: it says what happens to current subscribers.
 
 ## Command map
 
