@@ -1,6 +1,6 @@
 {
   "version": "v202701",
-  "generated_at": "2026-12-22T03:21:24Z",
+  "generated_at": "2026-12-22T06:22:15Z",
   "modules": [
     {
       "name": "billing",
@@ -959,16 +959,6 @@
     },
     {
       "name": "discounts",
-      "groups": {
-        "plays": {
-          "summary": "Play Center",
-          "description": "Create and manage store plays, such as volume discounts.\nA play defines which products a promotion applies to and when, on which page and in what style it is displayed,\nand how the offer is calculated. It is made of five parts: `basic_info`, `eligibility` (time, products, customers),\n`placement` (pages), `layout` (template and style settings) and `rule` (business rules)."
-        },
-        "selling-plans": {
-          "summary": "Create and manage selling plans, which let customers subscribe to products and receive them at a regular interval.",
-          "description": "A selling plan defines the products it applies to, the delivery frequencies customers can choose from, the default\npurchase option and the subscription discount."
-        }
-      },
       "commands": [
         {
           "id": "discount-batch-delete",
@@ -1324,6 +1314,122 @@
           "response_schema": "v202601.response.ListDiscountsResponse"
         },
         {
+          "id": "discount-restart",
+          "command_path": [
+            "restart"
+          ],
+          "summary": "Restart discount",
+          "description": "Restarts a discount.",
+          "hidden": false,
+          "http": {
+            "method": "POST",
+            "path": "/openapi/2027-01/discounts/restart",
+            "body": "*"
+          },
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "id",
+                "type": "string",
+                "required": true,
+                "description": "Discount ID",
+                "min_length": 1
+              }
+            ]
+          },
+          "response_schema": "v202601.response.RestartDiscountResponse"
+        },
+        {
+          "id": "discount-automatic-update",
+          "command_path": [
+            "update-automatic"
+          ],
+          "summary": "Update automatic discount",
+          "description": "Updates an automatic discount by ID.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2027-01/discounts/automatic/{id}",
+            "body": "*"
+          },
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "type": "string",
+              "required": true,
+              "description": "Discount ID",
+              "min_length": 1
+            }
+          ],
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "discount",
+                "type": "object",
+                "schema": "v202601.request.UpdateAutomaticDiscountParam",
+                "required": true,
+                "description": "Discount data for automatic mode"
+              }
+            ]
+          },
+          "response_schema": "v202601.response.UpdateAutomaticDiscountResponse"
+        },
+        {
+          "id": "discount-non-automatic-update",
+          "command_path": [
+            "update-non-automatic"
+          ],
+          "summary": "Update non-automatic discount",
+          "description": "Updates a non-automatic discount by ID.",
+          "hidden": false,
+          "http": {
+            "method": "PUT",
+            "path": "/openapi/2027-01/discounts/non-automatic/{id}",
+            "body": "*"
+          },
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "type": "string",
+              "required": true,
+              "description": "Discount ID",
+              "min_length": 1
+            }
+          ],
+          "body": {
+            "required": true,
+            "fields": [
+              {
+                "name": "discount",
+                "type": "object",
+                "schema": "v202601.request.UpdateNonAutomaticDiscountParam",
+                "required": true,
+                "description": "Discount data for non-automatic mode"
+              }
+            ]
+          },
+          "response_schema": "v202601.response.UpdateNonAutomaticDiscountResponse"
+        }
+      ]
+    },
+    {
+      "name": "marketing",
+      "groups": {
+        "plays": {
+          "summary": "Play Center",
+          "description": "Create and manage store plays, such as volume discounts.\nA play defines which products a promotion applies to and when, on which page and in what style it is displayed,\nand how the offer is calculated. It is made of five parts: `basic_info`, `eligibility` (time, products, customers),\n`placement` (pages), `layout` (template and style settings) and `rule` (business rules)."
+        },
+        "selling-plans": {
+          "summary": "Create and manage selling plans, which let customers subscribe to products and receive them at a regular interval.",
+          "description": "A selling plan defines the products it applies to, the delivery frequencies customers can choose from, the default\npurchase option and the subscription discount."
+        }
+      },
+      "commands": [
+        {
           "id": "play-center-play-batch-delete",
           "command_path": [
             "plays",
@@ -1631,33 +1737,6 @@
             ]
           },
           "response_schema": "v202701.PlayUpdateResponse"
-        },
-        {
-          "id": "discount-restart",
-          "command_path": [
-            "restart"
-          ],
-          "summary": "Restart discount",
-          "description": "Restarts a discount.",
-          "hidden": false,
-          "http": {
-            "method": "POST",
-            "path": "/openapi/2027-01/discounts/restart",
-            "body": "*"
-          },
-          "body": {
-            "required": true,
-            "fields": [
-              {
-                "name": "id",
-                "type": "string",
-                "required": true,
-                "description": "Discount ID",
-                "min_length": 1
-              }
-            ]
-          },
-          "response_schema": "v202601.response.RestartDiscountResponse"
         },
         {
           "id": "selling-plan-create",
@@ -2066,80 +2145,6 @@
             ]
           },
           "response_schema": "v202701.SellingPlanUpdateProductsResponse"
-        },
-        {
-          "id": "discount-automatic-update",
-          "command_path": [
-            "update-automatic"
-          ],
-          "summary": "Update automatic discount",
-          "description": "Updates an automatic discount by ID.",
-          "hidden": false,
-          "http": {
-            "method": "PUT",
-            "path": "/openapi/2027-01/discounts/automatic/{id}",
-            "body": "*"
-          },
-          "parameters": [
-            {
-              "name": "id",
-              "in": "path",
-              "type": "string",
-              "required": true,
-              "description": "Discount ID",
-              "min_length": 1
-            }
-          ],
-          "body": {
-            "required": true,
-            "fields": [
-              {
-                "name": "discount",
-                "type": "object",
-                "schema": "v202601.request.UpdateAutomaticDiscountParam",
-                "required": true,
-                "description": "Discount data for automatic mode"
-              }
-            ]
-          },
-          "response_schema": "v202601.response.UpdateAutomaticDiscountResponse"
-        },
-        {
-          "id": "discount-non-automatic-update",
-          "command_path": [
-            "update-non-automatic"
-          ],
-          "summary": "Update non-automatic discount",
-          "description": "Updates a non-automatic discount by ID.",
-          "hidden": false,
-          "http": {
-            "method": "PUT",
-            "path": "/openapi/2027-01/discounts/non-automatic/{id}",
-            "body": "*"
-          },
-          "parameters": [
-            {
-              "name": "id",
-              "in": "path",
-              "type": "string",
-              "required": true,
-              "description": "Discount ID",
-              "min_length": 1
-            }
-          ],
-          "body": {
-            "required": true,
-            "fields": [
-              {
-                "name": "discount",
-                "type": "object",
-                "schema": "v202601.request.UpdateNonAutomaticDiscountParam",
-                "required": true,
-                "description": "Discount data for non-automatic mode"
-              }
-            ]
-          },
-          "response_schema": "v202601.response.UpdateNonAutomaticDiscountResponse"
         }
       ]
     },

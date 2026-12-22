@@ -27,6 +27,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 |--------|------|
 | 🛍️ 商品 | 商品目录、变体、库存、合集、图片、礼品卡、买家评价、仓库、供应商与采购 |
 | 🏷️ 折扣 | 自动折扣与代码折扣、限时秒杀 |
+| 📣 营销 | 数量折扣（玩法中心）、订阅计划 |
 | 📦 订单 | 订单、发货、退款、支付流水、风控、售后、运费区域、物流承运商 |
 | 👤 客户 | 客户资料、收货地址、营销订阅 |
 | 🏪 店铺 | 店铺信息、博客与文章、自定义页面、菜单、文件、metafields、市场、多语言、URL 重定向、实时运费承运商、数据分析 |
@@ -275,7 +276,7 @@ shoplazza products create --data @product.json
 shoplazza discounts list
 shoplazza discounts create-non-automatic --data @discount.json
 
-# 所有业务域：products, discounts, orders, customers, billing, shop, themes, webhook
+# 所有业务域：products, discounts, marketing, orders, customers, billing, shop, themes, webhook
 shoplazza orders list
 shoplazza customers list
 ```

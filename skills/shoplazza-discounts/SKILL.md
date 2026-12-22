@@ -17,17 +17,17 @@ three access tiers apply (tier-selection rule is in shoplazza-common — prefer 
 
 There is **no `+update`, `+cancel`, or `+restart` shortcut** — those lifecycle ops are spec leaves.
 
-Two sub-groups have spec leaves only:
-- `discounts plays`: volume discounts with their own product-page component. `discounts list` and
+The `marketing` module holds the other two promotion types. It has spec leaves only:
+- `marketing plays`: volume discounts with their own product-page component. `discounts list` and
   `+search` do not return them, so when the user asks which promotions are running, also run
-  `discounts plays list --statuses PS_ACTIVE`. Read `references/plays.md` before any write.
-- `discounts selling-plans`: subscription purchase options. Read `references/selling-plans.md`
+  `marketing plays list --statuses PS_ACTIVE`. Read `references/plays.md` before any write.
+- `marketing selling-plans`: subscription purchase options. Read `references/selling-plans.md`
   before any write, deletes included: it says what happens to current subscribers.
 
 ## Command map
 
 Intent → command. The authoritative flags/params live in `shoplazza discounts <cmd> --help`
-and `shoplazza schema discounts.<cmd>`, not this table.
+and `shoplazza schema discounts.<cmd>` (`marketing …` for plays and selling plans), not this table.
 
 | User intent | Command |
 |-------------|---------|
@@ -48,8 +48,8 @@ and `shoplazza schema discounts.<cmd>`, not this table.
 | Update an automatic discount | `discounts update-automatic --discount-id <id> --data '<body>'` |
 | Update a non-automatic (code) discount | `discounts update-non-automatic --discount-id <id> --data '<body>'` |
 | Change which discount types existing discounts stack with | `discounts combine --data '{"ids":["<id>"],"discount_combines":["order","product"]}'` |
-| Volume discount (数量折扣, tiers shown on the product page) | `discounts plays create` / `list` / `get` / `update` / `batch-enable` / `batch-disable` / `batch-delete` — see `references/plays.md` |
-| Subscription plan (订阅计划 / 周期购) | `discounts selling-plans create` / `list` / `get` / `get-by-products` / `update` / `update-products` / `list-products` / `delete` — see `references/selling-plans.md` |
+| Volume discount (数量折扣, tiers shown on the product page) | `marketing plays create` / `list` / `get` / `update` / `batch-enable` / `batch-disable` / `batch-delete` — see `references/plays.md` |
+| Subscription plan (订阅计划 / 周期购) | `marketing selling-plans create` / `list` / `get` / `get-by-products` / `update` / `update-products` / `list-products` / `delete` — see `references/selling-plans.md` |
 
 ## Acting on a request
 
@@ -304,12 +304,12 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`get` / `get-by-code` / `list` / `+search`, and the `plays` / `selling-plans` reads) | `read_price_rules` | `auth login --domain discounts` |
-| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`, and the `plays` / `selling-plans` writes) | `write_price_rules` | `auth login --domain discounts` |
+| read (`get` / `get-by-code` / `list` / `+search`, and the `marketing` reads) | `read_price_rules` | `auth login --domain discounts` |
+| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`, and the `marketing` writes) | `write_price_rules` | `auth login --domain discounts` |
 
 The discounts scopes are named `read_price_rules` / `write_price_rules` — there is no scope with
 "discount" in its name. Check `granted_scopes` in `shoplazza auth scopes` for those two;
-`--domain discounts` expands into them.
+`--domain discounts` and `--domain marketing` both expand into them.
 
 ## Gotchas
 

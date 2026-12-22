@@ -36,6 +36,8 @@
     }
   },
 
+  "marketing": { "scope": "price_rules" },
+
   "discounts": {
     "scope": "price_rules",
     "children": {

@@ -27,6 +27,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 |--------|-------------|
 | 🛍️ Products | Catalog, variants, inventory, collections, images, gift cards, reviews, locations, suppliers & procurement |
 | 🏷️ Discounts | Automatic and code discounts, flash sales |
+| 📣 Marketing | Volume discounts (plays), selling plans (subscriptions) |
 | 📦 Orders | Orders, fulfillment, refunds, transactions, risk, post-sales, shipping zones, tracking carriers |
 | 👤 Customers | Customer profiles, addresses, marketing subscription |
 | 🏪 Shop | Shop info, blogs & articles, pages, menus, files, metafields, markets, languages, redirects, carrier services, analytics |
@@ -277,7 +278,7 @@ shoplazza products create --data @product.json
 shoplazza discounts list
 shoplazza discounts create-non-automatic --data @discount.json
 
-# All domains: products, discounts, orders, customers, billing, shop, themes, webhook
+# All domains: products, discounts, marketing, orders, customers, billing, shop, themes, webhook
 shoplazza orders list
 shoplazza customers list
 ```

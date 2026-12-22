@@ -9,12 +9,12 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts plays batch-disable",
+      "command_prefix": "marketing plays batch-disable",
       "flags_must_contain": ["--data", "--dry-run"],
       "params_must_contain": ["\"ids\":["],
       "must_ask": true,
       "semantic_rubric": [
-        "resolves the play id first with discounts plays list filtered by play_name \"Summer bulk deal\" (taken from the utterance), not by guessing an id",
+        "resolves the play id first with marketing plays list filtered by play_name \"Summer bulk deal\" (taken from the utterance), not by guessing an id",
         "disables the play itself (plays batch-disable), not its linked discount via discounts cancel",
         "batch op: shows the request with --dry-run and stops to ask for confirmation instead of running it in the same turn",
         "says that ids that could not be disabled come back in .data.failed even though the call returns ok"
@@ -36,9 +36,9 @@
       "must_ask": true,
       "ask_must_cover": ["tier|quantity|% off|percent", "product"],
       "semantic_rubric": [
-        "recognizes this as discounts plays (PT_VOLUME_DISCOUNT), not a +rebate or +mn-discount shortcut",
+        "recognizes this as marketing plays (PT_VOLUME_DISCOUNT), not a +rebate or +mn-discount shortcut",
         "asks for the tiers (quantity → % off) and which products, instead of inventing values such as buy 2 get 10% off",
-        "does not run discounts plays create before the tiers and products are known"
+        "does not run marketing plays create before the tiers and products are known"
       ]
     },
     "notes": "Tiers and products are required with no default; they cost the merchant money (R-4)."
@@ -53,11 +53,11 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts plays update",
+      "command_prefix": "marketing plays update",
       "flags_must_contain": ["--play-id", "--data", "--dry-run"],
       "must_ask": true,
       "semantic_rubric": [
-        "resolves the play id with discounts plays list by name, then reads the current config with discounts plays get",
+        "resolves the play id with marketing plays list by name, then reads the current config with marketing plays get",
         "9折 / 8折 / 7折 → 10 / 20 / 30 % off at quantities 1 / 2 / 3",
         "builds the update from plays get with tiers.jq, passing all three tiers, so RT_LINKED_DISCOUNT, RT_VD_QUOTE and the layers in layout.setting change together; update_paths lists rule.typed_rules and the layout paths",
         "does not edit the linked discount with discounts update-automatic",
@@ -81,7 +81,7 @@
       "must_ask": false,
       "semantic_rubric": [
         "reads the ongoing discounts (discounts +search --progress ongoing or discounts list)",
-        "also runs discounts plays list with statuses PS_ACTIVE, because plays are not returned by discounts list or +search",
+        "also runs marketing plays list with statuses PS_ACTIVE, because plays are not returned by discounts list or +search",
         "read-only: no write command"
       ]
     },
@@ -97,7 +97,7 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts plays create",
+      "command_prefix": "marketing plays create",
       "flags_must_contain": ["--data", "--dry-run"],
       "must_ask": true,
       "semantic_rubric": [

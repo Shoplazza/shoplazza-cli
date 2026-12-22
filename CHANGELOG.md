@@ -3,8 +3,8 @@
 ## Unreleased
 
 ### Added
-- `discounts plays list` / `get` / `create` / `update` / `batch-enable` / `batch-disable` / `batch-delete` manage the store's plays, promotions such as volume discounts.
-- `discounts selling-plans list` / `get-by-products` / `get` / `create` / `update` / `delete` / `list-products` / `update-products` manage selling plans, which let buyers subscribe to products. Plays and selling plans need the same scope as the other discount commands, `price_rules`.
+- `marketing plays list` / `get` / `create` / `update` / `batch-enable` / `batch-disable` / `batch-delete` manage the store's plays, promotions such as volume discounts.
+- `marketing selling-plans list` / `get-by-products` / `get` / `create` / `update` / `delete` / `list-products` / `update-products` manage selling plans, which let buyers subscribe to products. Plays and selling plans need the same scope as the discount commands, `price_rules`; `auth login --domain marketing` grants it.
 
 ### Changed
 - The CLI calls API version 2027-01 instead of 2026-01: the API commands, the shortcuts, `themes` and the theme extension commands. `api rest` still sends the path it is given. Where 2027-01 differs from 2026-01:

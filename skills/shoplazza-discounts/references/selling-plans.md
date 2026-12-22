@@ -10,18 +10,18 @@ including `selling_plan_id`.
 
 | Intent | Command |
 |---|---|
-| List plans | `discounts selling-plans list` → `.data.selling_plan_list[]?` (`selling_plan_id`, `selling_plan_name`, `cycle`, `plan_product_number`), `.data.total` (both are absent when there is no plan) |
-| Which plan a product is in | `discounts selling-plans get-by-products --product-ids <product-id> --variant-ids <all its variant ids>` → `.data.product_ids[]?` / `.data.variant_ids[]?` |
-| One plan, full config | `discounts selling-plans get --selling-plan-id <id>` |
-| Products in a plan | `discounts selling-plans list-products --selling-plan-id <id>` → `.data.line_items[]?` (none for a plan that covers all products) |
-| Create | `discounts selling-plans create --data '{…}'` → `.data.selling_plan_id` |
-| Change the plan | `discounts selling-plans update --selling-plan-id <id> --data '{…}'` (only the fields passed) |
-| Replace its products | `discounts selling-plans update-products --selling-plan-id <id> --data '{"product_ids":[…],"variant_ids":[…]}'` |
-| Delete (`--dry-run` first) | `discounts selling-plans delete --selling-plan-id <id>` |
+| List plans | `marketing selling-plans list` → `.data.selling_plan_list[]?` (`selling_plan_id`, `selling_plan_name`, `cycle`, `plan_product_number`), `.data.total` (both are absent when there is no plan) |
+| Which plan a product is in | `marketing selling-plans get-by-products --product-ids <product-id> --variant-ids <all its variant ids>` → `.data.product_ids[]?` / `.data.variant_ids[]?` |
+| One plan, full config | `marketing selling-plans get --selling-plan-id <id>` |
+| Products in a plan | `marketing selling-plans list-products --selling-plan-id <id>` → `.data.line_items[]?` (none for a plan that covers all products) |
+| Create | `marketing selling-plans create --data '{…}'` → `.data.selling_plan_id` |
+| Change the plan | `marketing selling-plans update --selling-plan-id <id> --data '{…}'` (only the fields passed) |
+| Replace its products | `marketing selling-plans update-products --selling-plan-id <id> --data '{"product_ids":[…],"variant_ids":[…]}'` |
+| Delete (`--dry-run` first) | `marketing selling-plans delete --selling-plan-id <id>` |
 
 ## Values `schema` does not show
 
-The top-level fields are described in `schema discounts.selling-plans.create`, but the option and
+The top-level fields are described in `schema marketing.selling-plans.create`, but the option and
 renewal-discount fields are not:
 
 | Field | Values |
@@ -46,7 +46,7 @@ error `… is already in selling plan <id>`.
 Monthly, 10% off, on one product:
 
 ```bash
-discounts selling-plans create --data '{"selling_plan_name":"Monthly 10% off","applicable_product_type":"10","product_ids":["<product-id>"],"cycles":2,"discount_enabled":true,"selling_plan_options":[{"interval_count":"1","interval":"month","discount_type":"percentage","discount_value":"10","selected_enabled":true}]}' --dry-run
+marketing selling-plans create --data '{"selling_plan_name":"Monthly 10% off","applicable_product_type":"10","product_ids":["<product-id>"],"cycles":2,"discount_enabled":true,"selling_plan_options":[{"interval_count":"1","interval":"month","discount_type":"percentage","discount_value":"10","selected_enabled":true}]}' --dry-run
 ```
 
 To give 20% off from the 3rd cycle on, add
@@ -63,9 +63,9 @@ To give 20% off from the 3rd cycle on, add
   frequency and adds every 2 weeks:
 
 ```bash
-discounts selling-plans get --selling-plan-id <id> \
+marketing selling-plans get --selling-plan-id <id> \
   --jq '{discount_enabled: true, selling_plan_options: ([.data.selling_plan_options[] | .discount_type = "percentage" | .discount_value = "15"] + [{interval_count: "2", interval: "week", discount_type: "percentage", discount_value: "15", selected_enabled: false}])}' > options.json
-discounts selling-plans update --selling-plan-id <id> --data @options.json --dry-run
+marketing selling-plans update --selling-plan-id <id> --data @options.json --dry-run
 ```
 
 - `{"discount_enabled":false}` removes the discount from every option, and
@@ -73,15 +73,15 @@ discounts selling-plans update --selling-plan-id <id> --data @options.json --dry
   the options with their discounts, or `discount_rule`, in the same update.
 - To move a plan from all products to some, `update` it with `"applicable_product_type":"10"` and the
   products together; `update-products` does not work on a plan for all products.
-- Error `marketing plan is read only`: the subscription belongs to a volume discount, and is changed there in the admin.
+- Error "marketing plan is read only": the subscription belongs to a volume discount, and is changed there in the admin.
   `list` and `get-by-products` do not return these.
 - Change the products with `update-products`. Always send **both** complete lists, and keep at least
   one product or variant. To add a product:
 
 ```bash
-discounts selling-plans get --selling-plan-id <id> \
+marketing selling-plans get --selling-plan-id <id> \
   --jq '{product_ids: ((.data.product_ids // []) + ["<product-id>"]), variant_ids: (.data.variant_ids // [])}' > products.json
-discounts selling-plans update-products --selling-plan-id <id> --data @products.json --dry-run
+marketing selling-plans update-products --selling-plan-id <id> --data @products.json --dry-run
 ```
 
 ## Existing subscribers

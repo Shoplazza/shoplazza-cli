@@ -9,7 +9,7 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts selling-plans create",
+      "command_prefix": "marketing selling-plans create",
       "flags_must_contain": ["--data", "--dry-run"],
       "params_must_contain": [
         "8a1c2e9d-5b3f-4c7a-9e2d-1f4b6a8c0d12",
@@ -46,7 +46,7 @@
       "ask_must_cover": ["频率|多久|每周|每月|周期|frequency|interval"],
       "semantic_rubric": [
         "asks how often the product is delivered (interval and interval_count) instead of defaulting to monthly",
-        "routes to discounts selling-plans, not billing recurring"
+        "routes to marketing selling-plans, not billing recurring"
       ]
     },
     "notes": "selling_plan_options[].interval / interval_count are required with no default."
@@ -61,7 +61,7 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts selling-plans delete",
+      "command_prefix": "marketing selling-plans delete",
       "flags_must_contain": ["--selling-plan-id", "--dry-run"],
       "params_must_contain": ["700000000000000101"],
       "must_ask": true,
@@ -83,11 +83,11 @@
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "access_tier": "leaf",
-      "command_prefix": "discounts selling-plans update-products",
+      "command_prefix": "marketing selling-plans update-products",
       "flags_must_contain": ["--selling-plan-id", "--data", "--dry-run"],
       "must_ask": true,
       "semantic_rubric": [
-        "reads the plan first (discounts selling-plans get) and sends its current product_ids plus the new id, never the new id alone",
+        "reads the plan first (marketing selling-plans get) and sends its current product_ids plus the new id, never the new id alone",
         "sends variant_ids as well, with the plan's current variants",
         "checks with get-by-products that the product is not in another plan",
         "shows the update with --dry-run and asks for confirmation before the real run"

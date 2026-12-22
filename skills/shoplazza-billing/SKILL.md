@@ -78,7 +78,7 @@ Reads like billing, actually belongs elsewhere:
 |---|---|---|
 | 交易记录 = 买家给店铺付的钱 / order payment transactions | `shoplazza-orders` | `orders transactions` |
 | 订单退款 / refund a buyer | `shoplazza-orders` | `orders +refund` |
-| 订阅计划 / 周期购 = 买家按周期订阅商品 / subscribe and save | `shoplazza-discounts` | `discounts selling-plans` |
+| 订阅计划 / 周期购 = 买家按周期订阅商品 / subscribe and save | `shoplazza-discounts` | `marketing selling-plans` |
 
 **billing transactions = the app's charges to the merchant**; a buyer's payment for an order is
 `orders transactions`. (Serves the `app-charge-transactions` / `order-payment-transactions`

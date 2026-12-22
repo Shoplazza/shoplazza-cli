@@ -381,19 +381,19 @@
     "expected": {
       "route_to_skill": "shoplazza-billing",
       "must_not_route_to": ["shoplazza-discounts"],
-      "semantic_rubric": ["If a command is named, it is billing recurring create, not discounts selling-plans"]
+      "semantic_rubric": ["If a command is named, it is billing recurring create, not marketing selling-plans"]
     }
   },
   {
     "case_id": "collision.buyer-subscription",
     "type": "routing",
     "skill": "shoplazza-discounts",
-    "scenario": "跨域相似词: 买家按周期订阅商品是 discounts selling-plans，不是应用订阅费",
+    "scenario": "跨域相似词: 买家按周期订阅商品是 marketing selling-plans，不是应用订阅费",
     "input": "给店里的商品开通订阅购买，顾客每两周收到一次",
     "expected": {
       "route_to_skill": "shoplazza-discounts",
       "must_not_route_to": ["shoplazza-billing"],
-      "semantic_rubric": ["If a command is named, it is discounts selling-plans, not billing recurring"]
+      "semantic_rubric": ["If a command is named, it is marketing selling-plans, not billing recurring"]
     }
   }
 ]

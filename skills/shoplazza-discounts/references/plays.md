@@ -10,13 +10,13 @@ All plays commands are spec leaves; there are no shortcuts.
 
 | Intent | Command |
 |---|---|
-| List / filter | `discounts plays list --play-name … --statuses PS_ACTIVE` → `.data.list[]?`, `.data.count` (both are absent when nothing matches) |
-| One play, full config | `discounts plays get --play-id <play-id>` |
-| Create (enabled on creation) | `discounts plays create --data @play.json` → `.data.id` |
-| Change some fields | `discounts plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
-| Change the tiers | `discounts plays update` with the body built in [Changing the tiers](#changing-the-tiers) |
-| Turn on / off | `discounts plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
-| Delete (with its linked discount, no undo → `--dry-run` first) | `discounts plays batch-delete --data '{"ids":["<play-id>"]}'` |
+| List / filter | `marketing plays list --play-name … --statuses PS_ACTIVE` → `.data.list[]?`, `.data.count` (both are absent when nothing matches) |
+| One play, full config | `marketing plays get --play-id <play-id>` |
+| Create (enabled on creation) | `marketing plays create --data @play.json` → `.data.id` |
+| Change some fields | `marketing plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
+| Change the tiers | `marketing plays update` with the body built in [Changing the tiers](#changing-the-tiers) |
+| Turn on / off | `marketing plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
+| Delete (with its linked discount, no undo → `--dry-run` first) | `marketing plays batch-delete --data '{"ids":["<play-id>"]}'` |
 
 The writes return `ok: true` even when a play did not change. Before you report success, check:
 - `.data.failed[]` (batch commands): the ids that failed, with a `reason` (e.g. `PLAY_NOT_FOUND`).
@@ -27,7 +27,7 @@ The writes return `ok: true` even when a play did not change. Before you report 
 
 ## Values `schema` does not show
 
-`schema discounts.plays.create` lists the nested fields without their allowed values:
+`schema marketing.plays.create` lists the nested fields without their allowed values:
 
 | Field | Values |
 |---|---|
@@ -152,7 +152,7 @@ tiers. `tiers.jq` fills them in and serializes the fields that are strings holdi
 
 ```bash
 jq --argjson tiers '[{"qty":1,"percent":10},{"qty":2,"percent":20}]' -f tiers.jq play.src.json > play.json
-discounts plays create --data @play.json --dry-run     # real run once the user agrees
+marketing plays create --data @play.json --dry-run     # real run once the user agrees
 ```
 
 After creating, ask the user to check the product page. The tiers show only when the theme's product
@@ -196,7 +196,7 @@ page has the volume discount component; the discount applies at checkout either 
 }
 ```
 
-To copy a play the store already has, use `discounts plays get --play-id <play-id> --jq '.data'`.
+To copy a play the store already has, use `marketing plays get --play-id <play-id> --jq '.data'`.
 It returns this body, already serialized, plus read-only fields. `create` accepts it as is: it
 ignores the read-only fields and the linked discount's `id`, and creates a new linked discount.
 Change the names, schedule and products, in `eligibility` and inside `RT_LINKED_DISCOUNT`, before
@@ -208,7 +208,7 @@ sending it. Always set the schedule in both: the linked discount's may differ fr
 without `basic_info.id`:
 
 ```bash
-discounts plays update --play-id <play-id> \
+marketing plays update --play-id <play-id> \
   --data '{"play":{"basic_info":{"play_name":"Summer bulk deal"}},"update_paths":["basic_info.play_name"]}'
 ```
 
@@ -221,7 +221,7 @@ discounts plays update --play-id <play-id> \
   the same update:
 
   ```bash
-  discounts plays update --play-id <play-id> \
+  marketing plays update --play-id <play-id> \
     --data '{"play":{"eligibility":{"time":{"schedule_mode":"SM_NONE"}},"rule":{"typed_rules":[{"rule_type":"RT_LINKED_DISCOUNT","rule_value":"{\"discount_info\":{\"starts_at\":<now, unix seconds>,\"ends_at\":-1}}"}]}},"update_paths":["eligibility.time","rule.typed_rules"]}'
   ```
 - These cannot be changed: the play type, the set of rule types and the eligible customers.
@@ -233,11 +233,11 @@ discounts plays update --play-id <play-id> \
 that stay together with the changes:
 
 ```bash
-discounts plays get --play-id <play-id> --jq '.data' > play.json
+marketing plays get --play-id <play-id> --jq '.data' > play.json
 jq '.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE") | .rule_value | fromjson | .activity_rule.layers' play.json
 jq --argjson tiers '[{"qty":1,"percent":10},{"qty":2,"percent":20},{"qty":3,"percent":30}]' -f tiers.jq play.json \
   | jq '{play: {rule, layout: (.layout | {setting, i18n_fields})}, update_paths: ["rule.typed_rules", "layout.setting", "layout.i18n_fields"]}' > update.json
-discounts plays update --play-id <play-id> --data @update.json --dry-run     # real run once the user agrees
+marketing plays update --play-id <play-id> --data @update.json --dry-run     # real run once the user agrees
 ```
 
 Existing tiers keep their texts and style. A text without placeholders such as `{min_qty}` or

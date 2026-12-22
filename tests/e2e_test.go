@@ -174,6 +174,8 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 	}{
 		{[]string{"orders", "get-by-number", "--params", `{"number":"#1001"}`}, "/openapi/2027-01/orders/number/1001"},
 		{[]string{"discounts", "get-by-code", "--params", `{"discount_code":"#A?B%"}`}, "/openapi/2027-01/discounts/by-code/%23A%3FB%25"},
+		{[]string{"marketing", "plays", "get", "--play-id", "7"}, "/openapi/2027-01/play-center/plays/7"},
+		{[]string{"marketing", "selling-plans", "get", "--selling-plan-id", "8"}, "/openapi/2027-01/selling-plans/8"},
 		{[]string{"shop", "files", "get", "--params", `{"file_uri":"https://cdn.x/a/b.jpg"}`}, "/openapi/2027-01/file/detail/https:%2F%2Fcdn.x%2Fa%2Fb.jpg"},
 		{[]string{"products", "variants", "list-by-sku", "--params", `{"sku":"A/B 1"}`}, "/openapi/2027-01/products/sku/A%2FB%201/variants"},
 		{[]string{"orders", "get-by-number", "--number", "#1001"}, "/openapi/2027-01/orders/number/1001"},
