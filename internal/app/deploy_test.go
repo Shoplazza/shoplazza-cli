@@ -417,6 +417,10 @@ func TestDeploy_CheckoutIdMatchUpdate(t *testing.T) {
 	if cext["version"] != "2.0.0" {
 		t.Fatalf("commit version = %v, want 2.0.0 (from generateVersion newExtensionVersions)", cext["version"])
 	}
+	// app_id binds a plain checkout extension to the app so it can be committed from another dev store.
+	if cext["app_id"] != "cid_1" {
+		t.Fatalf("commit app_id = %v, want cid_1", cext["app_id"])
+	}
 	// DeployResult.Version is the generated app_version, not the deploy response.
 	if res.Version != "v-gen-1" {
 		t.Fatalf("DeployResult.Version = %q, want v-gen-1", res.Version)

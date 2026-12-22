@@ -291,4 +291,15 @@ func TestPostPurchaseUpsertErr(t *testing.T) {
 	if postPurchaseUpsertErr(LocalExt{Type: "checkout"}, plain).Detail.Hint != hint {
 		t.Error("a plain checkout extension must keep its error as is")
 	}
+	for _, typ := range []string{"checkout", TypePostPurchase} {
+		notOwned := output.ErrAPI(403, `{"code":"7","message":"EXTENSION_NOT_OWNED: ext1"}`, "")
+		if got := postPurchaseUpsertErr(LocalExt{Type: typ}, notOwned); !strings.Contains(got.Detail.Hint, "run app deploy once on the store it was created on") {
+			t.Errorf("%s not owned hint = %q", typ, got.Detail.Hint)
+		}
+	}
+	themeErr := output.ErrAPI(403, `{"code":"7","message":"EXTENSION_NOT_OWNED: ext1"}`, "")
+	themeHint := themeErr.Detail.Hint
+	if postPurchaseUpsertErr(LocalExt{Type: "theme"}, themeErr).Detail.Hint != themeHint {
+		t.Error("a theme extension must keep its error as is")
+	}
 }

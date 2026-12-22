@@ -488,10 +488,12 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 				"version":      coVersion,
 				"name":         p.Local.Name,
 			}
+			// app_id binds the extension to this app on its first commit; the
+			// store then accepts commits from another development store only for
+			// the app it is bound to. Post-purchase also uses it to pick the
+			// provider app and its signing secret.
+			inner["app_id"] = deps.ClientID
 			if p.Local.Type == TypePostPurchase {
-				// The platform picks the provider app, and its secret for signing,
-				// by the app's client_id; the server bundle rides alongside.
-				inner["app_id"] = deps.ClientID
 				inner[serverResourceField] = serverURL
 			}
 			if jErr := mergeCheckoutExtJSON(inner, coCfg, coVersion, commitID); jErr != nil {

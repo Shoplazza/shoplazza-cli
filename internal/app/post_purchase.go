@@ -123,13 +123,21 @@ func postPurchaseConfig(projectRoot, dir string) (map[string]any, *output.ExitEr
 	return cfg, nil
 }
 
-// postPurchaseUpsertErr adds a hint when the store rejects a
+// postPurchaseUpsertErr adds a hint when the store rejects a checkout or
 // checkout_post_purchase extension.
 func postPurchaseUpsertErr(l LocalExt, ex *output.ExitError) *output.ExitError {
-	if l.Type != TypePostPurchase || ex == nil || ex.Detail == nil {
+	if !isCheckoutType(l.Type) || ex == nil || ex.Detail == nil {
 		return ex
 	}
 	text := ex.Detail.Code + " " + ex.Detail.Message
+	if strings.Contains(text, "EXTENSION_NOT_OWNED") {
+		ex.Detail.Hint = "this extension was created on another development store and is not yet bound to this app: " +
+			"run app deploy once on the store it was created on, then deploy from this store again"
+		return ex
+	}
+	if l.Type != TypePostPurchase {
+		return ex
+	}
 	if strings.Contains(text, "INVALID_SERVER_POINT") {
 		ex.Detail.Hint = "this store's checkout does not support post-purchase extensions yet; try another development store or contact Shoplazza support"
 	}
