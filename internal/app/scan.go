@@ -116,6 +116,11 @@ func readV1ExtConfig(path string) (v1ExtConfig, error) {
 // rule so names of existing (v1) projects keep resolving.
 var handlePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
+// ValidHandle reports whether name matches the server's extension-name rule.
+func ValidHandle(name string) bool {
+	return handlePattern.MatchString(name)
+}
+
 // ValidateLocalHandles checks that every local extension has a name and that
 // no two extensions of the same type share one: the name is the extension's
 // identity on the server, so a duplicate would map two directories onto one

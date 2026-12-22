@@ -290,3 +290,14 @@ func TestHandleFormatError(t *testing.T) {
 		})
 	}
 }
+
+func TestValidHandle(t *testing.T) {
+	for name, want := range map[string]bool{
+		"banner": true, "Legacy_v1": true, strings.Repeat("a", 128): true,
+		"": false, "..": false, "a/b": false, "-x": false, "my banner": false, strings.Repeat("a", 129): false,
+	} {
+		if got := ValidHandle(name); got != want {
+			t.Errorf("ValidHandle(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

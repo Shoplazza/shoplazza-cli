@@ -51,6 +51,13 @@ func resolveLifecycleTarget(locals []app.LocalExt, name, typ string) (lifecycleT
 		return lifecycleTarget{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			"--name is required", "pass the extension name from its shoplazza.extension.toml").WithParam("name")
 	}
+	// The name is a URL path segment: refuse anything off the server's rule
+	// (such as "..") before a request is built.
+	if !app.ValidHandle(name) {
+		return lifecycleTarget{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
+			fmt.Sprintf("invalid --name %q", name),
+			"use the name from its shoplazza.extension.toml: letters, digits, '_' and '-', starting with a letter or digit, at most 128 characters").WithParam("name")
+	}
 	if typ != "" && !validExtensionType(typ) {
 		return lifecycleTarget{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			fmt.Sprintf("invalid --type %q", typ), "use one of: "+strings.Join(extensionTypes, ", ")).WithParam("type")

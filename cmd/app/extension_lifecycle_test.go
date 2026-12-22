@@ -54,6 +54,13 @@ func TestResolveLifecycleTarget(t *testing.T) {
 		{name: "upsell", wantType: "checkout_post_purchase", wantDir: "post"},
 		{name: "upsell", typ: "checkout_post_purchase", wantType: "checkout_post_purchase", wantDir: "post"},
 		{name: "gone", typ: "checkout_post_purchase", wantType: "checkout_post_purchase"},
+		// --name becomes a URL path segment: anything off the server's name
+		// rule is refused before a request is built.
+		{name: "..", typ: "checkout", wantCode: output.ExitValidation},
+		{name: "a/b", typ: "checkout", wantCode: output.ExitValidation},
+		{name: "", typ: "checkout", wantCode: output.ExitValidation},
+		{name: strings.Repeat("a", 129), typ: "checkout", wantCode: output.ExitValidation},
+		{name: strings.Repeat("a", 128), typ: "checkout", wantType: "checkout"},
 	}
 	for _, c := range cases {
 		got, ex := resolveLifecycleTarget(locals, c.name, c.typ)
