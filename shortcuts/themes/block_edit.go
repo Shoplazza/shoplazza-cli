@@ -1,6 +1,7 @@
 package themes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,8 +31,10 @@ default), and the server forks the file when the block is referenced 2+ times
 previous_type), every other reference keeps the old block.
 
 When an op that has to land does not, the write is rolled back and the error
-carries stage:"place" with reverted:true — the session is where it was, so
-send the same command again. revert_failed:true instead means the block file
+carries stage:"place" with reverted:true — the session is where it was. The
+server refused the op for its input (results gives the reason, such as
+target_not_found or block_type_invalid), so correct what the hint names before
+sending again. revert_failed:true instead means the block file
 stayed behind and a second send would write another one; when the page was put
 back, the hint carries the "themes block revert-gen" command that removes it.
 
@@ -416,7 +419,7 @@ func blockEditExecute(ctx context.Context, in common.ExecInput) (common.ExecResu
 		}
 		return common.ExecResult{}, e
 	}
-	var fatal, degraded []string
+	var fatal, reasons, degraded []string
 	for _, n := range names {
 		switch {
 		case results[n] == opSucceeded:
@@ -424,6 +427,7 @@ func blockEditExecute(ctx context.Context, in common.ExecInput) (common.ExecResu
 			degraded = append(degraded, n)
 		default:
 			fatal = append(fatal, n)
+			reasons = append(reasons, cmp.Or(results[n], "no result"))
 		}
 	}
 	if len(fatal) > 0 {
@@ -440,7 +444,7 @@ func blockEditExecute(ctx context.Context, in common.ExecInput) (common.ExecResu
 			undo.prevProps = current
 		}
 		undone, pageBack := revertPlacement(ctx, in.Client, oseid, docID, revertID, undo)
-		e := blockPlaceFailErr(oseid, newType, revertID, applied, fatal, undone, pageBack)
+		e := blockPlaceFailErr(oseid, newType, revertID, applied, fatal, reasons, undone, pageBack)
 		if sectionCreated {
 			e.WithField("container", containerSID+".blocks")
 		} else if id != "" {
