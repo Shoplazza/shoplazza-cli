@@ -33,7 +33,7 @@ and real-time shipping-rate carrier services. Broad and shallow — this file is
 depth lives in [`references/`](#references).
 
 The **only shortcut is `+upload-file`** — everything else is a spec leaf
-(`--params` / `--data`). All three access tiers apply (tier rule in shoplazza-common).
+(parameter flags / `--data`). All three access tiers apply (tier rule in shoplazza-common).
 
 ## Command map
 
@@ -42,9 +42,9 @@ Intent → command, highest-fit tier first. Authoritative flags/params live in
 
 | User intent | Command |
 |-------------|---------|
-| **Store info** — 查店铺信息 / domain / currency / plan / 店铺设置 | `shop info get` (all fields incl. the 5 settings groups; narrow with `--params '{"fields":["id","domain"]}'` — group names work too, e.g. `["wholesale"]`) |
-| 改店铺资料 / 客服邮箱 / 店铺名称 / 地址 / 图标 / 时区 — edit the shop profile | `shop info get --jq '.data.id'` → `shop info update --params '{"shop_id":"<id>"}' --data '{"shop":{"customer_email":"…"}}'` (send only the fields to change; `timezone` takes an IANA name like `Asia/Tokyo` or an internal code like `+0900` — see Gotchas) |
-| **Store settings** — 密码保护 / 防爬虫 / 梯度批发 / 混批 / 订单编号前缀 / 客户隐私 GDPR / CCPA | `shop info update --params '{"shop_id":"<id>"}' --data '{"shop":{"password_protection":{"enabled":true,"password":"…"}}}'` → [references/settings.md](references/settings.md) |
+| **Store info** — 查店铺信息 / domain / currency / plan / 店铺设置 | `shop info get` (all fields incl. the 5 settings groups; narrow with `--fields id,domain` — group names work too, e.g. `--fields wholesale`) |
+| 改店铺资料 / 客服邮箱 / 店铺名称 / 地址 / 图标 / 时区 — edit the shop profile | `shop info get --jq '.data.id'` → `shop info update --shop-id <id> --data '{"shop":{"customer_email":"…"}}'` (send only the fields to change; `timezone` takes an IANA name like `Asia/Tokyo` or an internal code like `+0900` — see Gotchas) |
+| **Store settings** — 密码保护 / 防爬虫 / 梯度批发 / 混批 / 订单编号前缀 / 客户隐私 GDPR / CCPA | `shop info update --shop-id <id> --data '{"shop":{"password_protection":{"enabled":true,"password":"…"}}}'` → [references/settings.md](references/settings.md) |
 | **Merchant notifications** — 新订单提醒 / 收货通知 / 评论通知 开关 | `shop notifications get` / `shop notifications update --data '{"notifications":{"review_enabled":false}}'` |
 | **Analytics** — 销售额/订单数报表 for a date range | `shop analytics overview --data '{"begin_time":"<unix-str>","end_time":"<unix-str>","indicator":["sales","orders"]}'` → [references/analytics.md](references/analytics.md) |
 | SKU 销量排行 / best-selling SKU | `shop analytics by-sku --data '{…,"sort_by":"sales_total","sort_direction":"desc"}'` |
@@ -52,19 +52,19 @@ Intent → command, highest-fit tier first. Authoritative flags/params live in
 | 搜索词分析 / 搜了没结果的词 / on-site search keywords | `shop analytics search-keyword --data '{…,"sort_by":"count","sort_direction":"desc"}'` (`has_result` is a string `"0"`/`"1"`) |
 | 流量渠道 / 流量来源 / traffic by channel | `shop analytics traffic-channel` (required `dimensions` + `metrics`); valid channel names: `shop analytics traffic-channel-options` |
 | **Media library** — 上传文件到素材库 | `shop +upload-file --source-url <url> [--source-url <url> …]` (http(s) URLs); a local file → `shop files upload --data '{"original_source_list":["data:<mime>;base64,…"]}'` |
-| Check an upload task / 上传进度 | `shop files task --params '{"task_id":"<id>"}'` (the shortcut already fetches it once) |
+| Check an upload task / 上传进度 | `shop files task --task-id <id>` (the shortcut already fetches it once) |
 | Browse the media library / 看素材库 | `shop files list` (folder defaults to `all_upload`; `page_size` ≤ 300) |
-| File detail / delete a file | `shop files {get,delete} --params '{"file_uri":"<uri>"}'` |
+| File detail / delete a file | `shop files {get,delete} --file-uri <uri>` |
 | **Metafields** — 店铺级 metafield | `shop metafields-shop create --data '{"namespace":"…","key":"…","type":"string","value":"…"}'` → [references/metafields.md](references/metafields.md) |
-| Metafield ON a product/order/customer… (给商品加字段) | `shop metafields-resource create --params '{"owner_resource":"product","owner_id":"<id>"}' --data '{"definition_id":"…","namespace":"…","key":"…","type":"…","value":…}'` |
-| Define a metafield schema (元字段定义) | `shop metafields-definition create --params '{"owner_resource":"…"}' --data '{"name":"…","namespace":"…","key":"…","type":"…"}'` |
+| Metafield ON a product/order/customer… (给商品加字段) | `shop metafields-resource create --owner-resource product --owner-id <id> --data '{"definition_id":"…","namespace":"…","key":"…","type":"…","value":…}'` |
+| Define a metafield schema (元字段定义) | `shop metafields-definition create --owner-resource … --data '{"name":"…","namespace":"…","key":"…","type":"…"}'` |
 | **Blog content** — 发博客文章 / new blog post | `shop articles create --data '{"article":{"title":"…","content":"…","blog_ids":["…"]}}'` → [references/blogs-articles.md](references/blogs-articles.md) |
-| Manage blogs (containers of articles) | `shop blogs list` / `shop blogs create --data '{"blog":{"Title":"…"}}'` (title key is capital **`Title`**) |
+| Manage blogs (containers of articles) | `shop blogs list` / `shop blogs create --data '{"blog":{"title":"…"}}'` |
 | **Custom pages** — 自定义页面 / 关于我们 / About Us | `shop pages create --data '{"page":{"title":"…","content":"…"}}'` → [references/pages-redirects.md](references/pages-redirects.md) |
-| **Navigation menus** — 看导航菜单 / list menus & items | `shop menu list` (built-ins have ids `header` / `footer`; one menu: `--params '{"ids":["header"]}'`) |
+| **Navigation menus** — 看导航菜单 / list menus & items | `shop menu list` (built-ins have ids `header` / `footer`; one menu: `--ids header`) |
 | 新建菜单 / create a custom menu | `shop menu create --data '{"title":"…","children":[…]}'` (custom menus only) |
-| 改菜单名 / 改菜单项 / edit a menu | `shop menu update --params '{"id":"<menu-id>"}' --data '{"title":"…"}'` — sending `children` **replaces the whole item tree** (see Gotchas) |
-| 删菜单 / delete a custom menu | `shop menu delete --params '{"id":"<menu-id>"}'` (built-in `header` / `footer` can't be deleted) |
+| 改菜单名 / 改菜单项 / edit a menu | `shop menu update --menu-id <menu-id> --data '{"title":"…"}'` — sending `children` **replaces the whole item tree** (see Gotchas) |
+| 删菜单 / delete a custom menu | `shop menu delete --menu-id <menu-id>` (built-in `header` / `footer` can't be deleted) |
 | **URL redirect** — 301 / 跳转 | `shop redirects create --data '{"redirect":{"from_url":"…","redirect_url":"…","status":"…"}}'` (`status` required — see Gotchas) |
 | **Markets** — 建市场 / 发布到某国 | `shop markets create --data '{"name":"…","countries":["JP"]}'` → [references/markets.md](references/markets.md) |
 | 主市场国家 / 换主要市场的国家 — switch the primary market's country | `shop markets list-primary-country` (the only switchable countries) → `shop markets update-primary-country --data '{"country_code":"CA"}'` — not `info update` `country_code` (that's the store address) |
@@ -105,7 +105,7 @@ Reads like another domain (or another domain reads like shop):
 
 | Sounds like | Actually belongs to | Command |
 |---|---|---|
-| 给商品/订单加元字段 / metafield on a product | **HERE** — all metafields live in shop, even product-owned ones | `shop metafields-resource create --params '{"owner_resource":"product",…}'` |
+| 给商品/订单加元字段 / metafield on a product | **HERE** — all metafields live in shop, even product-owned ones | `shop metafields-resource create --owner-resource product --owner-id <id> …` |
 | 商品图片 / 主图 / image attached to a product | `shoplazza-products` | `products images create` |
 | 上传文件 / 素材库 / media library asset | **HERE** | `shop +upload-file` / `shop files …` |
 | 销量/流量/转化 报表 / sales & traffic analytics | **HERE** | `shop analytics …` |
@@ -147,7 +147,7 @@ shoplazza-common).
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Analytics call rejected / empty | Every `analytics` report is **POST** (only `traffic-channel-options` is a GET): filters go in `--data`, not `--params`; `begin_time`/`end_time` are **unix-second timestamps passed as STRINGS** (`"1782864000"`) | Compute the timestamps, quote them as strings, send via `--data` |
+| Analytics call rejected / empty | Every `analytics` report is **POST** (only `traffic-channel-options` is a GET): filters go in `--data`, not in parameter flags; `begin_time`/`end_time` are **unix-second timestamps passed as STRINGS** (`"1782864000"`) | Compute the timestamps, quote them as strings, send via `--data` |
 | `traffic-channel` 400 `cannot unmarshal object … filters of type string` | Its `filters` is a JSON object **encoded as a string**; `search-keyword`'s `has_result` is also a string | `"filters":"{\"last_referrer_first_show\":{\"operator\":\"in\",\"value\":[\"Social\"]}}"`; `"has_result":"0"` — see [references/analytics.md](references/analytics.md) |
 | Menu items lost after `menu update` | `children` **replaces the whole item tree**: items left out are deleted, `[]` clears the menu | Read the menu first, edit the full tree, send all of it back (keep each existing item's `id`); omit `children` to change only the title |
 | Nested menu items came back flat / nesting lost | `menu list` returns items **flat** — a sub-item points at its parent via `pid`; writes take nesting only as nested `children` (no `pid` field) | Rebuild the tree from `pid` before sending `children` |
@@ -162,8 +162,7 @@ shoplazza-common).
 | Tried to change `privacy_app_status` / `app_gdpr_enabled` / `app_ccpa_enabled` | Read-only — they mirror the privacy app's own switches | Only `customer_privacy.enabled` is writable; the app's switches are managed in the app |
 | 400 `… value is required` on `notifications update` | The switches must sit under the `notifications` wrapper | `--data '{"notifications":{"order_enabled":true}}'` |
 | Asked to upload a **local** file | `+upload-file` takes only http(s) URLs; the API fetches each one | Base64 it into a `data:` URI and send `shop files upload --data @body.json` (`{"original_source_list":["data:image/png;base64,…"]}`), then check `shop files task` |
-| Upload "done" but file missing | Upload is an **async task** — POST returns a `task_id`; the shortcut auto-fetches the task once | Re-check with `shop files task --params '{"task_id":"…"}'` until `status`/`success_list` settle |
-| `blogs create` title ignored / rejected | Blog title key is capital **`Title`** (required, 1–100), not lowercase `title` | `shop blogs create --data '{"blog":{"Title":"…"}}'` — confirm fields via `schema shop.blogs.create` |
+| Upload "done" but file missing | Upload is an **async task** — POST returns a `task_id`; the shortcut auto-fetches the task once | Re-check with `shop files task --task-id …` until `status`/`success_list` settle |
 | What values can `redirects` `status` take? | `status` is **required** but the schema documents no enum — **do not invent one** | Check `schema shop.redirects.create`, inspect existing rules (`shop redirects list --jq '.data.redirects[].status'`) or the OpenAPI docs; ask the user if still ambiguous |
 | `metafields-resource create` rejected, `metafields-shop create` fine | Asymmetry: resource-level **requires `definition_id`**; shop-level doesn't (optional). Type enums differ too (shop: `JSON`/`string`; resource: `single_line_text_field`, `integer`, …) | See [references/metafields.md](references/metafields.md) |
 | Language published but market relations vanished | `languages publish` is a **full replacement** — `market_ids: []` removes ALL relations | Always send the complete target list |
@@ -173,7 +172,7 @@ shoplazza-common).
 | `update-primary-country` 400 `Invalid parameter` | The country isn't in `list-primary-country` — only countries using the primary market's currency can be switched to | Pick from the list; a country with another currency is out of scope here — tell the user, don't change the shop currency on your own |
 | `update-primary-country` 406 `… would be automatically deleted …` | The new country is the only country of another market; switching deletes that market | Restate which market gets deleted, get explicit consent, then resend with `"confirm":true` |
 | After switching, the old primary country sells nowhere | The previous primary country is not moved into any market | Say so before writing; if the user still sells there, add it to a market with `markets create` / `update` |
-| `metafields-definition get` 404s with id in path | Its `id` is a **query** param, not a path segment | `shop metafields-definition get --params '{"id":123456}'` |
+| `metafields-definition get` 404s with id in path | Its `id` is a **query** param, not a path segment | `shop metafields-definition get --metafield-definition-id 123456` |
 
 ## Recipes
 
@@ -183,14 +182,14 @@ shop info get --jq '{domain: .data.domain, currency: .data.currency}'
 
 # 2. Change the customer-service email (two steps; send only the field to change)
 SHOP_ID=$(shop info get --jq '.data.id')
-shop info update --params "{\"shop_id\":\"$SHOP_ID\"}" --data '{"shop":{"customer_email":"support@brand.com"}}'
+shop info update --shop-id "$SHOP_ID" --data '{"shop":{"customer_email":"support@brand.com"}}'
 
 # 2b. Read the current settings, then turn on wholesale with a mixed minimum of 10
-shop info get --params '{"fields":["id","wholesale","order_number"]}'
-shop info update --params "{\"shop_id\":\"$SHOP_ID\"}" --data '{"shop":{"wholesale":{"enabled":true,"mixed_enabled":true,"mixed_min_quantity":10}}}'
+shop info get --fields id,wholesale,order_number
+shop info update --shop-id "$SHOP_ID" --data '{"shop":{"wholesale":{"enabled":true,"mixed_enabled":true,"mixed_min_quantity":10}}}'
 
 # 2c. Turn on customer privacy (GDPR + CCPA together) and move the shop to Tokyo time (IANA name or code +0900)
-shop info update --params "{\"shop_id\":\"$SHOP_ID\"}" --data '{"shop":{"timezone":"Asia/Tokyo","customer_privacy":{"enabled":true}}}'
+shop info update --shop-id "$SHOP_ID" --data '{"shop":{"timezone":"Asia/Tokyo","customer_privacy":{"enabled":true}}}'
 
 # 2d. Turn off review notifications, keep the other switches
 shop notifications update --data '{"notifications":{"review_enabled":false}}'
@@ -214,20 +213,20 @@ shop redirects create --data '{"redirect":{"from_url":"/old-sale","redirect_url"
 # 8. Shop-level metafield (no definition_id needed at shop level)
 shop metafields-shop create --data '{"namespace":"global","key":"support_phone","type":"string","value":"400-800-1234"}'
 
-# 9. Product-level metafield (owner in --params, definition_id REQUIRED in --data)
-shop metafields-resource create --params '{"owner_resource":"product","owner_id":"66880"}' \
+# 9. Product-level metafield (owner as flags, definition_id REQUIRED in --data)
+shop metafields-resource create --owner-resource product --owner-id 66880 \
   --data '{"definition_id":"D8899","namespace":"specs","key":"material","type":"single_line_text_field","value":"cotton"}'
 
 # 10. Launch Japanese and publish it to the Japan market
 shop languages supported --jq '.data.languages'   # find the exact IETF code
 shop languages add --data '{"codes":["ja-JP"]}'
-shop languages enable --params '{"language_code":"ja-JP"}'
+shop languages enable --language-code ja-JP
 MARKET_ID=$(shop markets list --jq '.data.markets[] | select(.name=="Japan") | .id')
-shop languages publish --params '{"language_code":"ja-JP"}' --data "{\"market_ids\":[\"$MARKET_ID\"]}"
+shop languages publish --language-code ja-JP --data "{\"market_ids\":[\"$MARKET_ID\"]}"
 
 # 11. Rename a custom menu without touching its items (no children = items kept)
 shop menu list --jq '[.data.menus[] | {id, title, category}]'   # category 3 = custom
-shop menu update --params '{"id":"<menu-id>"}' --data '{"title":"Footer links"}'
+shop menu update --menu-id <menu-id> --data '{"title":"Footer links"}'
 
 # 12. Switch the primary market to France (same currency only; 406 = another market would be deleted)
 shop markets list-primary-country --jq '.data.countries[] | {country_code, market_name, is_primary}'
@@ -240,7 +239,7 @@ shop markets update-primary-country --data '{"country_code":"FR"}'
 - [references/settings.md](references/settings.md) — password protection / anti-spider / wholesale / order number / customer privacy / timezone / merchant notifications: fields, enums, partial-write errors
 - [references/analytics.md](references/analytics.md) — 7 POST reports + the channel-options lookup, indicators/dimensions, sort enums, timestamp rules
 - [references/metafields.md](references/metafields.md) — definitions vs resource vs shop metafields, owner_resource enum, type enums
-- [references/blogs-articles.md](references/blogs-articles.md) — blogs (containers) vs articles (posts); blog title key is capital `Title`
+- [references/blogs-articles.md](references/blogs-articles.md) — blogs (containers) vs articles (posts)
 - [references/pages-redirects.md](references/pages-redirects.md) — custom pages CRUD/batch, redirects & the undocumented status enum
 - [references/markets.md](references/markets.md) — market lifecycle, country occupation/confirm, primary market country, price/tax/domain/language
 - [references/languages.md](references/languages.md) — add → enable → publish flow, full-replacement semantics
