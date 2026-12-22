@@ -58,6 +58,9 @@ type DeployedExt struct {
 	Version     string `json:"version"`
 	VersionID   string `json:"version_id"`
 	ResourceURL string `json:"resource_url"`
+	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
+	// recorded with the app version alongside resource_url. Empty for others.
+	ServerResourceURL string `json:"server_resource_url,omitempty"`
 	// InputQuery is a function extension's declared metafield reads (input_query
 	// JSON string); carried into the deploy payload. Empty for others.
 	InputQuery string `json:"input_query,omitempty"`
@@ -91,7 +94,7 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 			ExtensionID: d.ExtensionID, ExtensionName: d.Name,
 			ExtensionType: d.Type, ExtensionVersion: d.Version,
 			ExtensionVersionID: flexStr(d.VersionID), ResourceURL: d.ResourceURL,
-			InputQuery: d.InputQuery,
+			ServerResourceURL: d.ServerResourceURL, InputQuery: d.InputQuery,
 		})
 	}
 	appPayload := map[string]any{"version": appVersion, "extensions": exts}
@@ -134,6 +137,15 @@ func resolveExtensions(ctx context.Context, deps DeployDeps) (pairs []Pair, ok b
 	items := make([]ResolveItem, 0, len(deps.Locals))
 	for _, l := range deps.Locals {
 		items = append(items, ResolveItem{Type: l.Type, Handle: l.Name, LocalID: l.ExtensionID})
+	}
+	if hasPostPurchase(deps.Locals) {
+		// extensions/resolve does not take checkout_post_purchase yet (it
+		// answers 400), so an app with one keeps the extension_versions + Diff
+		// path, as on a Dashboard without resolve.
+		if formatErr != nil && deps.Warn != nil {
+			fmt.Fprintf(deps.Warn, "warning: %s; newer servers reject these names, rename them before upgrading\n", formatErr.Detail.Message)
+		}
+		return nil, false, nil
 	}
 	resStep := deps.Progress.Begin("Resolving extensions")
 	res, err := deps.Dashboard.ResolveExtensions(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, deps.IsDev, items)
@@ -239,6 +251,27 @@ func warnStoreSwitch(w io.Writer, r ResolvedExt, origin string) {
 		fmt.Fprintf(w, "notice: function extension %q was first developed on store %s; that store keeps running its last dev version\n",
 			r.Handle, origin)
 	}
+}
+
+// buildAndUploadShouldRedirect builds a checkout_post_purchase extension's
+// server entry and uploads it, returning its URL.
+func buildAndUploadShouldRedirect(ctx context.Context, deps DeployDeps, up *ossupload.Uploader, l LocalExt) (string, *output.ExitError) {
+	srv := shouldRedirectBuild(l)
+	bld := deps.Progress.Begin("Building " + l.Name + " server entry")
+	artifact, ex := deps.BuildArtifact(ctx, srv)
+	if ex != nil {
+		bld.Fail()
+		return "", ex
+	}
+	bld.Done()
+	upl := deps.Progress.Begin("Uploading " + l.Name + " server entry")
+	url, ex := up.Upload(ctx, artifact)
+	if ex != nil {
+		upl.Fail()
+		return "", ex
+	}
+	upl.Done()
+	return url, nil
 }
 
 func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
@@ -401,9 +434,14 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		// extension.json is deploy input for checkout (extends_fields below);
 		// read it before the slow build/upload legs so a bad file fails fast.
 		var coCfg map[string]any
-		if p.Local.Type == "checkout" {
+		if isCheckoutType(p.Local.Type) {
 			var cfgErr *output.ExitError
-			if coCfg, cfgErr = loadCheckoutExtJSON(deps.ProjectRoot, p.Local.Dir); cfgErr != nil {
+			if p.Local.Type == TypePostPurchase {
+				coCfg, cfgErr = postPurchaseConfig(deps.ProjectRoot, p.Local.Dir)
+			} else {
+				coCfg, cfgErr = loadCheckoutExtJSON(deps.ProjectRoot, p.Local.Dir)
+			}
+			if cfgErr != nil {
 				return nil, "", wrapExtErr(p.Local, cfgErr)
 			}
 		}
@@ -430,9 +468,16 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		}
 		upl.Done()
 
+		serverURL := ""
+		if p.Local.Type == TypePostPurchase {
+			if serverURL, uErr = buildAndUploadShouldRedirect(ctx, deps, up, p.Local); uErr != nil {
+				return nil, "", wrapExtErr(p.Local, uErr)
+			}
+		}
+
 		ups := deps.Progress.Begin("Upserting " + p.Local.Name)
 		switch p.Local.Type {
-		case "checkout":
+		case "checkout", TypePostPurchase:
 			// Base payload is v1's app-module shape {name, version, resource_url}
 			// (+extension_id on commit). When extension.json exists it also rides
 			// as extends_fields (same as `checkout push`), carrying
@@ -452,6 +497,12 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 				"version":      coVersion,
 				"name":         p.Local.Name,
 			}
+			if p.Local.Type == TypePostPurchase {
+				// The platform picks the provider app, and its secret for signing,
+				// by the app's client_id; the server bundle rides alongside.
+				inner["app_id"] = deps.ClientID
+				inner[serverResourceField] = serverURL
+			}
 			if jErr := mergeCheckoutExtJSON(inner, coCfg, coVersion, commitID); jErr != nil {
 				ups.Fail()
 				return nil, "", wrapExtErr(p.Local, jErr)
@@ -459,11 +510,12 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			gotID, verID, cErr := upsertCheckout(ctx, deps.Store, inner, commitID)
 			if cErr != nil {
 				ups.Fail()
-				return nil, "", wrapExtErr(p.Local, cErr)
+				return nil, "", wrapExtErr(p.Local, postPurchaseUpsertErr(p.Local, cErr))
 			}
 			deployed = append(deployed, DeployedExt{
-				ExtensionID: gotID, Name: p.Local.Name, Type: "checkout",
+				ExtensionID: gotID, Name: p.Local.Name, Type: p.Local.Type,
 				Version: coVersion, VersionID: verID, ResourceURL: resourceURL,
+				ServerResourceURL: serverURL,
 			})
 		case "theme":
 			// extID + the generated version drive upsertTheme's update path; an add
@@ -539,7 +591,9 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			}
 			// Keep extension.json's id in sync too — `checkout push` reads only
 			// that file and would re-create the extension on a stale/empty id.
-			if coCfg != nil && strField(coCfg, "extensionId") != got {
+			// A checkout_post_purchase coCfg carries platform fields the CLI adds;
+			// its extension.json is not a `checkout push` input, so leave it as is.
+			if coCfg != nil && p.Local.Type == "checkout" && strField(coCfg, "extensionId") != got {
 				if wErr := writeBackExtensionJSONID(deps.ProjectRoot, p.Local.Dir, got, coCfg); wErr != nil {
 					return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but writing back extension.json failed: %v", wErr))
 				}

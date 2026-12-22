@@ -476,7 +476,7 @@ func TestPreviewStoreID(t *testing.T) {
 			f := &cmdutil.Factory{Config: core.CliConfig{CurrentProfile: "demo", Profiles: []core.ProfileConfig{tc.profile}},
 				ConfigPath: filepath.Join(t.TempDir(), "config.json")}
 			var warn bytes.Buffer
-			if got := previewStoreID(context.Background(), f, &warn); got != tc.want {
+			if got := previewStoreID(context.Background(), f, nil, &warn); got != tc.want {
 				t.Fatalf("store id = %q, want %q", got, tc.want)
 			}
 			if !strings.Contains(warn.String(), tc.wantWarn) || tc.wantWarn == "" && warn.Len() > 0 {

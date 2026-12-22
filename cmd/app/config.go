@@ -57,7 +57,7 @@ func newCmdConfigUse(f *cmdutil.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}
@@ -227,7 +227,7 @@ mode first creates a new app in the backend, then writes its config. Afterwards 
 			if err != nil {
 				return err
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}
@@ -394,7 +394,7 @@ rather than the local file.`,
 			if err != nil {
 				return err
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}

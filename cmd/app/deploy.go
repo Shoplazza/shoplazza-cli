@@ -22,8 +22,9 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 		Use:   "deploy",
 		Short: "Build and deploy extensions",
 		Long: `Build the project's extensions, register them as a new app version and
-release it to every store that installed the app. With --no-release the
-version is only registered; release it later with 'shoplazza app release'.
+release it to every store that installed the app. It deploys from your current
+store (pick another store with --profile). With --no-release the version is
+only registered; release it later with 'shoplazza app release'.
 
 Exit code: 0 when the release succeeded or is still processing stores
 (see 'app release status'); non-zero when any extension failed.`,
@@ -50,7 +51,15 @@ Exit code: 0 when the release succeeded or is still processing stores
 				return ex
 			}
 
-			d, err := dashboardClient(ctx, f)
+			// The target store: --profile, SHOPLAZZA_CLI_PROFILE or the current
+			// profile. The human-only confirmation comes once the extensions are
+			// scanned (below), so a release can list what goes online and offline.
+			targetStore, err := appTargetStore(f, cmd)
+			if err != nil {
+				return err
+			}
+
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}
@@ -60,10 +69,6 @@ Exit code: 0 when the release succeeded or is still processing stores
 				return ex
 			}
 
-			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
-			if err != nil {
-				return err
-			}
 			store, err := storeClient(ctx, f, targetStore)
 			if err != nil {
 				return err
@@ -107,12 +112,12 @@ Exit code: 0 when the release succeeded or is still processing stores
 			// A release lists the extensions going online and offline first.
 			if noRelease {
 				if err := cmdutil.ConfirmDestructive(f,
-					"Register a new version of this app without releasing it? Installed stores keep the current version."); err != nil {
+					"Register a new version of this app from "+targetStore+" without releasing it? Installed stores keep the current version."); err != nil {
 					return err
 				}
 			} else if err := confirmRelease(ctx, f, cmd.ErrOrStderr(), releaseTarget{d: d, pid: pid, cid: cid, storeID: storeID},
 				func([]app.Extension) ([]app.Extension, error) { return localsAsExtensions(locals), nil },
-				"Deploy and release a new version of this app to every store that installed it?"); err != nil {
+				"Deploy and release a new version of this app from "+targetStore+" to every store that installed it?"); err != nil {
 				return err
 			}
 

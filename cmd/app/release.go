@@ -38,7 +38,7 @@ func resolveReleaseTarget(cmd *cobra.Command, f *cmdutil.Factory, path string) (
 	if ex != nil {
 		return releaseTarget{}, ex
 	}
-	d, err := dashboardClient(ctx, f)
+	d, err := dashboardClient(ctx, f, cmd)
 	if err != nil {
 		return releaseTarget{}, err
 	}
@@ -84,7 +84,7 @@ Exit code: 0 when the release succeeded or is still processing stores
 			ctx := cmd.Context()
 			if cmdutil.Interactive(f) {
 				// Only the preview needs the store: extensions/resolve requires it.
-				t.storeID = previewStoreID(ctx, f, cmd.ErrOrStderr())
+				t.storeID = previewStoreID(ctx, f, cmd, cmd.ErrOrStderr())
 			}
 			target := func([]app.Extension) ([]app.Extension, error) {
 				resp, err := t.d.GetExtensionVersions(ctx, t.pid, t.cid, map[string]any{"app_version": version})
@@ -212,10 +212,11 @@ func printReleaseResult(rel *app.Release, w, errW io.Writer, format string) erro
 	return output.PrintAPISuccess(w, map[string]any{"release": rel}, format, "")
 }
 
-// previewStoreID resolves the current store's id the way deploy does. It only
-// feeds the release preview, so a failure is a warning, not a stop.
-func previewStoreID(ctx context.Context, f *cmdutil.Factory, warn io.Writer) string {
-	targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+// previewStoreID resolves the target store's id the way deploy does (--profile,
+// SHOPLAZZA_CLI_PROFILE or the current profile; cmd may be nil). It only feeds
+// the release preview, so a failure is a warning, not a stop.
+func previewStoreID(ctx context.Context, f *cmdutil.Factory, cmd *cobra.Command, warn io.Writer) string {
+	targetStore, err := appTargetStore(f, cmd)
 	if err == nil {
 		var id string
 		if id, err = resolveStoreID(ctx, f, targetStore); err == nil {

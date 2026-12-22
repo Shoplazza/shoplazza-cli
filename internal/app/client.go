@@ -129,6 +129,51 @@ func (d *Dashboard) ExtensionDev(ctx context.Context, partnerID, clientID, store
 	return out, d.c.PostJSON(ctx, p, deployBody(appPayload, storeID), &out)
 }
 
+// Results of `app dev clean`, one per extension.
+const (
+	DevCleanRemoved  = "removed"  // taken off the store
+	DevCleanRestored = "restored" // the store has a release installed; back to that release
+	DevCleanSkipped  = "skipped"  // nothing on this store to clean
+	DevCleanFailed   = "failed"
+)
+
+// DevCleanResp is what POST .../dev/clean returns.
+type DevCleanResp struct {
+	// Installed reports whether the store has a released version of the app
+	// installed; extensions in that release go back to it.
+	Installed  bool                `json:"installed"`
+	Extensions []DevCleanExtension `json:"extensions"`
+}
+
+type DevCleanExtension struct {
+	ExtensionID   string `json:"extension_id"`
+	ExtensionName string `json:"extension_name"`
+	ExtensionType string `json:"extension_type"`
+	Result        string `json:"result"`
+	Message       string `json:"message,omitempty"`
+}
+
+// Failed lists the extensions the backend could not clean.
+func (r DevCleanResp) Failed() []DevCleanExtension {
+	var out []DevCleanExtension
+	for _, e := range r.Extensions {
+		if e.Result == DevCleanFailed {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// DevClean undoes what `app dev` put on the store: the dev versions of the
+// app's extensions. It does not uninstall the app.
+func (d *Dashboard) DevClean(ctx context.Context, partnerID, clientID, storeID string) (DevCleanResp, error) {
+	var out DevCleanResp
+	p := fmt.Sprintf("%s/partners/%s/apps/%s/dev/clean", base, partnerID, clientID)
+	body := deployBody(nil, storeID)
+	delete(body, "app")
+	return out, d.c.PostJSON(ctx, p, body, &out)
+}
+
 // DeployOptions are the /deploy switches beyond the app payload.
 type DeployOptions struct {
 	// NoRelease registers the version without releasing it to stores.

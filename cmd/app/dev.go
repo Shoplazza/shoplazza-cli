@@ -40,7 +40,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run the app in development mode",
-		Long:  "Run the app locally against your current store, opening a public tunnel and serving the OAuth install flow until you stop it.",
+		Long:  "Run the app locally against your current store (pick another store with --profile), opening a public tunnel and serving the OAuth install flow until you stop it.",
 		Example: `  # Start the dev server from the project root
   shoplazza app dev
 
@@ -63,7 +63,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			d, err := dashboardClient(ctx, f)
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}
@@ -73,7 +73,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
+			targetStore, err := appTargetStore(f, cmd)
 			if err != nil {
 				return err
 			}
@@ -225,6 +225,9 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if err := output.PrintAPISuccess(cmd.OutOrStdout(), res, cmdutil.GetFormat(cmd), ""); err != nil {
 				return err
 			}
+			if res.Warning != "" {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", res.Warning)
+			}
 			// The URLs must be registered before the install link can complete OAuth.
 			fmt.Fprint(cmd.ErrOrStderr(), devNextSteps(res, p.Root, writtenConfig))
 			fmt.Fprintf(cmd.ErrOrStderr(), "\nDev server running on port %d. Press Ctrl+C to stop.\n", port)
@@ -247,6 +250,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 		"Your personal ngrok authtoken (get it at https://dashboard.ngrok.com/get-started/your-authtoken). "+
 			"Saved to <project>/.env as NGROK_AUTHTOKEN and reused on later runs, so you only pass it once. "+
 			"Used ONLY as a fallback when the primary cloudflared tunnel can't start.")
+	cmd.AddCommand(newCmdDevClean(f))
 	return cmd
 }
 

@@ -113,7 +113,7 @@ func newCmdInfo(f *cmdutil.Factory) *cobra.Command {
 					return err
 				}
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}

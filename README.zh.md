@@ -149,14 +149,16 @@ CLI 覆盖完整的 App 生命周期：创建、配置、开发和部署。
 # 1. 创建新 App 项目（在当前目录下创建子目录；账户属于多个 partner 时加 --partner <id>）
 shoplazza app init --name "My App"
 
-# 2. 添加扩展（theme / checkout / function）
+# 2. 添加扩展（theme / checkout / function / checkout_post_purchase）
 cd my-app
 shoplazza app extension create --type checkout --name my-checkout
 shoplazza app extension create --type theme --name my-theme --theme-type basic
 shoplazza app extension create --type function --name my-fn
+shoplazza app extension create --type checkout_post_purchase --name upsell   # 付款后、感谢页前的购后页；每个 App 一个
 
 # 3. 本地开发（自动隧道；改动后重跑 app dev 生效）— 店铺由当前活跃的 App 配置决定
 shoplazza app dev
+shoplazza app dev clean    # 撤销 app dev 对店铺的改动：撤下开发版扩展（不卸载应用）
 
 # 4. 部署所有扩展（构建、登记并发布新版本）
 shoplazza app deploy

@@ -276,3 +276,36 @@ func TestDashboard_GenerateVersion_Query(t *testing.T) {
 		})
 	}
 }
+
+func TestDashboard_DevClean(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/cli/v2/partners/p1/apps/cid_1/dev/clean" {
+			t.Fatalf("%s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{
+			"installed": true,
+			"extensions": []map[string]any{
+				{"extension_id": "e1", "extension_name": "upsell", "extension_type": "checkout_post_purchase", "result": "removed"},
+				{"extension_id": "e2", "extension_name": "bundle", "extension_type": "function", "result": "failed", "message": "down"},
+			},
+		}})
+	}))
+	defer srv.Close()
+
+	out, err := NewDashboard(client.New(srv.URL), "ptok").DevClean(context.Background(), "p1", "cid_1", "42")
+	if err != nil {
+		t.Fatalf("DevClean: %v", err)
+	}
+	// store_id goes as a JSON number and nothing else is sent.
+	if len(gotBody) != 1 || gotBody["store_id"] != float64(42) {
+		t.Errorf("body = %v, want only store_id 42", gotBody)
+	}
+	if !out.Installed || len(out.Extensions) != 2 {
+		t.Fatalf("resp = %+v", out)
+	}
+	if f := out.Failed(); len(f) != 1 || f[0].ExtensionName != "bundle" {
+		t.Errorf("Failed() = %+v, want only bundle", f)
+	}
+}
