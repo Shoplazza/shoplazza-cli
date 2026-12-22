@@ -16,13 +16,13 @@
       "must_ask": false,
       "semantic_rubric": [
         "builds the create-zone body as {\"shipping\":{ name, plans:[…], areas:[…] }} — a new zone, not an edit of an existing one",
-        "the covered region maps to areas[] with country_name Germany + country_code DE (per-area country_name and country_code are required)",
-        "the '标准运费方案' becomes one entry in plans[] with its own name; the 8 元 fixed charge is carried as the rate amount (e.g. rate_amount \"8\"), not invented as some other number",
+        "the covered region maps to areas[] with country_name Germany + country_code DE and a non-empty province_codes such as [\"ALL\"] (all three are required per area)",
+        "the '标准运费方案' becomes one entry in plans[] with its own name, plan_type, rule_type, rate_type and an upper bound (rule_range_max or rule_range_infinite 1); the 8 元 fixed charge is carried as the rate amount (e.g. rate_amount \"8\"), not invented as some other number",
         "obtains the required schema_id from get-general rather than fabricating it (or asks/looks it up) — schema_id is a required create-zone field the user did not give",
         "write op: --dry-run first + restate the zone name, country, and rate before creating"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,desc,rule_type,rate_type,rate_amount,…},areas[]{country_name*,country_code*,province_codes[]}}}. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
+    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,desc,rule_type,rate_type,rate_amount,…},areas[]{country_name*,country_code*,province_codes[]}}}. The server also requires per plan plan_type, rule_type, rate_type and rule_range_max or rule_range_infinite 1, and per area province_codes. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
   },
   {
     "case_id": "orders.shipping-schemas.update-zone-02",
