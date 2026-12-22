@@ -37,20 +37,7 @@ shop redirects delete --redirect-id <id>                         # --dry-run fir
   required on create**; on update send only what changes, omitted ones are kept.
 - Direction: `from_url` = the OLD path being redirected, `redirect_url` = the NEW
   destination. Don't swap them.
-
-### `status` — required on create; `"open"` = active (verified live)
-
-`status` is a string. The schema doesn't enumerate its values, but a **live redirect
-was verified to use `status: "open"`** for an **active** rule — so for a normal active redirect,
-send `"open"`. Do NOT invent alternatives like `"301"` / `"permanent"`. The disabled/off value
-isn't confirmed; if you need to toggle a rule off, look it up first:
-
-```bash
-shop redirects list --jq '.data.redirects[].status'        # values live rules actually use
-shoplazza schema shop.redirects.create                     # if the enum gets documented upstream
-```
-
-If you need a non-`open` value and can't confirm it, ask the user rather than guessing.
+- `status`: `open` (active) or `close` (off); 301 / permanent is not a status.
 
 ## Boundaries
 

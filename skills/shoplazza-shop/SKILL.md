@@ -65,7 +65,7 @@ Intent → command, highest-fit tier first. Authoritative flags/params live in
 | 新建菜单 / create a custom menu | `shop menu create --data '{"title":"…","children":[…]}'` (custom menus only) |
 | 改菜单名 / 改菜单项 / edit a menu | `shop menu update --menu-id <menu-id> --data '{"title":"…"}'` — sending `children` **replaces the whole item tree** (see Gotchas) |
 | 删菜单 / delete a custom menu | `shop menu delete --menu-id <menu-id>` (built-in `header` / `footer` can't be deleted) |
-| **URL redirect** — 301 / 跳转 | `shop redirects create --data '{"redirect":{"from_url":"…","redirect_url":"…","status":"…"}}'` (`status` required — see Gotchas) |
+| **URL redirect** — 301 / 跳转 | `shop redirects create --data '{"redirect":{"from_url":"…","redirect_url":"…","status":"open"}}'` (`status`: `open` / `close`) |
 | **Markets** — 建市场 / 发布到某国 | `shop markets create --data '{"name":"…","countries":["JP"]}'` → [references/markets.md](references/markets.md) |
 | 主市场国家 / 换主要市场的国家 — switch the primary market's country | `shop markets list-primary-country` (the only switchable countries) → `shop markets update-primary-country --data '{"country_code":"CA"}'` — not `info update` `country_code` (that's the store address) |
 | **Languages** — 开通语言 / 多语言 | `shop languages supported` → `add` → `enable` → `publish` → [references/languages.md](references/languages.md) |
@@ -81,7 +81,7 @@ about defaulted/optional fields.
 |---|---|---|
 | `+upload-file` | a **public** URL, or where the local file is (never invent either) | — |
 | `pages create` | `title` | `url`, `meta_*`, `independent_seo` — omit; never fabricate SEO fields |
-| `redirects create` | `from_url`, `redirect_url`; `status` value if the wording doesn't settle it (enum not in schema — see Gotchas) | — |
+| `redirects create` | `from_url`, `redirect_url` | `status`: `open` |
 | `metafields-shop create` | `namespace`, `key`, `type`, `value` | `description`, `definition_id` (optional here) |
 | `metafields-resource create` | `owner_resource`+`owner_id`, `definition_id`, `namespace`, `key`, `value` | `description`; `type` — resolve from the definition (`metafields-definition get`) before asking |
 | `markets create` | `name`, `countries` | `confirm` — **never silently pass `true`** (it deletes occupied markets) |
@@ -163,7 +163,6 @@ shoplazza-common).
 | 400 `… value is required` on `notifications update` | The switches must sit under the `notifications` wrapper | `--data '{"notifications":{"order_enabled":true}}'` |
 | Asked to upload a **local** file | `+upload-file` takes only http(s) URLs; the API fetches each one | Base64 it into a `data:` URI and send `shop files upload --data @body.json` (`{"original_source_list":["data:image/png;base64,…"]}`), then check `shop files task` |
 | Upload "done" but file missing | Upload is an **async task** — POST returns a `task_id`; the shortcut auto-fetches the task once | Re-check with `shop files task --task-id …` until `status`/`success_list` settle |
-| What values can `redirects` `status` take? | `status` is **required** but the schema documents no enum — **do not invent one** | Check `schema shop.redirects.create`, inspect existing rules (`shop redirects list --jq '.data.redirects[].status'`) or the OpenAPI docs; ask the user if still ambiguous |
 | `metafields-resource create` rejected, `metafields-shop create` fine | Asymmetry: resource-level **requires `definition_id`**; shop-level doesn't (optional). Type enums differ too (shop: `JSON`/`string`; resource: `single_line_text_field`, `integer`, …) | See [references/metafields.md](references/metafields.md) |
 | Language published but market relations vanished | `languages publish` is a **full replacement** — `market_ids: []` removes ALL relations | Always send the complete target list |
 | Added a language, storefront unchanged | Newly added languages are **disabled by default**; unsupported codes are **silently dropped** | `languages enable` after `add`; verify codes via `languages supported` |
@@ -206,9 +205,8 @@ shop +upload-file --source-url https://example.com/banner.png
 # 6. Create an "About Us" custom page
 shop pages create --data '{"page":{"title":"关于我们","content":"我们是一家来自杭州的 DTC 品牌"}}'
 
-# 7. Permanent URL redirect (status REQUIRED — pin the value via schema/existing rules first)
-shop redirects list --jq '.data.redirects[].status'   # see what values live rules use
-shop redirects create --data '{"redirect":{"from_url":"/old-sale","redirect_url":"/new-sale","status":"<verified-value>"}}'
+# 7. Permanent URL redirect
+shop redirects create --data '{"redirect":{"from_url":"/old-sale","redirect_url":"/new-sale","status":"open"}}'
 
 # 8. Shop-level metafield (no definition_id needed at shop level)
 shop metafields-shop create --data '{"namespace":"global","key":"support_phone","type":"string","value":"400-800-1234"}'
@@ -240,7 +238,7 @@ shop markets update-primary-country --data '{"country_code":"FR"}'
 - [references/analytics.md](references/analytics.md) — 7 POST reports + the channel-options lookup, indicators/dimensions, sort enums, timestamp rules
 - [references/metafields.md](references/metafields.md) — definitions vs resource vs shop metafields, owner_resource enum, type enums
 - [references/blogs-articles.md](references/blogs-articles.md) — blogs (containers) vs articles (posts)
-- [references/pages-redirects.md](references/pages-redirects.md) — custom pages CRUD/batch, redirects & the undocumented status enum
+- [references/pages-redirects.md](references/pages-redirects.md) — custom pages CRUD/batch, redirects
 - [references/markets.md](references/markets.md) — market lifecycle, country occupation/confirm, primary market country, price/tax/domain/language
 - [references/languages.md](references/languages.md) — add → enable → publish flow, full-replacement semantics
 - [references/carrier-services.md](references/carrier-services.md) — rate-quoting carrier registration
