@@ -15,7 +15,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 - **为 Agent 原生设计** — 结构化 JSON 输出开箱即用，AI Agent 无需额外适配即可操作 Shoplazza 店铺
 - **内置 Agent Skills** — 一个插件或一条命令即可安装 [skills](#ai-agent-插件与-skills)，让 AI Agent 掌握本 CLI 的命令体系、安全规则与各业务域的易错点
 - **电商全域覆盖** — 商品、折扣、订单、客户完整 CRUD，30+ 快捷命令覆盖高频操作
-- **完整开发者工作流** — App 创建、扩展脚手架（checkout / theme / function）、经自动隧道的本地开发服务器、一键部署；主题 init、实时热重载、多环境与打包
+- **完整开发者工作流** — App 创建、扩展脚手架（checkout / checkout_post_purchase / theme / function）、经自动隧道的本地开发服务器、一键部署；主题 init、实时热重载、多环境与打包
 - **安全可控** — 凭证本地加密存储、店铺 Token 自动刷新、`--dry-run` 预览请求，破坏性命令执行前需确认
 - **按需交互** — 缺少必填参数时直接提问，id 类参数弹出模糊搜索选择器；脚本和 Agent 不会遇到任何提问
 - **三层调用架构** — 快捷命令（人机友好）→ API 命令（OpenAPI 同步）→ 通用调用（全 API 覆盖）
@@ -33,7 +33,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 | 💳 计费 | 应用收费：一次性、订阅、按量 |
 | 🔔 Webhook | Webhook 订阅 CRUD |
 | 🎨 主题 | 本地开发循环（实时热重载、多环境切换）；店铺主题管理（主题市场、发布、文件、版本）；页面、卡片与 AI 卡片编辑 |
-| 🧩 应用 | 完整生命周期：init → extension create → dev → deploy；扩展类型：checkout、theme、function |
+| 🧩 应用 | 完整生命周期：init → extension create → dev → deploy；扩展类型：checkout、checkout_post_purchase、theme、function |
 | 🧱 扩展 | 独立的 `checkout-extension` 与 `theme-extension` 项目：脚手架、本地开发 / 预览、发版、部署 / 发布 |
 | 📚 文档 | 检索和阅读 shoplazza.dev 开发者文档（指南、各版本接口文档、changelog），无需登录 |
 

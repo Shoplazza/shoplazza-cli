@@ -15,7 +15,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 - **Agent-Native Design** — Structured JSON output out of the box; AI Agents can operate Shoplazza stores with zero extra setup
 - **Agent Skills Included** — One plugin or one command installs [skills](#ai-agent-plugin--skills) that teach AI agents this CLI's commands, safety rules, and per-domain gotchas
 - **E-Commerce Focused** — Products, Discounts, Orders, Customers with full CRUD and 30+ shortcut commands for high-frequency operations
-- **Full Developer Workflow** — App creation, extension scaffolding (checkout / theme / function), local dev server over an auto tunnel, one-command deploy; plus theme init, live reload, multi-environment, and packaging
+- **Full Developer Workflow** — App creation, extension scaffolding (checkout / checkout_post_purchase / theme / function), local dev server over an auto tunnel, one-command deploy; plus theme init, live reload, multi-environment, and packaging
 - **Secure & Controllable** — Encrypted local credential storage, automatic store-token refresh, `--dry-run` previews, and a confirmation prompt before destructive commands
 - **Interactive When You Need It** — Missing required flags are prompted for and id flags open a fuzzy picker; scripts and agents never see a prompt
 - **Three-Layer Architecture** — Shortcuts (human & AI friendly) → API Commands (OpenAPI-synced) → Raw API (full coverage)
@@ -33,7 +33,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 | 💳 Billing | Application charges: one-time, recurring, usage-based |
 | 🔔 Webhooks | Webhook subscription CRUD |
 | 🎨 Themes | Local dev loop with live reload and multi-environment targeting; store themes (market, publish, files, versions); page, card & AI block editing |
-| 🧩 App | Full lifecycle: init → extension create → dev → deploy; extensions: checkout, theme, function |
+| 🧩 App | Full lifecycle: init → extension create → dev → deploy; extensions: checkout, checkout_post_purchase, theme, function |
 | 🧱 Extensions | Standalone `checkout-extension` and `theme-extension` projects: scaffold, dev / serve, version, deploy / release |
 | 📚 Docs | Search and read the shoplazza.dev developer docs (guides, API reference for every version, changelog); no login |
 

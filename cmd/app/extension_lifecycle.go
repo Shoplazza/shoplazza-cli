@@ -32,7 +32,7 @@ const (
 )
 
 // extensionTypes are the extension types the lifecycle endpoints accept.
-var extensionTypes = []string{"checkout", "theme", "function"}
+var extensionTypes = []string{"checkout", app.TypePostPurchase, "theme", "function"}
 
 // lifecycleTarget is one extension the lifecycle commands act on.
 type lifecycleTarget struct {
@@ -69,11 +69,11 @@ func resolveLifecycleTarget(locals []app.LocalExt, name, typ string) (lifecycleT
 	case len(matches) == 0:
 		return lifecycleTarget{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			fmt.Sprintf("no local extension named %q", name),
-			"pass --type checkout|theme|function for an extension that is not in extensions/").WithParam("type")
+			"pass --type "+strings.Join(extensionTypes, "|")+" for an extension that is not in extensions/").WithParam("type")
 	default:
 		return lifecycleTarget{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			fmt.Sprintf("several local extensions are named %q", name),
-			"pass --type checkout|theme|function to pick one").WithParam("type")
+			"pass --type "+strings.Join(extensionTypes, "|")+" to pick one").WithParam("type")
 	}
 }
 
@@ -248,7 +248,7 @@ Non-interactive callers must pass --yes.`,
 
 func addLifecycleFlags(cmd *cobra.Command, name, typ, path *string, yes *bool) {
 	cmd.Flags().StringVar(name, "name", "", "Extension name (the name in its shoplazza.extension.toml)")
-	cmd.Flags().StringVar(typ, "type", "", "Extension type: checkout, theme or function (needed when it is not in extensions/)")
+	cmd.Flags().StringVar(typ, "type", "", "Extension type: checkout, checkout_post_purchase, theme or function (needed when it is not in extensions/)")
 	cmd.Flags().BoolVar(yes, "yes", false, "Confirm without prompting (required when non-interactive)")
 	cmd.Flags().StringVar(path, "path", ".", "Project root")
 	cmd.Flags().String("config", "", "App config to use (name segment; overrides the active config for this run only, not persisted)")

@@ -35,6 +35,7 @@ func TestResolveLifecycleTarget(t *testing.T) {
 		{Dir: "upsell", Name: "upsell-banner", Type: "checkout"},
 		{Dir: "dup-a", Name: "dup", Type: "theme"},
 		{Dir: "dup-b", Name: "dup", Type: "function"},
+		{Dir: "post", Name: "upsell", Type: "checkout_post_purchase"},
 	}
 	cases := []struct {
 		name, typ string
@@ -50,6 +51,9 @@ func TestResolveLifecycleTarget(t *testing.T) {
 		{name: "dup", typ: "function", wantType: "function", wantDir: "dup-b"},
 		{name: "upsell-banner", typ: "script", wantCode: output.ExitValidation},
 		{name: " ", wantCode: output.ExitValidation},
+		{name: "upsell", wantType: "checkout_post_purchase", wantDir: "post"},
+		{name: "upsell", typ: "checkout_post_purchase", wantType: "checkout_post_purchase", wantDir: "post"},
+		{name: "gone", typ: "checkout_post_purchase", wantType: "checkout_post_purchase"},
 	}
 	for _, c := range cases {
 		got, ex := resolveLifecycleTarget(locals, c.name, c.typ)
