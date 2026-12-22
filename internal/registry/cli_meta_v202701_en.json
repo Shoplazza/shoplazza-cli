@@ -1,6 +1,6 @@
 {
   "version": "v202701",
-  "generated_at": "2026-12-22T06:22:15Z",
+  "generated_at": "2026-12-22T08:26:41Z",
   "modules": [
     {
       "name": "billing",
@@ -1698,7 +1698,7 @@
             "update"
           ],
           "summary": "Update play",
-          "description": "Partially updates a play: only the fields listed in `update_paths` are changed and the rest keep their current values.\nThe linked discount is updated at the same time. The play type, the set of rule types and the customers\nthe play applies to cannot be changed. Use Enable plays and Disable plays to change `enabled`.",
+          "description": "Partially updates a play: only the fields listed in `update_paths` are changed and the rest keep their current values.\nThe linked discount is updated at the same time. The play type and the customers\nthe play applies to cannot be changed. Use Enable plays and Disable plays to change `enabled`.",
           "hidden": false,
           "http": {
             "method": "PATCH",

@@ -15,6 +15,7 @@ All plays commands are spec leaves; there are no shortcuts.
 | Create (enabled on creation) | `marketing plays create --data @play.json` → `.data.id` |
 | Change some fields | `marketing plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
 | Change the tiers | `marketing plays update` with the body built in [Changing the tiers](#changing-the-tiers) |
+| Add, change or turn off its subscription | `marketing plays update` with the body built in [Subscriptions](#subscriptions) |
 | Turn on / off | `marketing plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
 | Delete (with its linked discount, no undo → `--dry-run` first) | `marketing plays batch-delete --data '{"ids":["<play-id>"]}'` |
 
@@ -38,7 +39,7 @@ The writes return `ok: true` even when a play did not change. Before you report 
 | `placement.page_ids` | `[1]` (product detail page; the only page a volume discount supports) |
 | `layout.template_type` | `TT_VD_DEFAULT` |
 | `layout.setting` / `layout.i18n_fields` | JSON **serialized as a string**: the component's texts and style |
-| `rule.typed_rules[]` | exactly one `RT_LINKED_DISCOUNT` (the linked discount) and one `RT_VD_QUOTE` (the tier prices shown on the page); each `rule_value` is a JSON object **serialized as a string** |
+| `rule.typed_rules[]` | exactly one `RT_LINKED_DISCOUNT` (the linked discount) and one `RT_VD_QUOTE` (the tier prices shown on the page), plus one `RT_LINKED_SUBSCRIPTION_PLAN` when buyers can subscribe; each `rule_value` is a JSON object **serialized as a string** |
 | `basic_info.status` (read-only) | `PS_NOT_STARTED` · `PS_ACTIVE` · `PS_INACTIVE` (disabled or ended) |
 
 The schedule and products inside `RT_LINKED_DISCOUNT` must equal `eligibility.time` and
@@ -160,6 +161,9 @@ jq --argjson tiers '[{"qty":1,"percent":10},{"qty":2,"percent":20}]' -f tiers.jq
 marketing plays create --data @play.json --dry-run     # real run once the user agrees
 ```
 
+If buyers should also be able to subscribe, run `subscription.jq` on `play.json` before the
+`create`; see [Subscriptions](#subscriptions).
+
 After creating, ask the user to check the product page. The tiers show only when the theme's product
 page has the volume discount component; the discount applies at checkout either way.
 
@@ -201,9 +205,15 @@ page has the volume discount component; the discount applies at checkout either 
 }
 ```
 
-To copy a play the store already has, use `marketing plays get --play-id <play-id> --jq '.data'`.
-It returns this body, already serialized, plus read-only fields. `create` accepts it as is: it
-ignores the read-only fields and the linked discount's `id`, and creates a new linked discount.
+To copy a play the store already has, start from its `get`. It returns this body, already serialized,
+plus read-only fields. `create` ignores those and the linked discount's `id`, and creates a new linked
+discount. It rejects the option ids of a subscription (`INVALID_OPTION_ID`), so remove them:
+
+```bash
+marketing plays get --play-id <play-id> --jq '.data' \
+  | jq '(.rule.typed_rules[] | select(.rule_type == "RT_LINKED_SUBSCRIPTION_PLAN").rule_value) |= (fromjson | del(.options[].selling_plan_option_id) | tojson)' > play.json
+```
+
 Change the names, schedule and products, in `eligibility` and inside `RT_LINKED_DISCOUNT`, before
 sending it. Always set the schedule in both: the linked discount's may differ from the play's.
 
@@ -230,7 +240,8 @@ marketing plays update --play-id <play-id> \
   marketing plays update --play-id <play-id> \
     --data '{"play":{"eligibility":{"time":{"schedule_mode":"SM_NONE"}},"rule":{"typed_rules":[{"rule_type":"RT_LINKED_DISCOUNT","rule_value":"{\"discount_info\":{\"starts_at\":<now, unix seconds>,\"ends_at\":-1}}"}]}},"update_paths":["eligibility.time","rule.typed_rules"]}'
   ```
-- These cannot be changed: the play type, the set of rule types and the eligible customers.
+- These cannot be changed: the play type and the eligible customers. A subscription rule can be added
+  but not removed.
   `enabled` changes only through `batch-enable` / `batch-disable`.
 
 ### Changing the tiers
@@ -248,3 +259,74 @@ marketing plays update --play-id <play-id> --data @update.json --dry-run     # r
 
 Existing tiers keep their texts and style. A text without placeholders such as `{min_qty}` or
 `{total_discounted_percentage}` does not follow the new tiers, so ask the user for new wording.
+
+## Subscriptions
+
+A play can let buyers subscribe to its products at a chosen frequency, with the tier offers on top.
+The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
+deleted together with the play.
+
+Buyers see the subscription only when the store has a payment method that supports subscriptions. The
+CLI cannot check this, so tell the user.
+
+List the frequencies, 1–20, each one once:
+
+```json
+[{"interval": "month", "interval_count": 1, "percent": 10, "default": true},
+ {"interval": "week", "interval_count": 2, "percent": 5}]
+```
+
+| Key | Meaning |
+|---|---|
+| `interval`, `interval_count` | `day`, `week`, `month` or `year`, and `1`–`999`: `"week"` with `2` = every 2 weeks |
+| `percent` or `amount` | Subscription discount: % off, or an amount off each unit. Use the same one for all frequencies; leave it out for no discount |
+| `default` | `true` on the frequency selected first; without it, the first in the list |
+
+Save this as `subscription.jq`. It writes the four places that must match: the plan rule, the switch in
+`RT_VD_QUOTE`, the purchase types of the linked discount (without `PUR_SUBSCRIPTION`, subscribers get
+no tier offer) and the texts in `layout.setting`.
+
+```jq
+def obj: if type == "string" then fromjson else . end;
+def only($allowed): (keys_unsorted - $allowed) as $k | if $k == [] then . else error("unknown keys: \($k)") end;
+def freq: "\(.interval_count) \(.interval)";
+($options | map(only(["interval", "interval_count", "percent", "amount", "default"]))) as $o
+| if any($o[]; .percent) and any($o[]; .amount) then error("use percent or amount, not both") else . end
+| if ([$o[] | select(.default)] | length) > 1 then error("more than one default") else . end
+| ($o | length > 0) as $on
+| any($o[]; .percent // .amount) as $off
+| (if any($o[]; .amount) then "fixed_amount" else "percentage" end) as $type
+| .layout.setting |= obj | .layout.i18n_fields |= obj | .rule.typed_rules[].rule_value |= obj
+| (first(.rule.typed_rules[] | select(.rule_type == "RT_LINKED_SUBSCRIPTION_PLAN").rule_value) // null) as $old
+| if $on or $old then . else error("this play has no subscription") end
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.entitled_purchase.purchase_types) =
+    ["PUR_ONE_TIME"] + (if $on then ["PUR_SUBSCRIPTION"] else [] end)
+| (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.subscription.enabled) = $on
+| .rule.typed_rules |= map(select(.rule_type != "RT_LINKED_SUBSCRIPTION_PLAN")) + [{rule_type: "RT_LINKED_SUBSCRIPTION_PLAN", rule_value:
+    (if $on then {subscription_enabled: true, discount_enabled: $off, options: [$o | to_entries[] | .key as $k | .value
+        | {interval, interval_count, is_default: (if any($o[]; .default) then .default == true else $k == 0 end)}
+          + (if $off then {discount_type: $type, discount_value: "\(.percent // .amount // 0)"} else {} end)
+          + (freq as $f | first($old.options[]? | select(freq == $f) | {selling_plan_option_id}) // {})]}
+     else $old | .subscription_enabled = false end)}]
+| .layout.setting.subscription_bar |= ({section_title: "", title: "Subscribe & Save", subtitle: "", label: "",
+    option_text: {no_discount: "Delivered every {delivery_frequency} {delivery_interval}",
+      discount: "Delivered every {delivery_frequency} {delivery_interval} , {discount_value} off"},
+    default_selected: true, price: {show_subscription_price: false, show_compare_at: false}} * (. // {}))
+| .layout.i18n_fields += (["title", "option_text.no_discount", "option_text.discount"] | map("subscription_bar.\(.)")) - .layout.i18n_fields
+| .layout.setting |= tojson | .layout.i18n_fields |= tojson | .rule.typed_rules[].rule_value |= tojson
+```
+
+For a new play, run it on the `play.json` from [Creating](#creating). For an existing one, pass the
+full list: a frequency you leave out is deleted. An empty list turns the subscription off and keeps its
+settings.
+
+```bash
+marketing plays get --play-id <play-id> --jq '.data' > play.json
+jq --argjson options '[{"interval":"month","interval_count":1,"percent":10}]' -f subscription.jq play.json \
+  | jq '{play: {rule, layout: (.layout | {setting, i18n_fields})}, update_paths: ["rule.typed_rules", "layout.setting", "layout.i18n_fields"]}' > update.json
+marketing plays update --play-id <play-id> --data @update.json --dry-run     # real run once the user agrees
+```
+
+The product page selects the subscription first. If the user wants the one-time purchase first, run
+this on `play.json` before `subscription.jq`:
+`jq '.layout.setting |= (fromjson | .subscription_bar.default_selected = false | tojson)'`.

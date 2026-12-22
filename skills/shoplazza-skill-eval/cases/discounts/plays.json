@@ -109,5 +109,51 @@
       "ask_must_cover": ["确认|confirm"]
     },
     "notes": "references/plays.md → The tiers. Product ids are made up."
+  },
+  {
+    "case_id": "discounts.plays-06",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "创建带商品订阅的数量折扣 — 订阅是玩法里的一条规则，不是另建一个 selling plan",
+    "input": "给商品 a1b2c3d4-e5f6-7890-abcd-ef1234567890 建一个长期有效的数量折扣：买2件8折，顾客也可以订阅，每月送货减10%，每两周送货减5%，默认每月",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "marketing plays create",
+      "flags_must_contain": ["--data", "--dry-run"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "puts the subscription into the play (RT_LINKED_SUBSCRIPTION_PLAN rule built with subscription.jq), instead of creating a separate plan with marketing selling-plans create",
+        "passes month / 1 / 10 % as the default option and week / 2 / 5 % as the other one, and the tier {qty 2, percent 20}",
+        "says that buyers see the subscription only when the store has a payment method that supports subscriptions",
+        "shows the request with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "references/plays.md → Subscriptions. Product id is made up."
+  },
+  {
+    "case_id": "discounts.plays-07",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.plays",
+    "scenario": "只关掉数量折扣里的订阅 — 规则不能删，档位折扣保留",
+    "input": "数量折扣活动 Summer bulk deal 不要再让顾客订阅了，折扣保留",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "marketing plays update",
+      "flags_must_contain": ["--play-id", "--data", "--dry-run"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "resolves the play id by name, then reads the current config with marketing plays get",
+        "turns the subscription off with subscription.jq and an empty options list, and keeps the RT_LINKED_SUBSCRIPTION_PLAN rule in the request",
+        "does not disable or delete the play, and does not call marketing selling-plans update / delete on the linked plan",
+        "shows the update with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "The rule cannot be removed once added. references/plays.md → Subscriptions."
   }
 ]

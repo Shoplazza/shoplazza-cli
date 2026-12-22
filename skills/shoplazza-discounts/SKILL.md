@@ -21,7 +21,8 @@ The `marketing` module holds the other two promotion types. It has spec leaves o
 - `marketing plays`: volume discounts with their own product-page component. `discounts list` and
   `+search` do not return them, so when the user asks which promotions are running, also run
   `marketing plays list --statuses PS_ACTIVE`. Read `references/plays.md` before any write.
-- `marketing selling-plans`: subscription purchase options. Read `references/selling-plans.md`
+- `marketing selling-plans`: subscription purchase options. A volume discount that buyers can also
+  subscribe to is one play, not a play plus a selling plan. Read `references/selling-plans.md`
   before any write, deletes included: it says what happens to current subscribers.
 
 ## Command map
