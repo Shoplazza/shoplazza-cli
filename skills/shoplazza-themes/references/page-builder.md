@@ -16,7 +16,7 @@ editor.
 | Leaf | What it does |
 |---|---|
 | `pb save-template --data '{"action":"save_as","template_id":"<id>"}'` | Saves a custom card template from an existing one → `.data.id` (always a **new** id). `save_as` = new listed copy · `update` = new listed version, and the source template is **taken down** · `save` = saved but not listed. `title` / `category` / `second_category` / `image` / `origin` default to the source's |
-| `pb delete-template --params '{"template_id":"<id>"}'` | Deletes a custom card template. **Needs consent**: `--dry-run` → restate → wait |
+| `pb delete-template --template-id <id>` | Deletes a custom card template. **Needs consent**: `--dry-run` → restate → wait |
 
 Before `save-template` with `action:"update"`, tell the user the original template leaves the list.
 

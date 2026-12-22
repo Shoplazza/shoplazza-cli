@@ -595,8 +595,12 @@ func TestBlockEdit_BranchedRollbackPutsTheTypeBack(t *testing.T) {
 	if !errors.As(err, &exitErr) {
 		t.Fatalf("want api error, got %v", err)
 	}
-	if env := exitErr.Envelope(); env["reverted"] != true {
+	env := exitErr.Envelope()
+	if env["reverted"] != true {
 		t.Errorf("envelope: %v", env)
+	}
+	if hint := getString(env, "hint"); !strings.Contains(hint, "invalid_field:settings") || !strings.Contains(hint, "results") {
+		t.Errorf("hint: %v", hint)
 	}
 	undo := bs.opBatches(t)
 	last := undo[len(undo)-1]
@@ -742,7 +746,7 @@ func TestBlockEdit_InvalidLiquidIsAnAPIErrorAtWriteStage(t *testing.T) {
 
 // TestBlockEdit_PlacementFailureRollsBackTheWrite: an op that had to land and
 // did not leaves nothing behind — the file write goes back through the server
-// snapshot, so the caller can send the very same command again.
+// snapshot, and the error says what to fix before sending again.
 func TestBlockEdit_PlacementFailureRollsBackTheWrite(t *testing.T) {
 	bs := newBlockServer(t)
 	bs.failResults = map[int]string{0: "target_not_found"}
@@ -761,8 +765,12 @@ func TestBlockEdit_PlacementFailureRollsBackTheWrite(t *testing.T) {
 	if failed, _ := env["failed"].([]string); len(failed) != 1 || failed[0] != "append" {
 		t.Errorf("failed: %v", env["failed"])
 	}
-	if !strings.Contains(getString(env, "hint"), "same command again") {
-		t.Errorf("hint: %v", env["hint"])
+	if !strings.Contains(err.Error(), "append (target_not_found)") {
+		t.Errorf("message: %v", err)
+	}
+	hint := getString(env, "hint")
+	if strings.Contains(hint, "send the same command again") || !strings.Contains(hint, "target_not_found") || !strings.Contains(hint, "themes +page") {
+		t.Errorf("hint: %v", hint)
 	}
 	if n := len(bs.writesTo("/gen-blocks/revert", http.MethodPost)); n != 1 {
 		t.Errorf("want one revert, got %d", n)
@@ -783,6 +791,9 @@ func TestBlockEdit_RollbackAlsoDropsTheAddedContainer(t *testing.T) {
 	env := exitErr.Envelope()
 	if env["reverted"] != true || !strings.HasSuffix(getString(env, "container"), ".blocks") {
 		t.Errorf("envelope: %v", env)
+	}
+	if hint := getString(env, "hint"); !strings.Contains(hint, "block_type_invalid") || !strings.Contains(hint, "does not accept") {
+		t.Errorf("hint: %v", hint)
 	}
 	last := bs.opBatches(t)
 	removal := last[len(last)-1]

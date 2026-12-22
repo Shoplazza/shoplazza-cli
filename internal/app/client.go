@@ -161,12 +161,15 @@ func (d *Dashboard) GetExtensionVersions(ctx context.Context, partnerID, clientI
 
 // 11 — needs ?store_id so the backend can resolve/create the (dev) store;
 // without it the backend defaults to store 0 and 500s (v1 sent store_id too).
-func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string) (GenerateVersionResp, error) {
+func (d *Dashboard) GenerateVersion(ctx context.Context, partnerID, clientID, isDev, storeID string, functionIDs []string) (GenerateVersionResp, error) {
 	var out GenerateVersionResp
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/version/generate", base, partnerID, clientID)
 	q := map[string]any{"is_dev": isDev}
 	if storeID != "" {
 		q["store_id"] = storeID
+	}
+	if len(functionIDs) > 0 {
+		q["function_ids"] = functionIDs
 	}
 	return out, d.c.GetJSONWithQuery(ctx, p, q, &out)
 }

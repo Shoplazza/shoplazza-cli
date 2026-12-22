@@ -3,6 +3,8 @@ package appcmd
 import (
 	"bytes"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,14 +44,25 @@ func TestExtractFunctionsHandlesNesting(t *testing.T) {
 	}
 }
 
-func TestFunctionReleaseRequiresExtension(t *testing.T) {
-	f := &cmdutil.Factory{}
-	cmd := newCmdFunctionRelease(f)
-	cmd.SetArgs([]string{})
-	err := cmd.Execute()
-	var ee *output.ExitError
-	if !errors.As(err, &ee) || ee.Detail == nil || ee.Detail.Type != output.TypeValidation {
-		t.Fatalf("expected validation error when --extension missing, got %v", err)
+func TestFunctionRelease_PointsToDeploy(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
+	defer srv.Close()
+	for _, args := range [][]string{
+		{},
+		{"--name", "fn"},
+		{"--name", "fn", "--path", t.TempDir(), "--client-id", "cid", "--config", "staging", "--debug"},
+	} {
+		cmd := newCmdFunctionRelease(&cmdutil.Factory{AuthClient: client.New(srv.URL)})
+		cmd.SetArgs(args)
+		err := cmd.Execute()
+		var ee *output.ExitError
+		if !errors.As(err, &ee) || ee.Code != output.ExitValidation || ee.Detail == nil || !strings.Contains(ee.Detail.Hint, "shoplazza app deploy") {
+			t.Errorf("release %v = %v, want a validation error whose hint names shoplazza app deploy", args, err)
+		}
+	}
+	if hits != 0 {
+		t.Errorf("release sent %d request(s)", hits)
 	}
 }
 
@@ -80,7 +93,7 @@ func TestDigToArrayShapes(t *testing.T) {
 // TestFunction_ExtensionTraversalRejected: --extension is joined under
 // extensions/, so path-y values must fail validation before any FS access.
 func TestFunction_ExtensionTraversalRejected(t *testing.T) {
-	for _, newCmd := range []func(*cmdutil.Factory) *cobra.Command{newCmdFunctionCompile, newCmdFunctionRelease} {
+	for _, newCmd := range []func(*cmdutil.Factory) *cobra.Command{newCmdFunctionCompile} {
 		cmd := newCmd(&cmdutil.Factory{})
 		cmd.SetArgs([]string{"--name", "../../etc", "--path", t.TempDir()})
 		err := cmd.Execute()
@@ -135,22 +148,6 @@ func TestFunctionListNoCurrentApp(t *testing.T) {
 	}
 }
 
-func TestNextPatchVersion(t *testing.T) {
-	cases := map[string]string{
-		"1.0.0": "1.0.1",
-		"1.0.9": "1.0.10",
-		"2.3.4": "2.3.5",
-		"7":     "8",
-		"":      "1.0.0", // empty → seed
-		"1.0.x": "1.0.0", // non-numeric tail → seed
-	}
-	for in, want := range cases {
-		if got := nextPatchVersion(in); got != want {
-			t.Errorf("nextPatchVersion(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestFunctionGroupRegistered(t *testing.T) {
 	f := &cmdutil.Factory{}
 	root := NewCmdApp(f)
@@ -161,9 +158,16 @@ func TestFunctionGroupRegistered(t *testing.T) {
 		t.Fatalf("app function --help: %v", err)
 	}
 	out := buf.String()
-	for _, sub := range []string{"compile", "release", "list"} {
+	for _, sub := range []string{"compile", "release", "list", "shoplazza app deploy"} {
 		if !strings.Contains(out, sub) {
 			t.Errorf("expected %q in `app function --help`, got:\n%s", sub, out)
 		}
+	}
+	if strings.Contains(out, "--extension") {
+		t.Errorf("`app function --help` must not mention --extension:\n%s", out)
+	}
+	release := newCmdFunctionRelease(f)
+	if release.Hidden || !strings.Contains(release.Short, "shoplazza app deploy") || !strings.Contains(release.Long, "shoplazza app deploy") {
+		t.Errorf("release must stay listed and point to shoplazza app deploy: hidden=%v %q / %q", release.Hidden, release.Short, release.Long)
 	}
 }

@@ -62,6 +62,21 @@ func TestBuildInputQuery(t *testing.T) {
 			},
 			wantErr: "max",
 		},
+		{
+			name:  "serialized at 2048 characters passes",
+			items: []MetafieldsQueryItem{{Resource: "product", Namespace: strings.Repeat("n", 1000), Key: strings.Repeat("k", 979)}},
+			want:  `{"metafields_query":[{"resource":"product","namespace":"` + strings.Repeat("n", 1000) + `","key":"` + strings.Repeat("k", 979) + `"}]}`,
+		},
+		{
+			name:  "limit counts characters, not bytes",
+			items: []MetafieldsQueryItem{{Resource: "product", Namespace: strings.Repeat("中", 1000), Key: strings.Repeat("k", 979)}},
+			want:  `{"metafields_query":[{"resource":"product","namespace":"` + strings.Repeat("中", 1000) + `","key":"` + strings.Repeat("k", 979) + `"}]}`,
+		},
+		{
+			name:    "serialized over 2048 characters errors",
+			items:   []MetafieldsQueryItem{{Resource: "product", Namespace: strings.Repeat("n", 1000), Key: strings.Repeat("k", 980)}},
+			wantErr: "2049 characters, max 2048",
+		},
 	}
 
 	for _, tt := range tests {

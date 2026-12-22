@@ -106,6 +106,7 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 				ProjectRoot: p.Root,
 				Locals:      locals,
 				Progress:    output.NewProgress(cmd.ErrOrStderr()),
+				Warn:        warnWriter(f),
 				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
 					return app.BuildArtifactFor(ctx, p.Root, l, debug)
 				},

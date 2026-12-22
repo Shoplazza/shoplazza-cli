@@ -6,6 +6,41 @@
 - `themes +page` no longer reads page-builder card canvases: `--include pb` is rejected, and `--section` on a page-builder card no longer sends `POST /themes/page-builder/summary` on its own, so a focused read's requests match its dry-run plan. Rows keep `kind:"pb"`.
 - `themes +edit` no longer edits or adds page-builder cards: the `update_pb` op and `add_section` with `pb:true` are rejected with a validation error. `remove_section`, `move_section` and `set_visibility` still work on page-builder cards. The `themes pb` spec leaves are unchanged.
 
+## 2.3.0 - 2026-12-15
+
+### Added
+- Spec leaves take each path / query parameter as its own flag (`products get --product-id <id>`, `orders list --page-size 50`), and `--help` lists them by required and optional. A flag overrides the same `--params` key. A parameter named `id` takes its resource's name (`shop pages get --page-id <id>`; `--id` still works).
+- `--params` on a spec leaf reads `@file` and `-` (stdin).
+- `shoplazza schema <command>` names each parameter's `flag`.
+
+### Changed
+- Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
+- Spec leaves check required `--data` fields at every depth, not only the top: one missing inside an object or array item that was sent is refused before sending (`missing_required_field`; `param` is its path, such as `product.images[0].src`, and all are listed in one error).
+- A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
+- An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
+- `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.
+- `themes block +edit`: when a required page op is refused and the write is rolled back (`reverted:true`), the error names the server's reason and the hint says what to correct, instead of asking for the same command again.
+
+## 2.2.10 - 2026-12-15
+
+### Changed
+- `app function release` no longer publishes: it sends no request and fails with a validation error (exit code 2) that points to `shoplazza app deploy`, which publishes the app's functions together with its other extensions. The command is still listed in the help and still accepts its old flags. Scripts that call it need to switch to `app deploy`.
+- `app deploy` and `app dev` keep the `id` in a function's config when that function was created under this app but is not in its current version, and upload the new version to it. Before, they updated the app's function of the same name or created another one, and replaced the id in the config. If the app has another function of the same name, that one leaves the app, and a warning names both ids.
+- When a function's `id` does not belong to this app, `app deploy` and `app dev` update the app's function of the same name or create a new one, and never update one with a different name. They print a warning that says which, and write the new id to the config.
+- `app dev` downloads cloudflared 2026.12.0 instead of 2024.8.2, as Cloudflare recommends all cloudflared users upgrade. The first `app dev` after updating downloads it again (20–22 MB on macOS, 38–40 MB on Linux, 56 MB on Windows).
+- When that download fails and an older cloudflared is already cached, `app dev` uses the newest cached one and prints a warning that names the cached version, says it is outdated, and that the next run will try the download again. Pressing Ctrl+C during the download stops `app dev` instead.
+- The API spec built into the CLI is refreshed: parameter descriptions state their limits, defaults and accepted date formats, and stock quantities are 64-bit. `products collections get-async-task` no longer has `task_type`.
+
+### Removed
+- `discounts coupons create` / `get` / `update`, as these endpoints are no longer part of the public API. Discount codes (`discounts +percent-code` and the other `+*-code` shortcuts) are unaffected.
+
+### Fixed
+- `app deploy` and `app dev` stop before building or uploading anything when two extension directories have the same id, and the error names both. Before, the first one was uploaded and the second failed with `Version not match`.
+- `app deploy` and `app dev` reject a function whose `metafields_query` is longer than 2048 characters once serialized. Before, it was saved cut off.
+- Declining a confirmation prompt no longer prints `Error: exit 130`. The exit code is still 130.
+- `app dev` retries the cloudflared tunnel up to 3 times when cloudflared exits after requesting a quick tunnel without printing its URL, and the error ends with cloudflared's last output line (such as `quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed`). When cloudflared exits before that request, for example on a broken cloudflared config file, `app dev` fails at once.
+- When every tunnel fails, the hint lists only the steps that apply: retrying later or from another network when the cloudflared download or tunnel request failed, and installing the ngrok CLI or passing `--ngrok-authtoken` for whichever of the two ngrok lacks. Pressing Ctrl+C gives no hint.
+
 ## 2.2.9 - 2026-12-08
 
 ### Added

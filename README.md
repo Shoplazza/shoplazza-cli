@@ -26,7 +26,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 | Domain | Capabilities |
 |--------|-------------|
 | 🛍️ Products | Catalog, variants, inventory, collections, images, gift cards, reviews, locations, suppliers & procurement |
-| 🏷️ Discounts | Automatic and code discounts, flash sales, coupon campaigns |
+| 🏷️ Discounts | Automatic and code discounts, flash sales |
 | 📦 Orders | Orders, fulfillment, refunds, transactions, risk, post-sales, shipping zones, tracking carriers |
 | 👤 Customers | Customer profiles, addresses, marketing subscription |
 | 🏪 Shop | Shop info, blogs & articles, pages, menus, files, metafields, markets, languages, redirects, carrier services, analytics |
@@ -178,9 +178,8 @@ shoplazza app config link --client-id <id>      # Link an existing app (pulls it
 shoplazza app config push                       # Push [dashboard] (name / app_url / redirect_url / embed) to the Partner dashboard
 shoplazza app dev --write-urls                  # Also record the tunnel URLs in [dashboard], then `app config push` them
 
-# Function extensions (compile/release individually)
+# Function extensions (compile individually; publish with app deploy)
 shoplazza app function compile --name my-fn
-shoplazza app function release --name my-fn
 shoplazza app function list
 ```
 
@@ -272,7 +271,7 @@ Auto-generated from OpenAPI metadata — commands mapped 1:1 to platform endpoin
 
 ```bash
 shoplazza products list
-shoplazza products get --params '{"product_id":"<product-id>"}'
+shoplazza products get --product-id <product-id>
 shoplazza products create --data @product.json
 
 shoplazza discounts list
@@ -357,7 +356,7 @@ npx skills remove --global shoplazza-billing shoplazza-common shoplazza-customer
 | `shoplazza-products` | Products, variants, inventory, collections, images, reviews, gift cards, locations, suppliers |
 | `shoplazza-orders` | Orders, fulfillments, refunds, transactions, risk, post-sales, shipping zones |
 | `shoplazza-customers` | Customers and their addresses |
-| `shoplazza-discounts` | Automatic and code discounts, coupon campaigns |
+| `shoplazza-discounts` | Automatic and code discounts |
 | `shoplazza-shop` | Shop info, blogs & articles, pages, files, metafields, markets, languages, redirects, carrier services, analytics |
 | `shoplazza-themes` | Store themes: page & card editing, theme settings, app embeds, custom templates, AI blocks, market & versions |
 | `shoplazza-billing` | Application charges (one-time, recurring, usage-based) |
@@ -393,7 +392,8 @@ Their `version` matches `package.json`; `scripts/tag-release.sh` refuses to tag 
 | `--format json\|pretty\|table\|ndjson\|csv` | All commands | Output format. Default auto-detects: `pretty` at a terminal, `json` when piped/CI (or set `SHOPLAZZA_CLI_FORMAT`). `json` is the machine contract; `pretty`/`table` are for humans |
 | `--no-input` | All commands | Never prompt; fail fast on missing input (scripts/agents). Same as `SHOPLAZZA_CLI_NO_INTERACTIVE=1` |
 | `--profile <name>` | All commands | Profile for this invocation (beats `SHOPLAZZA_CLI_PROFILE` and the current profile) |
-| `--data` / `--params` | API commands | Request body / path & query parameters as JSON: inline, `@file`, or `-` for stdin |
+| `--<param>` | API commands | One flag per path / query parameter (`--product-id`, `--page-size`); `<command> --help` lists them |
+| `--data` / `--params` | API commands | Request body / path & query parameters as JSON: inline, `@file`, or `-` for stdin. A parameter flag overrides the same `--params` key |
 | `--dry-run` | API & shortcut commands | Preview request without executing |
 | `--jq "expr"` / `-q` | API & shortcut commands | Filter JSON output with jq expression |
 
