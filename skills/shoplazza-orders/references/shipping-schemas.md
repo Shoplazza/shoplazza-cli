@@ -13,8 +13,8 @@ given order + address. This is the home of "运费区域 / 邮费 / shipping zon
 |---|---|
 | Read the general schema | `orders shipping-schemas get-general` → `.data.shipping_schemas` |
 | Replace the whole general schema (zones left out are deleted, and so are plans left out of a zone; to add or change one zone use `create-zone` / `update-zone`) | `orders shipping-schemas save-general --data '{"shipping_schemas":{…}}'` (`name` required; read `get-general` first and send every zone back with its `id`) |
-| Create a zone | `orders shipping-schemas create-zone --data '{"shipping":{…}}'` |
-| Update a zone (send only what changes; a changed `plans` or `areas` replaces the whole list, so send that one in full from `get-general`, plans with their `id`) | `orders shipping-schemas update-zone --shipping-zone-id <zone-id> --data '{"shipping":{…}}'` |
+| Create a zone (`--dry-run` first) | `orders shipping-schemas create-zone --data '{"shipping":{…}}'` |
+| Update a zone (`--dry-run` first; send only what changes; a changed `plans` or `areas` replaces the whole list, so send that one in full from `get-general`, plans with their `id`) | `orders shipping-schemas update-zone --shipping-zone-id <zone-id> --data '{"shipping":{…}}'` |
 | Delete a zone (destructive → `--dry-run` first) | `orders shipping-schemas delete-zone --shipping-zone-id <zone-id>` |
 | Which shipping options fit an order + address? | `orders shipping-schemas get-available-lines --data '{…}'` → `.data.shipping_lines[]` (+ `invalid_products`, `state`, `message`) |
 
@@ -30,16 +30,17 @@ given order + address. This is the home of "运费区域 / 邮费 / shipping zon
 }}
 ```
 
-Required: `schema_id`, `name`, `plans` and `areas` (at least one each); per plan `name`, `plan_type`,
-`rule_type`, `rate_type`, and either `rule_range_max` or `"rule_range_infinite": 1`; per area `country_name`,
-`country_code` and a non-empty `province_codes` (`["ALL"]` covers the whole country). Every plan and area sent to
-`update-zone` needs the same fields. The schema neither marks all of these as required nor lists their values, so
-`--dry-run` passes and the server answers 400, often only `Invalid parameters`.
+The CLI refuses a missing required field before sending, also for every plan and area sent to `update-zone`.
+`"province_codes": ["ALL"]` covers the whole country.
+
+**Every plan also needs an upper bound**, whatever its `rule_type`: `"rule_range_infinite": 1` (no limit) or `rule_range_max`.
+Neither the schema nor `--dry-run` tells you when it is missing, or when a value is not one of these; the server
+answers 400, often only `Invalid parameters`:
 
 | Plan field | Values |
 |---|---|
 | `rate_type` — how the fee is computed | `normal`: flat `rate_amount` · `percent`: `rate_amount` is a percentage · `weight`: `rate_amount` for the first `rate_first_range` + `rate_first_unit`, then `rate_additional_amount` per `rate_additional_range` + `rate_additional_unit` (all required) |
-| `rule_type` — which orders get the plan | `pass`: all · `price` / `quantity` / `weight`: from `rule_range_min` to `rule_range_max`, in `rule_range_unit` |
+| `rule_type` — which orders get the plan | `pass`: all, with `"rule_range_infinite": 1` · `price` / `quantity` / `weight`: from `rule_range_min` to `rule_range_max`, in `rule_range_unit` |
 
 首重 / 续重 (first / additional weight) is `"rate_type": "weight"`. With `normal` the extra weight fields are saved
 without an error, but the fee is flat.

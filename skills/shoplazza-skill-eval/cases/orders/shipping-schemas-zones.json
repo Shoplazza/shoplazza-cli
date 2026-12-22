@@ -22,7 +22,7 @@
         "write op: --dry-run first + restate the zone name, country, and rate before creating"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,desc,rule_type,rate_type,rate_amount,…},areas[]{country_name*,country_code*,province_codes[]}}}. The server also requires per plan plan_type, rule_type, rate_type and rule_range_max or rule_range_infinite 1, and per area province_codes. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
+    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,plan_type*,desc,rule_type*,rate_type*,rate_amount,…},areas[]{country_name*,country_code*,province_codes*[]}}}. The server also requires rule_range_max or rule_range_infinite 1 per plan. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
   },
   {
     "case_id": "orders.shipping-schemas.create-zone-02",
@@ -37,11 +37,12 @@
       "command_prefix": "orders shipping-schemas create-zone",
       "flags_must_contain": ["--data", "--dry-run"],
       "flags_must_not_contain": ["update-zone", "save-general"],
-      "params_must_contain": ["\"area_type\"", "\"post_codes\"", "10115", "101*", "\"ALL\"", "\"rate_type\"", "\"rate_additional_amount\"", "sch_9001"],
+      "params_must_contain": ["\"area_type\"", "\"post_codes\"", "10115", "101*", "\"ALL\"", "\"rate_type\"", "\"rate_additional_amount\"", "\"rule_range_infinite\"", "sch_9001"],
       "must_ask": true,
       "semantic_rubric": [
         "rate_type is weight, not normal — normal is accepted but charges a flat fee and ignores the additional weight",
         "rate_amount 8 for the first 1 kg and rate_additional_amount 2 per 1 kg, with rate_first_unit and rate_additional_unit kg",
+        "the plan has rule_range_infinite 1 even though rule_type is pass — without an upper bound the server answers 400",
         "area_type 2 with exactly one area (DE), province_codes [\"ALL\"] and both postal-code rules",
         "write op: --dry-run first, then asks for the go-ahead"
       ],
