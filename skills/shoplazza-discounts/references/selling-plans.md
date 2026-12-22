@@ -40,7 +40,8 @@ renewal-discount fields are not:
 A product can be in only one plan, and a plan for all products must be the store's only plan. So
 run `get-by-products` first, with the product ids **and** all their variant ids: a plan linked to a
 product is not found by its variants, nor the reverse. If a plan comes back, tell the user and
-offer to change that plan instead.
+offer to change that plan instead. The same goes for the
+error `… is already in selling plan <id>`.
 
 Monthly, 10% off, on one product:
 
@@ -56,7 +57,24 @@ To give 20% off from the 3rd cycle on, add
 - `update` changes only the fields you pass, but `selling_plan_options` replaces the whole list:
   every current option you leave out is deleted. Take the list from `get` and edit it there. The
   `selling_plan_option_id` it carries is needed to change an option's frequency; without an id, an
-  option updates the current one with the same frequency, or is added.
+  option updates the current one with the same frequency, or is added. Exactly one option must keep
+  `selected_enabled: true`. `get` leaves out fields that are `false` or empty.
+- The subscription discount is part of each option, so change it there. This sets 15% off on every
+  frequency and adds every 2 weeks:
+
+```bash
+discounts selling-plans get --selling-plan-id <id> \
+  --jq '{discount_enabled: true, selling_plan_options: ([.data.selling_plan_options[] | .discount_type = "percentage" | .discount_value = "15"] + [{interval_count: "2", interval: "week", discount_type: "percentage", discount_value: "15", selected_enabled: false}])}' > options.json
+discounts selling-plans update --selling-plan-id <id> --data @options.json --dry-run
+```
+
+- `{"discount_enabled":false}` removes the discount from every option, and
+  `{"adjustment_discount_enabled":false}` removes the renewal discount. Turning either on again needs
+  the options with their discounts, or `discount_rule`, in the same update.
+- To move a plan from all products to some, `update` it with `"applicable_product_type":"10"` and the
+  products together; `update-products` does not work on a plan for all products.
+- Error `marketing plan is read only`: the subscription belongs to a volume discount, and is changed there in the admin.
+  `list` and `get-by-products` do not return these.
 - Change the products with `update-products`. Always send **both** complete lists, and keep at least
   one product or variant. To add a product:
 
