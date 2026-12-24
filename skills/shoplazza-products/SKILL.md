@@ -60,7 +60,7 @@ Intent → command, highest-fit tier first. The authoritative flags/params live 
 | List a product's variants | `products variants list --product-id <id>` → [references/variants.md](references/variants.md) |
 | Update a variant (options, sku, weight…) | `products variants update --variant-id <id> --data '{"variant":{…}}'` |
 | Look up variants by SKU | `products variants list-by-sku --sku <sku>` |
-| Create a curated collection | `products collections create --data '{"collection":{"title":"…"}}'` → [references/collections-collects.md](references/collections-collects.md) |
+| Create a collection (curated, or smart = filled by rules) | `products collections create --data '{"collection":{"title":"…"}}'`; rules → [references/collections-collects.md](references/collections-collects.md) |
 | Add a product to a collection | `products collects create --data '{"collect":{"collection_id":"<cid>","product_id":"<pid>"}}'` |
 | Attach an image to a product | `products images create --product-id <id> --data '{"image":{"src":"<url>"}}'` → [references/images.md](references/images.md) |
 | Create a gift card (stored value = money → `--dry-run` first) | `products gift-cards create --data '{"gift_card":{"code":"…","initial_value":"…","expires_on":"YYYY-MM-DDT23:59:59+08:00"}}' --dry-run` → [references/gift-cards.md](references/gift-cards.md) |
@@ -221,6 +221,7 @@ shoplazza-common).
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | `inventory set-stock` added instead of setting | `set-stock` adds its signed `stock` to the level (negative subtracts), despite its name | Use `+stock --set N` for an absolute target |
+| `products get` still shows the old stock after a stock write | Stock there can take up to about 20 seconds to update; the write went through | Report the stock in the write's response, or read `products variants get --variant-id <id>`. Don't run the write again: `--adjust` would add twice |
 | Product published when the user wanted a draft | `--published` on `+create` is a bare boolean — passing it publishes | Omit `--published` entirely for a draft (draft is the default) |
 | `unknown flag: --fields` on `+count` / other shortcuts | In this module `--fields` exists on `+search` **only** | Project with `--jq` elsewhere |
 | `+search --fields` result lacks a field you named | Names are **response keys** (`primary_image`, `price_min`, …); a misspelled or unknown name is silently ignored by the API. `id`, `title`, `created_at`, `updated_at` may come back regardless | Check names against the default output or `schema products.list --view response`; or skip `--fields` and project with `--jq` |
