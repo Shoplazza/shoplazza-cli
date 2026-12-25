@@ -60,7 +60,8 @@ func TestDevReport(t *testing.T) {
 			devBody = app
 		}
 		mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"install_url": "https://x/install"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{
+			"install_url": "https://x/install", "warning": "post purchase not enabled: the store is not one of your development stores"}})
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -85,6 +86,9 @@ func TestDevReport(t *testing.T) {
 	res, ex := DevReport(context.Background(), deps, "https://pub.example", "/auth", "/auth/callback")
 	if ex != nil {
 		t.Fatalf("DevReport: %v", ex)
+	}
+	if res.Warning != "post purchase not enabled: the store is not one of your development stores" {
+		t.Errorf("Warning = %q, want the platform's warning", res.Warning)
 	}
 	if res.InstallURL != "https://x/install" {
 		t.Fatalf("InstallURL = %q, want https://x/install", res.InstallURL)
