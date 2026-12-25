@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.1 - 2026-12-25
 
 ### Fixed
 - New checkout extensions scaffold `src/script.html` with a plain `<script>` tag instead of `<ljs-script>`. The checkout page mounts a `<ljs-script>` as plain markup, so the code in it never ran. Extensions created earlier need the same change in their own `src/script.html`.
