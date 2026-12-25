@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 )
@@ -27,24 +28,17 @@ func TestDefaultOutputFormat(t *testing.T) {
 }
 
 func TestNameMissingScope(t *testing.T) {
-	const generic = "the access token lacks a scope this endpoint needs"
 	cases := []struct {
-		name, envToken, method, path string
-		wantScopes                   []string
-		wantMessage, wantHint        string
+		name, envToken, envProfile, inUse, scopes, wantHint string
 	}{
-		{"saved login, mapped", "", "POST", "/openapi/2026-01/redirects/detail",
-			[]string{"read_shop_navigation", "write_shop_navigation"},
-			"the access token lacks read_shop_navigation or write_shop_navigation",
-			"run 'shoplazza auth login --scope read_shop_navigation,write_shop_navigation --merge-scopes' to add them"},
-		{"injected token, mapped", "tok", "GET", "/openapi/2026-01/discounts",
-			[]string{"read_price_rules", "write_price_rules"},
-			"the access token lacks read_price_rules or write_price_rules",
-			"the token in SHOPLAZZA_ACCESS_TOKEN lacks them: use a token granted read_price_rules and write_price_rules"},
-		{"saved login, unmapped", "", "GET", "/openapi/2025-06/script_tags", nil, generic,
-			"run 'shoplazza auth scopes' to see the granted scopes, then add the missing one with 'shoplazza auth login --scope <scope> --merge-scopes'"},
-		{"injected token, unmapped", "tok", "GET", "/openapi/2025-06/script_tags", nil, generic,
-			"the token in SHOPLAZZA_ACCESS_TOKEN lacks it: use a token granted the scope this endpoint needs"},
+		{"saved login", "", "", "main", "write_shop_navigation", "run 'shoplazza auth login --scope write_shop_navigation --merge-scopes', then retry"},
+		{"saved login, several", "", "", "main", "read_finance, read_order", "run 'shoplazza auth login --scope read_finance,read_order --merge-scopes', then retry"},
+		{"saved login, another profile", "", "", "side", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes --profile side', then retry"},
+		{"saved login, profile from the environment", "", "side", "side", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes', then retry"},
+		{"saved login, not the profile from the environment", "", "side", "main", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes --profile main', then retry"},
+		{"saved login, no profile", "", "", "", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes', then retry"},
+		{"saved login, scope auth login refuses", "", "", "main", "read_unknown", "Run 'shoplazza auth login --scope <scope> --merge-scopes' to re-authenticate with the needed permission; --merge-scopes keeps the scopes already granted."},
+		{"injected token", "tok", "", "", "read_finance, read_order", "set SHOPLAZZA_ACCESS_TOKEN to a token granted read_finance, read_order, then retry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -53,11 +47,13 @@ func TestNameMissingScope(t *testing.T) {
 			} else {
 				t.Setenv(cmdutil.EnvAccessToken, c.envToken)
 			}
-			e := output.ErrAPI(403, `{}`, "req-1").WithEndpoint(c.method, c.path)
-			nameMissingScope(e)
-			got, _ := e.Detail.Extra["required_scopes"].([]string)
-			if strings.Join(got, " ") != strings.Join(c.wantScopes, " ") || e.Detail.Message != c.wantMessage || e.Detail.Hint != c.wantHint {
-				t.Errorf("required_scopes %q, message %q, hint %q; want %q, %q, %q", got, e.Detail.Message, e.Detail.Hint, c.wantScopes, c.wantMessage, c.wantHint)
+			t.Setenv("SHOPLAZZA_CLI_PROFILE", c.envProfile)
+			f := &cmdutil.Factory{ProfileInUse: c.inUse, Config: core.CliConfig{CurrentProfile: "main", Profiles: []core.ProfileConfig{{Name: "main"}, {Name: "side"}}}}
+			message := "access token is missing required scope: " + c.scopes
+			e := output.ErrAPI(403, `{"code":"PermissionDenied","message":"`+message+`"}`, "req-1").WithEndpoint("POST", "/openapi/2026-01/redirects/detail")
+			nameMissingScope(f, e)
+			if got := strings.Join(e.RequiredScopes(), ", "); got != c.scopes || e.Detail.Message != message || e.Detail.Hint != c.wantHint {
+				t.Errorf("required_scopes %q, message %q, hint %q; want %q, %q, %q", got, e.Detail.Message, e.Detail.Hint, c.scopes, message, c.wantHint)
 			}
 		})
 	}

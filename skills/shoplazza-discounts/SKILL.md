@@ -294,8 +294,8 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`get` / `get-by-code` / `list` / `+search`) | `read_price_rules` | `auth login --domain discounts` |
-| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`) | `write_price_rules` | `auth login --domain discounts` |
+| read (`get` / `get-by-code` / `list` / `+search`) | `read_price_rules` | `auth login --domain discounts --merge-scopes` |
+| write (`create-*` / `+*` / `cancel` / `restart` / `delete` / `batch-delete` / `update-*` / `combine`) | `write_price_rules` | `auth login --domain discounts --merge-scopes` |
 
 The discounts scopes are named `read_price_rules` / `write_price_rules` — there is no scope with
 "discount" in its name. Check `granted_scopes` in `shoplazza auth scopes` for those two;

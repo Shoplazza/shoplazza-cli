@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them, with `--profile` when the command ran under another profile. The CLI no longer guesses a read_/write_ pair from the request path, so a 403 with no reason has no `missing_scope` subtype; its hint says to log in with `--merge-scopes`, which keeps the scopes already granted.
+
+### Fixed
+- `themes` commands report `missing_scope` when the store names the scope the token lacks. Before, they asked to log in again, which does not add a scope, or reported a usage error when the upload task could not be read.
+- `auth login --merge-scopes` without `--store-domain` keeps every scope granted before. Such a login cleared the saved scope list, so the next one requested only the new scope and lost the rest. It also adds the new scopes to the profile in use when that profile is limited to a subset; before, it removed the limit of every such profile.
+- `profile add --scope` works right after an `auth login` without `--store-domain`. Before, it said the scope was not granted to the account.
+- A re-login that grants none of a profile's scopes keeps the profile's limit and prints a warning. Before, it removed the limit, so the profile got every scope the account had. When a profile's store token is refused, the hint gives the login that grants the profile's own scopes and keeps the rest of the grant.
+
 ## 2.4.1 - 2026-12-25
 
 ### Fixed

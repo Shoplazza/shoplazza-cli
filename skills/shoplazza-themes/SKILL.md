@@ -211,8 +211,8 @@ Rules → 8.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`list`, `get`, `+page`, `get-config`, `app list`, `file tree/get`, `version *`, `market list`) | `themes` read scope | `auth login --domain themes` |
-| write (`+edit`, `update-config`, `app enable/disable`, `template *`, `block *`, `file *`, lifecycle, install, publish) | `themes` write scope | `auth login --domain themes` |
+| read (`list`, `get`, `+page`, `get-config`, `app list`, `file tree/get`, `version *`, `market list`) | `themes` read scope | `auth login --domain themes --merge-scopes` |
+| write (`+edit`, `update-config`, `app enable/disable`, `template *`, `block *`, `file *`, lifecycle, install, publish) | `themes` write scope | `auth login --domain themes --merge-scopes` |
 
 `--domain themes` expands to `read_themes`, `write_themes` and `read_shop`; check with
 `shoplazza auth scopes`.

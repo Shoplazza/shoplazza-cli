@@ -91,6 +91,10 @@ func (m *Manager) Login(ctx context.Context, storeDomain string, scopes []string
 					state.GrantedScopes = block.GrantedScopes
 				}
 			}
+			// Without a store token the server does not say what it granted.
+			if len(state.GrantedScopes) == 0 {
+				state.GrantedScopes = scopes
+			}
 			if err := m.persistState(state); err != nil {
 				return LoginResult{Flow: "web", AuthorizeURL: session.AuthorizeURL}, err
 			}

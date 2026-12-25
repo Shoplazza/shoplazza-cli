@@ -133,8 +133,8 @@ is in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`info get`, `notifications get`, `* list/get/count`) | the sub-area's read scope | `auth login --domain shop` |
-| write (`info update`, `notifications update`, `* create/update/delete`, `languages enable/publish`, …) | the sub-area's write scope | `auth login --domain shop` |
+| read (`info get`, `notifications get`, `* list/get/count`) | the sub-area's read scope | `auth login --domain shop --merge-scopes` |
+| write (`info update`, `notifications update`, `* create/update/delete`, `languages enable/publish`, …) | the sub-area's write scope | `auth login --domain shop --merge-scopes` |
 
 Each sub-area has its own read_/write_ pair: `shop` (info, notifications, markets, languages, menu),
 `collection` (blogs, articles), `shop_navigation` (pages, redirects), `product`

@@ -136,19 +136,19 @@ func TestAPIError_NamesEndpoint(t *testing.T) {
 
 func TestStoreTokenError_Classification(t *testing.T) {
 	// non-2xx exchange → auth-class with the server message + a re-login hint
-	httpErr := storeTokenError(&client.HTTPError{StatusCode: 401, Body: `{"message":"uat expired"}`})
+	httpErr := storeTokenError(&cmdutil.Factory{}, &client.HTTPError{StatusCode: 401, Body: `{"message":"uat expired"}`})
 	if httpErr.Code != output.ExitAuth {
 		t.Fatalf("HTTP mint failure: exit %d, want auth", httpErr.Code)
 	}
-	if httpErr.Detail == nil || !strings.Contains(httpErr.Detail.Message, "uat expired") || httpErr.Detail.Hint == "" {
+	if httpErr.Detail == nil || !strings.Contains(httpErr.Detail.Message, "uat expired") || httpErr.Detail.Hint != "run 'shoplazza auth login --domain themes --merge-scopes' to re-authenticate" {
 		t.Fatalf("HTTP mint failure should keep server message + hint, got %+v", httpErr.Detail)
 	}
 	// wire failure → network (exit 3 would misdirect the user to re-login)
-	if got := storeTokenError(dialError()); got.Code != output.ExitNetwork {
+	if got := storeTokenError(&cmdutil.Factory{}, dialError()); got.Code != output.ExitNetwork {
 		t.Fatalf("dial failure: exit %d, want network", got.Code)
 	}
 	// anything else → plain auth
-	if got := storeTokenError(errors.New("no UAT available")); got.Code != output.ExitAuth {
+	if got := storeTokenError(&cmdutil.Factory{}, errors.New("no UAT available")); got.Code != output.ExitAuth {
 		t.Fatalf("generic failure: exit %d, want auth", got.Code)
 	}
 }

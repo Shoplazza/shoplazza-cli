@@ -94,6 +94,40 @@ func TestSync_ScopeNarrowing_TrimsWithOneWarning(t *testing.T) {
 	}
 }
 
+// A re-login that grants none of a profile's scopes keeps its limit: an empty
+// list would give the profile the whole grant.
+func TestSync_DisjointGrant_KeepsProfileLimit(t *testing.T) {
+	f := cmdtest.SeedLoggedInWithProfiles(t, "alice@co.com", "us")
+	var buf bytes.Buffer
+	if _, err := SyncAfterLogin(f, loginResultFor("alice@co.com", []string{"write_themes"}), "", nil, &buf); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := core.LoadConfig(f.ConfigPath)
+	if got := cfg.FindProfile("us").Scopes; !equalFoldSlice(got, cmdtest.FixtureScopes) {
+		t.Errorf("profile scopes = %v, want %v", got, cmdtest.FixtureScopes)
+	}
+	if got := buf.String(); strings.Count(got, "warning:") != 1 || !strings.Contains(got, `"us"`) {
+		t.Errorf("want one warning naming the profile, got %q", got)
+	}
+}
+
+// A login that reports no granted set (--uat without a store) keeps the saved
+// grant and the profile limits.
+func TestSync_UnknownGrant_KeepsRecord(t *testing.T) {
+	f := cmdtest.SeedLoggedInWithProfiles(t, "alice@co.com", "us")
+	var buf bytes.Buffer
+	if _, err := SyncAfterLogin(f, loginResultFor("alice@co.com", nil), "", nil, &buf); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := core.LoadConfig(f.ConfigPath)
+	if !equalFoldSlice(cfg.Account().GrantedScopes, cmdtest.FixtureScopes) || !equalFoldSlice(cfg.FindProfile("us").Scopes, cmdtest.FixtureScopes) {
+		t.Errorf("grant = %v, profile scopes = %v, want both %v", cfg.Account().GrantedScopes, cfg.FindProfile("us").Scopes, cmdtest.FixtureScopes)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("unexpected warning: %s", buf.String())
+	}
+}
+
 // Logging in as a different account cascade-wipes the old account: its
 // profiles and credentials are gone, the new account is installed alone.
 func TestSync_AccountSwitch_CascadeWipes(t *testing.T) {

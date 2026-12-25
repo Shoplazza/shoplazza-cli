@@ -26,6 +26,9 @@ type Factory struct {
 	Config     core.CliConfig
 	Client     *client.Client
 	AuthClient *client.Client
+	// ProfileInUse names the profile whose store token this command uses; empty
+	// when no profile is involved.
+	ProfileInUse string
 }
 
 // NewDefaultFactory creates a minimal default command factory.

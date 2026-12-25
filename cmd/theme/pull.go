@@ -323,7 +323,7 @@ func classifyPullDownloadErr(err error, themeID string) error {
 		switch he.StatusCode {
 		case http.StatusNotFound:
 			return theme.ErrValidation("theme not found: %s (run `shoplazza themes list` to see available IDs)", themeID)
-		case http.StatusUnauthorized, http.StatusForbidden:
+		case http.StatusUnauthorized:
 			return theme.ErrAuthExpired(err)
 		default:
 			// status / request id / endpoint ride along for triage.

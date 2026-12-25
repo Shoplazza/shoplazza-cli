@@ -53,7 +53,7 @@ func storeTokenFor(ctx context.Context, f *cmdutil.Factory, override string) (st
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
 	if s := cmdutil.NormalizeStoreDomain(override); s != "" {
 		if p := f.Config.FindProfileByStore(s); p != nil {
-			tok, err := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+			tok, err := cmdutil.ProfileToken(ctx, f, mgr, *p)
 			return tok, s, err
 		}
 		tok, err := mgr.ExchangeEphemeral(ctx, s) // v1 ad-hoc semantics, ZERO persistence
@@ -63,7 +63,7 @@ func storeTokenFor(ctx context.Context, f *cmdutil.Factory, override string) (st
 	if err != nil {
 		return "", "", err
 	}
-	tok, terr := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+	tok, terr := cmdutil.ProfileToken(ctx, f, mgr, *p)
 	return tok, p.StoreDomain, terr
 }
 
@@ -121,7 +121,7 @@ func storeClient(ctx context.Context, f *cmdutil.Factory, override string) (*cli
 	}
 	tok, domain, tErr := storeTokenFor(ctx, f, override)
 	if tErr != nil {
-		return nil, "", storeTokenError(tErr)
+		return nil, "", storeTokenError(f, tErr)
 	}
 	c := client.New("https://" + domain)
 	c.SetBearerToken(tok)
@@ -136,14 +136,14 @@ func storeClient(ctx context.Context, f *cmdutil.Factory, override string) (*cli
 // hint, mirroring cmdutil.RequireAuth); a wire failure is network-class
 // (exit 3 would misdirect the user to re-login); anything else is a plain
 // auth error.
-func storeTokenError(err error) *output.ExitError {
+func storeTokenError(f *cmdutil.Factory, err error) *output.ExitError {
 	var already *output.ExitError
 	if errors.As(err, &already) {
 		return already
 	}
-	const hint = "run 'shoplazza auth login' to re-authenticate"
 	var he *client.HTTPError
 	if errors.As(err, &he) {
+		hint := cmdutil.StoreTokenHint(f, "run '"+cmdutil.LoginCommand(f, "--domain themes")+"' to re-authenticate")
 		return output.ErrAPIAuthHint(he.StatusCode, he.Body, he.RequestID, hint)
 	}
 	var netErr net.Error

@@ -117,8 +117,8 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`get` / `list` / `count` / `+search` / `+count` / `addresses get\|list`) | `customers` read scope | `auth login --domain customers` |
-| write (`+create` / `create` / `update` / `addresses create\|update\|delete\|set-default`) | `customers` write scope | `auth login --domain customers` |
+| read (`get` / `list` / `count` / `+search` / `+count` / `addresses get\|list`) | `customers` read scope | `auth login --domain customers --merge-scopes` |
+| write (`+create` / `create` / `update` / `addresses create\|update\|delete\|set-default`) | `customers` write scope | `auth login --domain customers --merge-scopes` |
 
 Look up exact scope literals with `shoplazza auth scopes`; `--domain customers` expands into them.
 

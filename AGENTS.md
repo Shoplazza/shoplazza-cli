@@ -59,10 +59,8 @@ Errors are written to **stderr** as:
   the top or inside an object or array item that was sent; `param` is its
   path, such as `product.images[0].src`, and all are listed in one error).
   `invalid_token` (type `auth`): the store rejected the access token; log in
-  again. `missing_scope` (type `auth`): the store answered 403 with no reason;
-  when the CLI knows the scope pair of the resource the request acts on,
-  `error.required_scopes` holds that read_/write_ pair, and the token lacks one
-  of them.
+  again. `missing_scope` (type `auth`): the token lacks the scopes in
+  `error.required_scopes`.
   `jq_failed_after_request`: the request was sent and succeeded, but `-q` failed
   on its response. The whole `{ok,data}` response is on stdout and `detail`
   names the request (shortcuts that send several requests leave it empty). Do
