@@ -17,10 +17,11 @@ shop pages batch-delete --data '{"ids":[1,2,3]}'                     # ALWAYS --
 ```
 
 Body (`page` wrapper object): `title` **required on create** — the only required field; optional
-`content` (HTML), `url` (handle), `meta_title`, `meta_keywords` (array),
-`meta_description`, `independent_seo` (bool). On create, send title + whatever content
-the user gave — **do not fabricate SEO fields or a URL handle**. `pages update` takes
-the same fields; send only what changes, omitted ones are kept.
+`content` (HTML), `url` (with the prefix: `/pages/about-us`; a bare `about-us` is replaced by
+a path made from the title), `meta_title` (saved only with `independent_seo: true`, otherwise
+it is the title), `meta_keywords` (array), `meta_description`. On create, send title +
+whatever content the user gave — **do not fabricate SEO fields or a URL handle**.
+`pages update` takes the same fields; send only what changes, omitted ones are kept.
 
 ## Redirects (301-style URL rules)
 
