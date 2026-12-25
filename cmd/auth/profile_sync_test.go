@@ -94,6 +94,23 @@ func TestSync_ScopeNarrowing_TrimsWithOneWarning(t *testing.T) {
 	}
 }
 
+// A login that reports no granted set (--uat without a store) keeps the saved
+// grant and the profile limits.
+func TestSync_UnknownGrant_KeepsRecord(t *testing.T) {
+	f := cmdtest.SeedLoggedInWithProfiles(t, "alice@co.com", "us")
+	var buf bytes.Buffer
+	if _, err := SyncAfterLogin(f, loginResultFor("alice@co.com", nil), "", nil, &buf); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := core.LoadConfig(f.ConfigPath)
+	if !equalFoldSlice(cfg.Account().GrantedScopes, cmdtest.FixtureScopes) || !equalFoldSlice(cfg.FindProfile("us").Scopes, cmdtest.FixtureScopes) {
+		t.Errorf("grant = %v, profile scopes = %v, want both %v", cfg.Account().GrantedScopes, cfg.FindProfile("us").Scopes, cmdtest.FixtureScopes)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("unexpected warning: %s", buf.String())
+	}
+}
+
 // Logging in as a different account cascade-wipes the old account: its
 // profiles and credentials are gone, the new account is installed alone.
 func TestSync_AccountSwitch_CascadeWipes(t *testing.T) {

@@ -34,6 +34,9 @@ func SyncAfterLogin(f *cmdutil.Factory, res internalauth.LoginResult, storeDomai
 			wipeAccount(f, c)
 			c.Accounts = []core.AccountConfig{{Name: email, GrantedScopes: granted}}
 		default: // re-login to the same account
+			if len(granted) == 0 { // unknown: keep the record that --merge-scopes builds on
+				granted = c.Accounts[0].GrantedScopes
+			}
 			c.Accounts[0].GrantedScopes = granted
 			for i := range c.Profiles {
 				internalauth.ForgetProfileToken(authDir, c.Profiles[i].Name)
@@ -66,6 +69,16 @@ func SyncAfterLogin(f *cmdutil.Factory, res internalauth.LoginResult, storeDomai
 		return nil
 	})
 	return profileName, err
+}
+
+// addProfileScopes adds scopes to a profile limited to a subset of the grant.
+func addProfileScopes(f *cmdutil.Factory, name string, scopes []string) error {
+	return core.UpdateConfig(f.ConfigPath, core.ConfigLockTimeout, func(c *core.CliConfig) error {
+		if p := c.FindProfile(name); p != nil && len(p.Scopes) > 0 {
+			p.Scopes = internalauth.DedupePreserveOrder(append(p.Scopes, scopes...))
+		}
+		return nil
+	})
 }
 
 // wipeAccount cascades an account switch or logout: clears every profile's

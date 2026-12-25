@@ -121,7 +121,7 @@ func newCmdStoreUse(f *cmdutil.Factory) *cobra.Command {
 
 			// Validate --scope against THIS store's fresh grant (the exchange
 			// always runs, so meta.GrantedScopes is ground-truth, unlike the
-			// account-level grant which is empty after an account-only login).
+			// account-level record, which can be empty or stale).
 			meta, _ := internalauth.LoadProfileMeta(authDir, name)
 			if err := cmdutil.ValidateScopeSubset(scope, meta.GrantedScopes); err != nil {
 				// Leave no freshly-minted residue behind a failed store use.
