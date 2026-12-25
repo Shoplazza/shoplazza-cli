@@ -231,7 +231,7 @@ var enumItem = regexp.MustCompile("(?:^|\\s)- `?([a-z][a-z0-9_]*)`?:")
 // internal/registry (TestNoForbiddenImports).
 func specEnum(t *testing.T, leaf, param string) []string {
 	t.Helper()
-	raw, err := os.ReadFile("../internal/registry/cli_meta_v202601_en.json")
+	raw, err := os.ReadFile("../internal/registry/cli_meta_v202701_en.json")
 	if err != nil {
 		t.Fatalf("embedded metadata: %v", err)
 	}

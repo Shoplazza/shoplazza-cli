@@ -100,7 +100,7 @@ func adoptDevTheme(ctx context.Context, c *client.Client, prog *output.Progress,
 	_, _ = fmt.Fprintf(os.Stderr, "[serve] development theme %s created (id saved to %s)\n",
 		id, filepath.ToSlash(filepath.Join(".shoplazza", "theme-state.json")))
 	step := prog.Begin(fmt.Sprintf("[serve] naming development theme %q", devName))
-	if _, err := c.DoRaw(ctx, client.RawRequest{Method: "PATCH", Path: themeBaseV202601 + "/" + id + "/name", Data: map[string]any{"name": devName}}); err != nil {
+	if _, err := c.DoRaw(ctx, client.RawRequest{Method: "PATCH", Path: themeBase + "/" + id + "/name", Data: map[string]any{"name": devName}}); err != nil {
 		step.Fail()
 		_, _ = fmt.Fprintf(os.Stderr, "[serve] warning: development theme keeps its uploaded name: %v\n", err)
 		return nil

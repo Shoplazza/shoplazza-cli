@@ -21,7 +21,8 @@ shop carrier-services delete --carrier-service-id <id>   # --dry-run first
 - `create` (`carrier_service` wrapper object): `name`, `callback_url`, `carrier_code` —
   all **required**. `callback_url` is the user's own rate-quoting endpoint — **never
   invent one**; ask if missing. Optional: `logo`, `short_desc`. A new service is always
-  active, even with `active: false`; to register one switched off, `update` it right after.
+  active, even with `active: false`; to register one switched off, `update` it right after
+  (`get` then returns no `active`).
 - `update`: nothing inside `carrier_service` is required — send only what changes,
   omitted fields are kept.
 

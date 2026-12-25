@@ -2,11 +2,12 @@
 name: shoplazza-common
 description: >-
   Shared foundation for the shoplazza CLI: installing the CLI (安装 CLI / command not found),
+  updating the CLI or these skills (更新 / 升级 CLI, 更新 skill),
   authentication (auth login — account-level and store-level; 登录 / 授权), auth
   status/scopes/logout, store switching (auth store use; 切换店铺 / 换店), multi-store profiles
   (add/list/use/rename/remove/info), the three access tiers (+shortcut / spec leaf / api rest),
-  the output envelope ({ok,data} / .data), --dry-run / --jq / --fields / --format, schema
-  introspection, api rest fallback, update notice, the safety protocol, and how to trust a
+  the output envelope (.data), --dry-run / --jq / --fields / --format, schema
+  introspection, api rest fallback, the safety protocol, and how to trust a
   filtered list read (pagination / has_more / cursor, silently-dropped filters, the exact-match
   precision ladder). Read this FIRST on first use of the shoplazza CLI, when the CLI is missing,
   when logging in / authorizing / switching store or profile, on permission errors, when a
@@ -181,9 +182,9 @@ Only when the first two tiers can't express it. Write the **resolved real URL** 
 template):
 
 ```bash
-shoplazza api rest GET  /openapi/2026-01/products
-shoplazza api rest GET  /openapi/2026-01/products/gid_123 --params '{"page_size":10}'
-shoplazza api rest POST /openapi/2026-01/discounts/automatic --data @body.json
+shoplazza api rest GET  /openapi/2027-01/products
+shoplazza api rest GET  /openapi/2027-01/products/gid_123 --params '{"page_size":10}'
+shoplazza api rest POST /openapi/2027-01/discounts/automatic --data @body.json
 ```
 
 Supports `--params` / `--data` (incl. `-` for stdin, `@file` for a file), `--dry-run`, `-q/--jq`.
@@ -216,9 +217,7 @@ the exact command to run in their own terminal.
 
 - **One installer only.** Two installs leave two `shoplazza` binaries on `PATH` running
   different versions; `which -a shoplazza` lists them. Keep one.
-- **Update with the installer you used.** `shoplazza update` always reinstalls via npm — on a
-  Homebrew or script install it adds that second copy. Use `brew upgrade shoplazza-cli` or
-  re-run the script instead.
+- **Update with the installer you used**: see [Updating the CLI and the skills](#updating-the-cli-and-the-skills).
 
 ### First-time setup, end to end
 
@@ -358,46 +357,61 @@ on every command, and log in once inside it. A re-login or `profile use` then st
 A relative path is rejected with a `validation` error (exit 2) on every command but `--help` /
 `--version`; a leading `~` is expanded.
 
-## Update notice
+## Updating the CLI and the skills
 
-When the CLI detects a new version, a json success envelope carries `_notice.update`
-(`current` / `latest` / `message`); the `⚡ shoplazza-cli X is available …` line goes to stderr
-only when stderr is a terminal. **Do not
-silently ignore it**: after finishing the user's current request, tell them the current /
-latest version and offer to update:
+Run this when the user asks to update the CLI or the skills. Also offer it when a json success
+envelope carries `_notice.update` (`current` / `latest` / `message`; on a terminal, a
+`⚡ shoplazza-cli X is available …` line on stderr): do not ignore it, but finish the user's current
+request first and wait for a yes. (`SHOPLAZZA_CLI_NO_UPDATE_CHECK` turns the check off.)
 
-```bash
-shoplazza update            # update via npm (--check only reports versions, no install)
-# or: npm install -g shoplazza-cli@latest
-```
+The CLI and the skills are installed separately, so update both unless the user named only one.
 
-Installed with Homebrew or the install script? Update the same way instead (see Installation).
+**1. The CLI**: use the method it was installed with. `ls -l "$(command -v shoplazza)"` shows which:
 
-(Set `SHOPLAZZA_CLI_NO_UPDATE_CHECK` to disable the check.)
+| The path points into | Update with |
+|---|---|
+| `node_modules/shoplazza-cli` (npm) | `shoplazza update` (`--check` only reports the versions) |
+| `Cellar` (Homebrew) | `brew upgrade shoplazza-cli` |
+| neither (install script, release binary) | the install script again with the same `INSTALL_DIR`, or the new release binary |
 
-`update` does three things and reports each in its JSON body:
+On a Homebrew or script install, `shoplazza update` would add a second copy through npm. Afterwards
+confirm with `shoplazza --version`. If the update needs `sudo` or is blocked, give the user the
+command to run.
+
+**2. The skills**: the `skills` row of `shoplazza doctor check` says how they are installed:
+
+| `message` | Update with |
+|---|---|
+| `installed` (by `npx skills add`) | `shoplazza update` on an npm install; otherwise `npx skills add Shoplazza/shoplazza-cli -g -y -s <installed skill names>` |
+| `installed as a plugin` | the agent's plugin manager, below. `shoplazza update` does not touch these |
+| `installed twice…` | tell the user, and offer the remove command in the message; then update the plugin |
+| `not installed` | nothing to update. Offer to install them, as the plugin or with `npx skills add Shoplazza/shoplazza-cli -g` (one of the two, not both) |
+
+| Agent | Update the plugin |
+|---|---|
+| Claude Code | `claude plugin marketplace update shoplazza-cli`, then `claude plugin update shoplazza@shoplazza-cli` |
+| Codex | `codex plugin marketplace upgrade shoplazza-cli`, then `codex plugin add shoplazza@shoplazza-cli` |
+| GitHub Copilot CLI | `copilot plugin update shoplazza` |
+| others | the update action of the agent's own plugin manager |
+
+The new skills load after the agent restarts: tell the user.
+
+To check without updating: `up_to_date` in `shoplazza update --check` is about the CLI only. The
+plugin is released with the same version number, so compare the version in the agent's plugin list
+(`claude plugin list`) with `latest`. A copy from `npx skills add` has no version: refresh it.
+
+`shoplazza update` reports each part in its JSON body:
 
 | Field | Means |
 |---|---|
 | `updated` | the binary was reinstalled. `false` = already current, **not** a failure |
 | `meta_updated` / `meta_revision` | the API metadata cache was rewritten, and at which revision |
-| `skill_installed` | the Agent Skills **are installed** — nothing more |
+| `skill_installed` | whether a copy from `npx skills add` exists. `false` is also what a plugin install gives, so it is no reason to run `npx skills add` |
 
-`skill_installed` answers "are they there", not "were they just refreshed": `shoplazza update`
-does refresh them when it is `true`, but `update --check` reports the same `true` while
-refreshing nothing, and a refresh that failed also still reports `true` (with a warning on
-stderr). **Never tell the user their skills were updated on the strength of this field alone** —
-read the stderr lines (`✓ Refreshed N skill(s)`) for that.
-
-The skills are **opt-in**: `false` means the user never installed them and `update` left them
-alone rather than installing them. To install:
-
-```bash
-npx skills add Shoplazza/shoplazza-cli -g
-```
-
-(Set `SHOPLAZZA_CLI_SKIP_SKILLS=1` to suppress the skill step; the field then disappears from the
-body entirely — an absent field means "suppressed", `false` means "not installed".)
+`skill_installed: true` does not say the skills were refreshed: `--check` and a failed refresh report
+it too. The stderr line `✓ Refreshed N skill(s)` does. It is not printed when `updated` is `true`:
+run `shoplazza update` once more to see it. (`SHOPLAZZA_CLI_SKIP_SKILLS=1` skips the skills, and the
+field is then absent.)
 
 ## Safety protocol
 

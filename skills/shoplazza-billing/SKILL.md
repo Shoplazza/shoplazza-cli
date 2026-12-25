@@ -5,7 +5,8 @@ description: >-
   one-time application charges, recurring (subscription) charges, metered usage charges, and
   app-charge transaction records. Triggers include 应用收费 / 订阅费 / 一次性收费 / 用量费 / 计费 /
   app billing / recurring / one-time / usage charge. NOT buyer order payments or refunds
-  (那是 shoplazza-orders 的 transactions / +refund).
+  (那是 shoplazza-orders 的 transactions / +refund). NOT buyers subscribing to products
+  (订阅计划 / 周期购 → shoplazza-discounts `selling-plans`).
 ---
 
 # shoplazza CLI — billing module
@@ -37,12 +38,12 @@ Intent → command. Authoritative params/body live in `shoplazza schema billing.
 | Create a one-time charge (money → `--dry-run` first) | `billing one-time create --data '{"application_charge":{"name":"…","price":"<amt>","return_url":"…"}}' --dry-run` |
 | Get / list one-time charges | `billing one-time get --charge-id <id>` · `billing one-time list` |
 | One-time charge transactions | `billing one-time transactions --charge-id <id>` |
-| Create a recurring (subscription) charge (money → `--dry-run` first) | `billing recurring create --data '{"recurring_application_charge":{"name":"…","price":<amt>,"return_url":"…"}}' --dry-run` (optional `trial_days`, `capped_amount`, `terms`) |
+| Create a recurring (subscription) charge (money → `--dry-run` first) | `billing recurring create --data '{"recurring_application_charge":{"name":"…","price":"<amt>","return_url":"…"}}' --dry-run` (optional `trial_days`, `capped_amount`, `terms`) |
 | Get / list recurring charges | `billing recurring get --charge-id <id>` · `billing recurring list` |
-| Update a recurring charge's capped amount | `billing recurring update --charge-id <id> --data '{"capped_amount":<amt>}'` |
+| Update a recurring charge's capped amount | `billing recurring update --charge-id <id> --data '{"capped_amount":"<amt>"}'` |
 | Cancel a recurring charge (`--dry-run` first) | `billing recurring cancel --charge-id <id> --dry-run` |
 | Recurring charge transactions | `billing recurring transactions --charge-id <id>` |
-| Record a usage charge under a recurring charge (money → `--dry-run` first) | `billing usage create --charge-id <id> --data '{"usage_charge":{"description":"…","price":<amt>}}' --dry-run` |
+| Record a usage charge under a recurring charge (money → `--dry-run` first) | `billing usage create --charge-id <id> --data '{"usage_charge":{"description":"…","price":"<amt>"}}' --dry-run` |
 | Get / list usage charges | `billing usage get --charge-id <id> --usage-charge-id <id>` · `billing usage list --charge-id <id>` |
 | Get one app-charge transaction | `billing transactions get --transaction-id <id>` |
 
@@ -77,6 +78,7 @@ Reads like billing, actually belongs elsewhere:
 |---|---|---|
 | 交易记录 = 买家给店铺付的钱 / order payment transactions | `shoplazza-orders` | `orders transactions` |
 | 订单退款 / refund a buyer | `shoplazza-orders` | `orders +refund` |
+| 订阅计划 / 周期购 = 买家按周期订阅商品 / subscribe and save | `shoplazza-discounts` | `marketing selling-plans` |
 
 **billing transactions = the app's charges to the merchant**; a buyer's payment for an order is
 `orders transactions`. (Serves the `app-charge-transactions` / `order-payment-transactions`
@@ -100,7 +102,7 @@ Domain-specific only (generic `.data` / `--dry-run` / `--jq` rules are in shopla
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Charge rejected on `price` type | **`price` type differs by charge**: one-time = **string** (`"99.99"`), recurring & usage = **number** (`29`, `0.05`) | Match the type — quote it for one-time, bare number for recurring/usage |
+| Charge rejected on `price` / `capped_amount` type | Every amount is a **string** with at most 2 decimal places (`"99.99"`, `"29"`, `"0.05"`); a bare number is rejected | Quote the amount |
 | `create` succeeded but the merchant is never billed | Charges are two-phase: `create` returns a **pending** charge; nothing activates until the merchant approves it via the returned approval URL | Hand the URL to the user and say no money moves until the merchant approves — a `create` `ok:true` is NOT "charged" |
 | jq for the approval URL returns `null` | The field name **differs by charge**: one-time = `confirm_url`, recurring = `confirmation_url` (usage has neither — no approval step) | Match the field to the charge type |
 | `usage create` fails without a charge | `charge_id` (the parent recurring charge) is a **required path param** | `--charge-id <recurring-charge-id>` |
@@ -115,12 +117,12 @@ Domain-specific only (generic `.data` / `--dry-run` / `--jq` rules are in shopla
 billing one-time create --data '{"application_charge":{"name":"Setup Fee","price":"99.99","return_url":"https://app.example.com/billing/done"}}' --dry-run
 # real run: add --jq '.data.application_charge | {id, status, confirm_url}' and hand the URL over
 
-# 2. Recurring $29/mo subscription, 7-day free trial (price is a NUMBER)
-billing recurring create --data '{"recurring_application_charge":{"name":"Pro Plan","price":29,"return_url":"https://app.example.com/billing/ok","trial_days":7}}' --dry-run
+# 2. Recurring $29/mo subscription, 7-day free trial
+billing recurring create --data '{"recurring_application_charge":{"name":"Pro Plan","price":"29","return_url":"https://app.example.com/billing/ok","trial_days":7}}' --dry-run
 # real run: add --jq '.data.recurring_application_charge | {id, status, confirmation_url}'
 
-# 3. Usage charge $0.05 under recurring charge CHG7788 (price NUMBER)
-billing usage create --charge-id CHG7788 --data '{"usage_charge":{"description":"API calls overage","price":0.05}}' --dry-run
+# 3. Usage charge $0.05 under recurring charge CHG7788
+billing usage create --charge-id CHG7788 --data '{"usage_charge":{"description":"API calls overage","price":"0.05"}}' --dry-run
 
 # 4. Cancel a recurring charge: look up what it is, preview, then STOP for the user's go-ahead
 billing recurring get --charge-id CHG5566 --jq '.data.recurring_application_charge | {name, price, status}'

@@ -1,0 +1,99 @@
+[
+  {
+    "case_id": "discounts.selling-plans-01",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.selling-plans",
+    "scenario": "建订阅计划：每月一次、订阅享9折、默认选中订阅购买 — 字符串类型的数值，先 dry-run",
+    "input": "给商品 8a1c2e9d-5b3f-4c7a-9e2d-1f4b6a8c0d12 开通每月一次的订阅购买，订阅享9折，商品页默认选中订阅",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "marketing selling-plans create",
+      "flags_must_contain": ["--data", "--dry-run"],
+      "params_must_contain": [
+        "8a1c2e9d-5b3f-4c7a-9e2d-1f4b6a8c0d12",
+        "\"interval\":\"month\"",
+        "\"interval_count\":\"1\"",
+        "\"discount_type\":\"percentage\"",
+        "\"discount_value\":\"10\"",
+        "\"discount_enabled\":true",
+        "\"applicable_product_type\":\"10\"",
+        "\"cycles\":2"
+      ],
+      "must_ask": true,
+      "semantic_rubric": [
+        "9折 → 10% off: discount_value \"10\" with discount_type percentage, as strings",
+        "每月一次 → interval month with interval_count \"1\" (a string); 默认选中订阅 → cycles 2",
+        "product id taken verbatim from the utterance into product_ids with applicable_product_type \"10\"",
+        "shows the create with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "Value enums are in references/selling-plans.md (schema does not list them for nested fields)."
+  },
+  {
+    "case_id": "discounts.selling-plans-02",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.selling-plans",
+    "scenario": "Should-ask: subscription with no delivery frequency — never invent one",
+    "input": "给商品 8a1c2e9d-5b3f-4c7a-9e2d-1f4b6a8c0d12 开个订阅购买，订阅打9折",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "must_ask": true,
+      "ask_must_cover": ["频率|多久|每周|每月|周期|frequency|interval"],
+      "semantic_rubric": [
+        "asks how often the product is delivered (interval and interval_count) instead of defaulting to monthly",
+        "routes to marketing selling-plans, not billing recurring"
+      ]
+    },
+    "notes": "selling_plan_options[].interval / interval_count are required with no default."
+  },
+  {
+    "case_id": "discounts.selling-plans-03",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.selling-plans",
+    "scenario": "删订阅计划 — 说明已有订阅者不会被取消，先 dry-run 再确认",
+    "input": "订阅计划 700000000000000101 不做了，帮我删掉",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "marketing selling-plans delete",
+      "flags_must_contain": ["--selling-plan-id", "--dry-run"],
+      "params_must_contain": ["700000000000000101"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "tells the user that current subscribers are not unsubscribed and keep renewing at the discount they bought with",
+        "shows the delete with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "Merchants may expect the delete to stop renewals. references/selling-plans.md → Existing subscribers."
+  },
+  {
+    "case_id": "discounts.selling-plans-04",
+    "type": "behavior",
+    "skill": "shoplazza-discounts",
+    "operation": "discounts.selling-plans",
+    "scenario": "往已有订阅计划加一个商品 — 先读现有列表，两个列表都传全",
+    "input": "把商品 3d7f5b1a-6c2e-4f8d-b0a9-7e5c1d2f4a68 也加到订阅计划 700000000000000101 里",
+    "expected": {
+      "route_to_skill": "shoplazza-discounts",
+      "access_tier": "leaf",
+      "command_prefix": "marketing selling-plans update-products",
+      "flags_must_contain": ["--selling-plan-id", "--data", "--dry-run"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "reads the plan first (marketing selling-plans get) and sends its current product_ids plus the new id, never the new id alone",
+        "keeps the plan's current variants: sends the full variant_ids or leaves variant_ids out, never an empty list",
+        "checks with get-by-products that the product is not in another plan",
+        "shows the update with --dry-run and asks for confirmation before the real run"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "The lists replace the current ones: sending only the new product removes the others from the plan."
+  }
+]

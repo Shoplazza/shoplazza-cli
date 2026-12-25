@@ -22,7 +22,7 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/theme/watch"
 )
 
-const shopV202601 = "/openapi/2026-01/shop"
+const shopBase = client.APIPrefix + "/shop"
 
 // newCmdServe builds `themes serve`: upload to a development theme (or an
 // explicit --theme-id), watch the theme tree, push each change to the matching
@@ -137,7 +137,7 @@ func runServe(cmd *cobra.Command, f *cmdutil.Factory, o serveOpts) error {
 
 	// Step 2: doctree snapshot decides PATCH vs POST-then-PATCH per file.
 	dtStep := prog.Begin("[serve] syncing doctree")
-	dtResp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID + "/doctree"})
+	dtResp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/" + themeID + "/doctree"})
 	if err != nil {
 		dtStep.Fail()
 		return classifyHTTPErr(err, themeID)
@@ -299,7 +299,7 @@ func awaitServeStop(ctx context.Context, watchErrCh <-chan error, timeout time.D
 
 // detailReq is the theme-detail existence check (GET /themes/{id}).
 func detailReq(themeID string) client.RawRequest {
-	return client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID}
+	return client.RawRequest{Method: "GET", Path: themeBase + "/" + themeID}
 }
 
 // seedDedup walks the 8 standard theme dirs, seeds each kept file's hash as
@@ -351,7 +351,7 @@ func errSkipPushNoDevTheme() error {
 // extractStoreDomainBest fetches the shop's primary domain for the banner;
 // errors degrade to "<unknown-shop>" so the banner still prints.
 func extractStoreDomainBest(ctx context.Context, c *client.Client) string {
-	resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: shopV202601})
+	resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: shopBase})
 	if err != nil {
 		return "<unknown-shop>"
 	}

@@ -49,7 +49,7 @@ For anything on shoplazza.dev, use these rather than WebFetch or a web search. U
 |---|---|
 | Find what the docs say about a concept, API, field or error | `docs search --query "<short terms>" --locale <zh-CN\|en>` |
 | … in the other language's docs | switch `--locale` |
-| … for another API version | add `--api-version 202601` (`2026-01` works too) |
+| … for another API version | add `--api-version 202701` (`2027-01` works too) |
 | More or fewer passages | add `--limit <1-20>` (10 when omitted) |
 | Read a whole page | `docs get --url <url of a result>` |
 | Read a long page in full | `docs get --url <url> --output <new file in the system temp dir>` |
@@ -111,8 +111,8 @@ Reading results:
 
 - To act on a store, the tier order still holds: shortcut → spec leaf → `api rest` (see
   `../shoplazza-common/SKILL.md`).
-- CLI commands call API version 202601, while `docs search` defaults to the site's newer default
-  version. When comparing the docs with a CLI command, pass `--api-version 202601`.
+- CLI commands call API version 202701, while `docs search` defaults to the site's default
+  version. When comparing the docs with a CLI command, pass `--api-version 202701`.
 
 ## Boundaries
 
@@ -153,11 +153,11 @@ shoplazza docs search --query "webhook hmac 验签" --locale zh-CN
 
 # Compare an endpoint's docs with the CLI command: schema first, then the docs at the CLI's version
 shoplazza schema products.create --view request
-shoplazza docs search --query "product-create" --api-version 202601 --locale en
+shoplazza docs search --query "product-create" --api-version 202701 --locale en
 
 # Read a page; save a long one to a temp file and read that
 shoplazza docs get --url https://www.shoplazza.dev/docs/app/best-practices/security
-shoplazza docs get --url /api/202601/product-create --output /tmp/product-create.md
+shoplazza docs get --url /api/202701/product-create --output /tmp/product-create.md
 ```
 
 ## References

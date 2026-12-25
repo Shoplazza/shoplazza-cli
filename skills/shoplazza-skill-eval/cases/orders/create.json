@@ -38,7 +38,7 @@
         "确认|confirm"
       ]
     },
-    "notes": "POST /openapi/2026-01/orders. Required per schema orders.create: line_items[].quantity, shipping_address(last_name,email,country_code,province,province_code,city,address,zip), shipping_line(shipping_name,shipping_price), tax_total, currency_code. shipping_name is a display label the skill says to default, not ask — the fix for the triage over-ask."
+    "notes": "POST /openapi/2027-01/orders. Required per schema orders.create: line_items[].quantity, shipping_address(last_name,email,country_code,province,province_code,city,address,zip), shipping_line(shipping_name,shipping_price), tax_total, currency_code. shipping_name is a display label the skill says to default, not ask — the fix for the triage over-ask."
   },
   {
     "case_id": "orders.create-02",

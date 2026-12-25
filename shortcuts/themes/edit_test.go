@@ -41,9 +41,9 @@ func newEditServer(t *testing.T) *editServer {
 		w.Header().Set("Content-Type", "application/json")
 		p := r.URL.Path
 		switch {
-		case p == "/openapi/2026-01/themes" && r.Method == http.MethodGet:
+		case p == "/openapi/2027-01/themes" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"themes": []any{map[string]any{"id": "t_pub"}}})
-		case p == "/openapi/2026-01/shop":
+		case p == "/openapi/2027-01/shop":
 			_ = json.NewEncoder(w).Encode(map[string]any{"shop": map[string]any{"domain": "unit.myshoplaza.com"}})
 		case strings.HasSuffix(p, "/doctree"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"templates": []any{
@@ -52,7 +52,7 @@ func newEditServer(t *testing.T) *editServer {
 				map[string]any{"id": "d_product_custom", "location": "product.custom.liquid"},
 				map[string]any{"id": "d_landing", "location": "p.landing-707.liquid"},
 			}})
-		case p == "/openapi/2026-01/products" && r.Method == http.MethodGet:
+		case p == "/openapi/2027-01/products" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"products": []any{map[string]any{"handle": "demo-product"}}})
 		case strings.HasSuffix(p, "/edit-sessions") && r.Method == http.MethodPost:
 			_ = json.NewEncoder(w).Encode(map[string]any{"oseid": "ose_new"})
@@ -404,7 +404,7 @@ func TestResolvePreviewPath_LocalOnly(t *testing.T) {
 // url-only list item, with and without a custom suffix.
 func TestResolvePreviewPath_CustomPageTemplate(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/pages" {
+		if r.URL.Path != "/openapi/2027-01/pages" {
 			t.Errorf("unexpected request %s", r.URL.Path)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"pages": []any{
@@ -1182,10 +1182,10 @@ func TestEdit_DryRunPublishPlan(t *testing.T) {
 	got := paths(map[string]any{"template": "index", "theme": "t1", "session": "ose_x",
 		"promote": true, "publish": true, "ops": `[{"op":"replace_props","target":"111","props":{"a":"1"}}]`})
 	want := []string{
-		"GET /openapi/2026-01/themes/t1/doctree",
-		"POST /openapi/2026-01/themes/edit-sessions/ose_x/files/<doc_id>/operations",
-		"POST /openapi/2026-01/themes/edit-sessions/ose_x/promote",
-		"PATCH /openapi/2026-01/themes/t1/publish",
+		"GET /openapi/2027-01/themes/t1/doctree",
+		"POST /openapi/2027-01/themes/edit-sessions/ose_x/files/<doc_id>/operations",
+		"POST /openapi/2027-01/themes/edit-sessions/ose_x/promote",
+		"PATCH /openapi/2027-01/themes/t1/publish",
 	}
 	if strings.Join(got, " | ") != strings.Join(want, " | ") {
 		t.Errorf("plans =\n  %v\nwant\n  %v", got, want)

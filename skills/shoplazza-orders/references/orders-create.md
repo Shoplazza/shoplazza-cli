@@ -9,7 +9,7 @@ the reconciled summary, not a substitute for it.
 ## Command
 
 ```bash
-orders create --data '{"order":{…}}'      # POST /openapi/2026-01/orders — body only, no path/query params
+orders create --data '{"order":{…}}'      # POST /openapi/2027-01/orders — body only, no path/query params
 ```
 
 Money and a real person's shipping details are involved: **restate the order (buyer, items,

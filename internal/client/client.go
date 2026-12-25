@@ -85,6 +85,10 @@ func (r RawResponse) RequestID() string {
 	return ""
 }
 
+// APIPrefix is the single declaration of the Shoplazza Open Platform API
+// version the CLI's own requests use. Bumping the version is a one-line edit.
+const APIPrefix = "/openapi/2027-01"
+
 // DefaultTimeout bounds one whole request; the docs commands reuse it.
 const DefaultTimeout = 30 * time.Second
 

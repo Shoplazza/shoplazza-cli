@@ -59,7 +59,7 @@ func runCLI(t *testing.T, bin string, env []string, args ...string) (stdout, std
 
 func TestProductsList_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/products" {
+		if r.URL.Path != "/openapi/2027-01/products" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 			http.NotFound(w, r)
 			return
@@ -172,14 +172,16 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 		args     []string
 		wantPath string
 	}{
-		{[]string{"orders", "get-by-number", "--params", `{"number":"#1001"}`}, "/openapi/2026-01/orders/number/1001"},
-		{[]string{"discounts", "get-by-code", "--params", `{"discount_code":"#A?B%"}`}, "/openapi/2026-01/discounts/by-code/%23A%3FB%25"},
-		{[]string{"shop", "files", "get", "--params", `{"file_uri":"https://cdn.x/a/b.jpg"}`}, "/openapi/2026-01/file/detail/https:%2F%2Fcdn.x%2Fa%2Fb.jpg"},
-		{[]string{"products", "variants", "list-by-sku", "--params", `{"sku":"A/B 1"}`}, "/openapi/2026-01/products/sku/A%2FB%201/variants"},
-		{[]string{"orders", "get-by-number", "--number", "#1001"}, "/openapi/2026-01/orders/number/1001"},
-		{[]string{"products", "variants", "list-by-sku", "--sku", "A/B 1"}, "/openapi/2026-01/products/sku/A%2FB%201/variants"},
+		{[]string{"orders", "get-by-number", "--params", `{"number":"#1001"}`}, "/openapi/2027-01/orders/number/1001"},
+		{[]string{"discounts", "get-by-code", "--params", `{"discount_code":"#A?B%"}`}, "/openapi/2027-01/discounts/by-code/%23A%3FB%25"},
+		{[]string{"marketing", "plays", "get", "--play-id", "7"}, "/openapi/2027-01/play-center/plays/7"},
+		{[]string{"marketing", "selling-plans", "get", "--selling-plan-id", "8"}, "/openapi/2027-01/selling-plans/8"},
+		{[]string{"shop", "files", "get", "--params", `{"file_uri":"https://cdn.x/a/b.jpg"}`}, "/openapi/2027-01/file/detail/https:%2F%2Fcdn.x%2Fa%2Fb.jpg"},
+		{[]string{"products", "variants", "list-by-sku", "--params", `{"sku":"A/B 1"}`}, "/openapi/2027-01/products/sku/A%2FB%201/variants"},
+		{[]string{"orders", "get-by-number", "--number", "#1001"}, "/openapi/2027-01/orders/number/1001"},
+		{[]string{"products", "variants", "list-by-sku", "--sku", "A/B 1"}, "/openapi/2027-01/products/sku/A%2FB%201/variants"},
 		{[]string{"products", "variants", "update-by-sku", "--params", `{"sku":"../../products/123"}`,
-			"--data", `{"refuse_multi_result":true,"variant":{"price":1}}`}, "/openapi/2026-01/variants/sku/..%2F..%2Fproducts%2F123"},
+			"--data", `{"refuse_multi_result":true,"variant":{"price":1}}`}, "/openapi/2027-01/variants/sku/..%2F..%2Fproducts%2F123"},
 	} {
 		if _, stderr, code := runCLI(t, bin, env, c.args...); code != 0 || path != c.wantPath {
 			t.Errorf("%v: exit %d, path %q, want %q; stderr=%s", c.args, code, path, c.wantPath, stderr)
@@ -195,7 +197,7 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 		{[]string{"products", "get"}, "set --product-id (or the same key in --params)"},
 		{[]string{"shop", "articles", "list", "--page-size", "abc"}, `"subtype": "invalid_flag_value"`},
 		{[]string{"products", "update", "--params", `{"product_id":"p1"}`, "--data", `{"product":{}}`, "--format", "table", "-q", ".data"}, "--jq requires --format json"},
-		{[]string{"api", "rest", "PUT", "/openapi/2026-01/products/p1", "--data", `{"product":{}}`, "-q", ".data.["}, "invalid --jq expression"},
+		{[]string{"api", "rest", "PUT", "/openapi/2027-01/products/p1", "--data", `{"product":{}}`, "-q", ".data.["}, "invalid --jq expression"},
 		{[]string{"products", "+search", "--keyword", "x", "-q", ".data.["}, "invalid --jq expression"},
 	} {
 		before := hits
@@ -209,9 +211,9 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 		method, path string
 		status       int
 	}{
-		{[]string{"products", "update", "--params", `{"product_id":"p1"}`, "--data", `{"product":{}}`}, "PUT", "/openapi/2026-01/products/p1", 200},
-		{[]string{"api", "rest", "GET", "/openapi/2026-01/products/p1"}, "GET", "/openapi/2026-01/products/p1", 200},
-		{[]string{"products", "+search", "--keyword", "x"}, "GET", "/openapi/2026-01/products", 0},
+		{[]string{"products", "update", "--params", `{"product_id":"p1"}`, "--data", `{"product":{}}`}, "PUT", "/openapi/2027-01/products/p1", 200},
+		{[]string{"api", "rest", "GET", "/openapi/2027-01/products/p1"}, "GET", "/openapi/2027-01/products/p1", 200},
+		{[]string{"products", "+search", "--keyword", "x"}, "GET", "/openapi/2027-01/products", 0},
 	} {
 		before := hits
 		stdout, stderr, code := runCLI(t, bin, env, append(c.args, "-q", ".data.warehouse_id.x")...)
@@ -235,17 +237,17 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 	const big = "638982951773671231"
 	stdout, stderr, code := runCLI(t, bin, env, "products", "update", "--params", `{"product_id":`+big+`}`,
 		"--data", `{"product":{"category_id":`+big+`}}`, "-q", ".data.warehouse_id")
-	if code != 0 || path != "/openapi/2026-01/products/"+big || string(raw) != `{"product":{"category_id":`+big+`}}` ||
+	if code != 0 || path != "/openapi/2027-01/products/"+big || string(raw) != `{"product":{"category_id":`+big+`}}` ||
 		stdout != big+"\n" {
 		t.Errorf("64-bit ids: exit %d, path %q, body %s, -q %q; stderr=%s", code, path, raw, stdout, stderr)
 	}
-	if _, stderr, code := runCLI(t, bin, env, "api", "rest", "GET", "/openapi/2026-01/products",
+	if _, stderr, code := runCLI(t, bin, env, "api", "rest", "GET", "/openapi/2027-01/products",
 		"--params", `{"since_id":`+big+`}`); code != 0 || query["since_id"][0] != big {
 		t.Errorf("api rest 64-bit query: exit %d, query %v; stderr=%s", code, query, stderr)
 	}
 
 	stdout, _, code = runCLI(t, bin, env, "orders", "get-by-number", "--params", `{"number":"#1001"}`, "--dry-run")
-	if code != 0 || !strings.Contains(stdout, `"path": "/openapi/2026-01/orders/number/1001"`) ||
+	if code != 0 || !strings.Contains(stdout, `"path": "/openapi/2027-01/orders/number/1001"`) ||
 		!strings.Contains(stdout, `dropped the leading # from number`) {
 		t.Errorf("get-by-number dry-run: exit %d, stdout=%s", code, stdout)
 	}
@@ -307,7 +309,7 @@ func TestSpecLeafInput_MockServer(t *testing.T) {
 			`--data is not valid JSON object: invalid character '"' after object key:value pair (line 1, column 32)`},
 		{[]string{"products", "get", "--params", `{"product_id":"p1",}`},
 			`--params is not valid JSON object: invalid character '}' looking for beginning of object key string (line 1, column 20)`},
-		{[]string{"api", "rest", "PUT", "/openapi/2026-01/products/p1", "--data", `[{"product":{}}] ]`},
+		{[]string{"api", "rest", "PUT", "/openapi/2027-01/products/p1", "--data", `[{"product":{}}] ]`},
 			`--data is not valid JSON: unexpected ']' after the end of the array (line 1, column 18)`},
 	} {
 		before := hits
@@ -496,7 +498,7 @@ func TestShortcutTimeFlags_MockServer(t *testing.T) {
 
 func TestProductsCount_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/products/count" {
+		if r.URL.Path != "/openapi/2027-01/products/count" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -519,7 +521,7 @@ func TestProductsCount_MockServer(t *testing.T) {
 
 func TestProductsGet_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/products/gid_123" {
+		if r.URL.Path != "/openapi/2027-01/products/gid_123" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -551,7 +553,7 @@ func TestProductsDelete_NormalizesEmptyBody(t *testing.T) {
 		if r.Method != http.MethodDelete {
 			t.Errorf("method = %s, want DELETE", r.Method)
 		}
-		if r.URL.Path != "/openapi/2026-01/products/gid_999" {
+		if r.URL.Path != "/openapi/2027-01/products/gid_999" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		// API returns empty body on delete.

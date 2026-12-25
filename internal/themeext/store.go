@@ -247,7 +247,7 @@ func ListVersions(ctx context.Context, store *client.Client, extensionID string)
 // caller to manual entry).
 func ListThemes(ctx context.Context, store *client.Client) ([]map[string]any, *output.ExitError) {
 	var body any
-	if err := store.GetJSON(ctx, "/openapi/2026-01/themes", &body); err != nil {
+	if err := store.GetJSON(ctx, client.APIPrefix+"/themes", &body); err != nil {
 		return nil, apiOrInternalTE(err)
 	}
 	arr := teDigToArray(body)

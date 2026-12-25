@@ -18,6 +18,7 @@ func TestScopeBase_KnownModules(t *testing.T) {
 	}{
 		{"products", "product", true},
 		{"discounts", "price_rules", true},
+		{"marketing.plays", "price_rules", true},
 		{"webhook", "", true}, // known, but no scope required
 		{"shop.blogs", "collection", true},
 		{"products.locations", "product", true},
@@ -112,6 +113,9 @@ func TestRequestScopes(t *testing.T) {
 		{"PUT", "/openapi/2026-01/variants/sku/CLV-SKU-1", "read_product write_product"},
 		{"POST", "/openapi/2026-01/redirects/detail", "read_shop_navigation write_shop_navigation"},
 		{"GET", "/openapi/2026-01/inventory_items/variant", "read_inventory write_inventory"},
+		{"POST", "/openapi/2027-01/play-center/plays/batch-delete", "read_price_rules write_price_rules"},
+		{"GET", "/openapi/2027-01/selling-plans/by-products", "read_price_rules write_price_rules"},
+		{"PATCH", "/openapi/2027-01/selling-plans/123/products", "read_price_rules write_price_rules"},
 		{"GET", "/openapi/2025-06/discounts?page=2", "read_price_rules write_price_rules"},
 		{"get", "/openapi/2026-01/discounts/715093959575087449", "read_price_rules write_price_rules"},
 		{"GET", "/openapi/2025-06/script_tags", ""},
@@ -218,13 +222,16 @@ func TestExpandDomain(t *testing.T) {
 	}
 
 	// Leaf module: discounts.coupons base = price_rules (same as parent).
-	got, err = ExpandDomain("discounts")
-	if err != nil {
-		t.Fatalf("ExpandDomain(discounts) err = %v", err)
-	}
-	wantDiscounts := []string{"read_price_rules", "write_price_rules"}
-	if !reflect.DeepEqual(got, wantDiscounts) {
-		t.Fatalf("ExpandDomain(discounts) = %v, want %v", got, wantDiscounts)
+	// marketing (plays, selling plans) uses the same base.
+	for _, domain := range []string{"discounts", "marketing"} {
+		got, err = ExpandDomain(domain)
+		if err != nil {
+			t.Fatalf("ExpandDomain(%s) err = %v", domain, err)
+		}
+		wantDiscounts := []string{"read_price_rules", "write_price_rules"}
+		if !reflect.DeepEqual(got, wantDiscounts) {
+			t.Fatalf("ExpandDomain(%s) = %v, want %v", domain, got, wantDiscounts)
+		}
 	}
 
 	// Aggregate: after themes migrated to its own top-level module, shop has
