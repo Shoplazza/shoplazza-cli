@@ -16,6 +16,11 @@
   - Billing amounts are strings with at most two decimal places: `price` and `capped_amount` of recurring and usage charges (as one-time charges already were), and the amounts in charge transactions.
 - The CLI uses downloaded API metadata only when it describes the API version the CLI calls. Before, it used the newest download of any version, so the API commands could switch to another API version than the shortcuts. `shoplazza update` reports `meta_updated: false` when the published metadata is for another version.
 
+## 2.4.1 - 2026-12-25
+
+### Fixed
+- New checkout extensions scaffold `src/script.html` with a plain `<script>` tag instead of `<ljs-script>`. The checkout page mounts a `<ljs-script>` as plain markup, so the code in it never ran. Extensions created earlier need the same change in their own `src/script.html`.
+
 ## 2.4.0 - 2026-12-25
 
 ### Added
