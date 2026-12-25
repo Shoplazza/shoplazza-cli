@@ -357,11 +357,6 @@ func nameMissingScope(f *cmdutil.Factory, e *output.ExitError) {
 	if _, injected := os.LookupEnv(cmdutil.EnvAccessToken); injected {
 		e.Detail.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(scopes, ", "))
 	} else if internalauth.ValidateScopes(scopes) == nil {
-		login := "shoplazza auth login --scope " + strings.Join(scopes, ",") + " --merge-scopes"
-		// Name the profile when a plain login would add the scopes to another one.
-		if p, err := cmdutil.ResolveProfile(f, nil); f.ProfileInUse != "" && (err != nil || p.Name != f.ProfileInUse) {
-			login += " --profile " + f.ProfileInUse
-		}
-		e.Detail.Hint = "run '" + login + "', then retry"
+		e.Detail.Hint = "run '" + cmdutil.LoginCommand(f, "--scope "+strings.Join(scopes, ",")) + "', then retry"
 	}
 }

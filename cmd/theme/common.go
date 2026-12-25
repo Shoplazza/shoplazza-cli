@@ -113,7 +113,7 @@ func resolveStore(ctx context.Context, f *cmdutil.Factory, cmd *cobra.Command) (
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
 	tok, err := cmdutil.ProfileToken(ctx, f, mgr, *profile)
 	if err != nil {
-		return resolvedStore{}, storeTokenError(err)
+		return resolvedStore{}, storeTokenError(f, err)
 	}
 	c := client.New("https://" + profile.StoreDomain)
 	c.SetBearerToken(tok)
@@ -246,14 +246,14 @@ func profileForEnvironment(f *cmdutil.Factory, name string, e env.Environment) (
 // storeTokenError classifies a failed store-token mint (mirrors cmd/themeext):
 // an already-structured error passes through; an HTTP error becomes auth-class
 // with a re-login hint; a wire failure is network-class; else a plain auth error.
-func storeTokenError(err error) *output.ExitError {
+func storeTokenError(f *cmdutil.Factory, err error) *output.ExitError {
 	var already *output.ExitError
 	if errors.As(err, &already) {
 		return already
 	}
-	const hint = "run 'shoplazza auth login' to re-authenticate"
 	var he *client.HTTPError
 	if errors.As(err, &he) {
+		hint := cmdutil.StoreTokenHint(f, "run '"+cmdutil.LoginCommand(f, "--domain themes")+"' to re-authenticate")
 		return output.ErrAPIAuthHint(he.StatusCode, he.Body, he.RequestID, hint)
 	}
 	var netErr net.Error

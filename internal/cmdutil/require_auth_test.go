@@ -65,6 +65,38 @@ func TestRequireAuth_NotLoggedIn(t *testing.T) {
 	}
 }
 
+// The hint for a refused mint must make the retry work: a limited profile needs
+// its own scopes granted, and the login must not reach another profile.
+func TestRequireAuth_MintRefused_Hint(t *testing.T) {
+	testenv.Unsetenv(t, "SHOPLAZZA_ACCESS_TOKEN")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"code":"invalid_request","errors":["requested scope \"read_shop\" is not granted to this uat"]}`))
+	}))
+	defer srv.Close()
+	f := tempFactory(t, srv.URL, core.CliConfig{ConfigVersion: 2, CurrentProfile: "main", Profiles: []core.ProfileConfig{
+		{Name: "main", Account: "a@co.com", StoreDomain: "a.com"},
+		{Name: "ro", Account: "a@co.com", StoreDomain: "b.com", Scopes: []string{"read_shop", "read_product"}},
+	}})
+	if err := keychain.Set(keychain.ShoplazzaCliService, internalauth.AccountUATKey("a@co.com"), "uat_seed"); err != nil {
+		t.Fatal(err)
+	}
+	for profile, want := range map[string]string{
+		"":   "'shoplazza auth login --domain checkout --merge-scopes'",
+		"ro": "run 'shoplazza auth login --scope read_shop,read_product --merge-scopes --profile ro', then retry",
+	} {
+		cmd := newCmdWithProfileFlag()
+		_ = cmd.Flags().Set("profile", profile)
+		var ee *output.ExitError
+		if err := RequireAuth(context.Background(), f, cmd); !errors.As(err, &ee) || ee.Code != output.ExitAuth {
+			t.Fatalf("profile %q: got %v, want an auth error", profile, err)
+		}
+		if !strings.Contains(ee.Detail.Hint, want) {
+			t.Errorf("profile %q: hint = %q, want %q in it", profile, ee.Detail.Hint, want)
+		}
+	}
+}
+
 // GATE-04: a resolvable, logged-in profile mints its store token and injects
 // it (plus the store base URL) onto f.Client.
 func TestRequireAuth_Success_SetsBearer(t *testing.T) {
