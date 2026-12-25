@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them. A 403 with no reason still gives the resource's read_/write_ pair.
+- When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them. The CLI no longer guesses a read_/write_ pair from the request path, so a 403 with no reason has no `missing_scope` subtype.
 
 ### Fixed
 - `themes` commands report `missing_scope` when the store names the scope the token lacks. Before, they asked to log in again, which does not add a scope.

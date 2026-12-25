@@ -347,32 +347,15 @@ func Execute() (exitCode int) {
 	return output.ExitOK
 }
 
+// nameMissingScope puts the scopes the store named into the hint.
 func nameMissingScope(e *output.ExitError) {
-	d := e.Detail
-	if d == nil || d.Subtype != output.SubtypeMissingScope || d.Detail == nil {
+	scopes := e.RequiredScopes()
+	if scopes == nil {
 		return
 	}
-	_, injected := os.LookupEnv(cmdutil.EnvAccessToken)
-	if named := e.RequiredScopes(); named != nil {
-		if injected {
-			d.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(named, ", "))
-		} else if internalauth.ValidateScopes(named) == nil {
-			d.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes', then retry", strings.Join(named, ","))
-		}
-		return
+	if _, injected := os.LookupEnv(cmdutil.EnvAccessToken); injected {
+		e.Detail.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(scopes, ", "))
+	} else if internalauth.ValidateScopes(scopes) == nil {
+		e.Detail.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes', then retry", strings.Join(scopes, ","))
 	}
-	// A 403 with no reason: the token lacks one scope of the resource's pair.
-	scopes := internalauth.RequestScopes(d.Detail.Method, d.Detail.Path)
-	if len(scopes) != 2 {
-		if injected {
-			d.Hint = "the token in " + cmdutil.EnvAccessToken + " lacks it: use a token granted the scope this endpoint needs"
-		}
-		return
-	}
-	d.Message = fmt.Sprintf("the access token lacks %s or %s", scopes[0], scopes[1])
-	d.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes' to add them", strings.Join(scopes, ","))
-	if injected {
-		d.Hint = fmt.Sprintf("the token in %s lacks them: use a token granted %s and %s", cmdutil.EnvAccessToken, scopes[0], scopes[1])
-	}
-	e.WithField("required_scopes", scopes)
 }

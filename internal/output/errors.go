@@ -226,19 +226,10 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 				Detail:  newErrorContext(statusCode, requestID),
 			},
 		}
-	case statusCode == 403 && msg == "":
-		return &ExitError{
-			Code: ExitAuth,
-			Detail: &ErrDetail{
-				Type:    TypeAuth,
-				Subtype: SubtypeMissingScope,
-				Code:    code,
-				Message: "the access token lacks a scope this endpoint needs",
-				Hint:    "run 'shoplazza auth scopes' to see the granted scopes, then add the missing one with 'shoplazza auth login --scope <scope> --merge-scopes'",
-				Detail:  newErrorContext(statusCode, requestID),
-			},
-		}
 	case statusCode == 403:
+		if msg == "" {
+			msg = fmt.Sprintf("request failed with status %d", statusCode)
+		}
 		e := &ExitError{
 			Code: ExitAuth,
 			Detail: &ErrDetail{
@@ -258,13 +249,12 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 	return ErrHTTP(statusCode, body, requestID)
 }
 
-// missingScopePrefix opens the store's 403 message that names every scope the
-// token lacks, separated by ", ".
+// missingScopePrefix precedes the missing scopes in the store's 403 message.
 const missingScopePrefix = "access token is missing required scope: "
 
 const requiredScopesField = "required_scopes"
 
-// RequiredScopes returns the missing scopes the store named, nil when it named none.
+// RequiredScopes returns the missing scopes the store named, or nil.
 func (e *ExitError) RequiredScopes() []string {
 	if e == nil || e.Detail == nil {
 		return nil
