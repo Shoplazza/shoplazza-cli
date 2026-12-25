@@ -76,6 +76,7 @@ func TestClassifyHTTPErr(t *testing.T) {
 		{"400 Unauthorized", 400, `"Unauthorized"`, output.ExitAuth, output.SubtypeInvalidToken},
 		{"400 bad input", 400, `{"message":"bad input"}`, output.ExitValidation, ""},
 		{"403", 403, `{}`, output.ExitAuth, ""},
+		{"403 naming the scope", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_themes"}`, output.ExitAuth, output.SubtypeMissingScope},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

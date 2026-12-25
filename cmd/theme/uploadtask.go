@@ -85,7 +85,7 @@ func classifyHTTPErr(err error, themeID string) error {
 	if !errors.As(err, &he) {
 		return err
 	}
-	if ae := output.ErrAPI(he.StatusCode, he.Body, he.RequestID); ae.Detail.Subtype == output.SubtypeInvalidToken {
+	if ae := output.ErrAPI(he.StatusCode, he.Body, he.RequestID); ae.Detail.Subtype == output.SubtypeInvalidToken || ae.RequiredScopes() != nil {
 		return ae.WithEndpoint(he.Method, he.Path)
 	}
 	switch he.StatusCode {

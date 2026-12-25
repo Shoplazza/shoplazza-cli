@@ -320,14 +320,18 @@ func recordThemeEnvironment(cwd, target, store, themeID, profile string, confirm
 func classifyPullDownloadErr(err error, themeID string) error {
 	var he *client.HTTPError
 	if errors.As(err, &he) {
+		// status / request id / endpoint ride along for triage.
+		ae := output.ErrAPI(he.StatusCode, he.Body, he.RequestID).WithEndpoint(he.Method, he.Path)
+		if ae.RequiredScopes() != nil {
+			return ae
+		}
 		switch he.StatusCode {
 		case http.StatusNotFound:
 			return theme.ErrValidation("theme not found: %s (run `shoplazza themes list` to see available IDs)", themeID)
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return theme.ErrAuthExpired(err)
 		default:
-			// status / request id / endpoint ride along for triage.
-			return output.ErrAPI(he.StatusCode, he.Body, he.RequestID).WithEndpoint(he.Method, he.Path)
+			return ae
 		}
 	}
 	var netErr net.Error

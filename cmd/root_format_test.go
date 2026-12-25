@@ -63,6 +63,33 @@ func TestNameMissingScope(t *testing.T) {
 	}
 }
 
+// TestNameMissingScope_Named: scopes the store names win over the pair the CLI maps.
+func TestNameMissingScope_Named(t *testing.T) {
+	cases := []struct {
+		name, envToken, scopes, wantHint string
+	}{
+		{"saved login", "", "write_shop_navigation", "run 'shoplazza auth login --scope write_shop_navigation --merge-scopes', then retry"},
+		{"saved login, several", "", "read_finance, read_order", "run 'shoplazza auth login --scope read_finance,read_order --merge-scopes', then retry"},
+		{"saved login, scope auth login refuses", "", "read_unknown", "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission."},
+		{"injected token", "tok", "read_finance, read_order", "set SHOPLAZZA_ACCESS_TOKEN to a token granted read_finance, read_order, then retry"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if c.envToken == "" {
+				testenv.Unsetenv(t, cmdutil.EnvAccessToken)
+			} else {
+				t.Setenv(cmdutil.EnvAccessToken, c.envToken)
+			}
+			message := "access token is missing required scope: " + c.scopes
+			e := output.ErrAPI(403, `{"code":"PermissionDenied","message":"`+message+`"}`, "req-1").WithEndpoint("POST", "/openapi/2026-01/redirects/detail")
+			nameMissingScope(e)
+			if got := strings.Join(e.RequiredScopes(), ", "); got != c.scopes || e.Detail.Message != message || e.Detail.Hint != c.wantHint {
+				t.Errorf("required_scopes %q, message %q, hint %q; want %q, %q, %q", got, e.Detail.Message, e.Detail.Hint, c.scopes, message, c.wantHint)
+			}
+		})
+	}
+}
+
 // TestWantsNoInput: --no-input is detected before the -- terminator.
 func TestWantsNoInput(t *testing.T) {
 	if !wantsNoInput([]string{"themes", "env", "add", "--no-input"}) {

@@ -239,7 +239,7 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 			},
 		}
 	case statusCode == 403:
-		return &ExitError{
+		e := &ExitError{
 			Code: ExitAuth,
 			Detail: &ErrDetail{
 				Type:    TypeAuth,
@@ -249,8 +249,28 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 				Detail:  newErrorContext(statusCode, requestID),
 			},
 		}
+		if scopes, ok := strings.CutPrefix(msg, missingScopePrefix); ok && scopes != "" {
+			e.Detail.Subtype = SubtypeMissingScope
+			e.WithField(requiredScopesField, strings.Split(scopes, ", "))
+		}
+		return e
 	}
 	return ErrHTTP(statusCode, body, requestID)
+}
+
+// missingScopePrefix opens the store's 403 message that names every scope the
+// token lacks, separated by ", ".
+const missingScopePrefix = "access token is missing required scope: "
+
+const requiredScopesField = "required_scopes"
+
+// RequiredScopes returns the missing scopes the store named, nil when it named none.
+func (e *ExitError) RequiredScopes() []string {
+	if e == nil || e.Detail == nil {
+		return nil
+	}
+	scopes, _ := e.Detail.Extra[requiredScopesField].([]string)
+	return scopes
 }
 
 // ErrHTTP creates an api-class ExitError from a non-2xx response of a service

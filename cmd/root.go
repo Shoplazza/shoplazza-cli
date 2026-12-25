@@ -353,6 +353,15 @@ func nameMissingScope(e *output.ExitError) {
 		return
 	}
 	_, injected := os.LookupEnv(cmdutil.EnvAccessToken)
+	if named := e.RequiredScopes(); named != nil {
+		if injected {
+			d.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(named, ", "))
+		} else if internalauth.ValidateScopes(named) == nil {
+			d.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes', then retry", strings.Join(named, ","))
+		}
+		return
+	}
+	// A 403 with no reason: the token lacks one scope of the resource's pair.
 	scopes := internalauth.RequestScopes(d.Detail.Method, d.Detail.Path)
 	if len(scopes) != 2 {
 		if injected {

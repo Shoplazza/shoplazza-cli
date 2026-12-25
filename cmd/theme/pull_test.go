@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
@@ -183,6 +184,7 @@ func TestClassifyPullDownloadErr_EnvelopeClass(t *testing.T) {
 	}{
 		{"404 is the caller's theme id", &client.HTTPError{StatusCode: 404}, output.TypeValidation, output.ExitValidation},
 		{"401 needs a re-login", &client.HTTPError{StatusCode: 401}, output.TypeAuth, output.ExitAuth},
+		{"403 with no reason needs a re-login", &client.HTTPError{StatusCode: 403, Body: `{}`}, output.TypeAuth, output.ExitAuth},
 		// 429 also guards the dropped `>= 500` gate, which let every other
 		// status fall through to the bare-error path.
 		{"other statuses stay api", &client.HTTPError{StatusCode: 429, Body: `{"message":"slow down"}`}, output.TypeAPI, output.ExitAPI},
@@ -198,6 +200,17 @@ func TestClassifyPullDownloadErr_EnvelopeClass(t *testing.T) {
 				t.Errorf("got %s/exit %d, want %s/exit %d", ee.Detail.Type, ee.Code, tc.wantType, tc.wantCode)
 			}
 		})
+	}
+}
+
+func TestClassifyPullDownloadErr_NamedScope(t *testing.T) {
+	he := &client.HTTPError{StatusCode: 403, Body: `{"code":"PermissionDenied","message":"access token is missing required scope: read_themes"}`}
+	var ee *output.ExitError
+	if !errors.As(classifyPullDownloadErr(he, "t_1"), &ee) {
+		t.Fatal("want an *output.ExitError")
+	}
+	if ee.Detail.Subtype != output.SubtypeMissingScope || strings.Join(ee.RequiredScopes(), ",") != "read_themes" {
+		t.Errorf("subtype %q, required scopes %q; want missing_scope, read_themes", ee.Detail.Subtype, ee.RequiredScopes())
 	}
 }
 
