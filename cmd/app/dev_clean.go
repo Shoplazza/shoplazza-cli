@@ -74,10 +74,7 @@ again is safe.`,
 			if err != nil {
 				return apiError(err)
 			}
-			if err := output.PrintAPISuccess(cmd.OutOrStdout(), res, cmdutil.GetFormat(cmd), ""); err != nil {
-				return err
-			}
-			return devCleanResult(cmd.ErrOrStderr(), res)
+			return printDevClean(cmd.OutOrStdout(), res, cmdutil.GetFormat(cmd))
 		},
 	}
 	cmd.Flags().StringVar(&path, "path", ".", "Project root")
@@ -85,19 +82,26 @@ again is safe.`,
 	return cmd
 }
 
-// devCleanResult reports the extensions the backend could not clean and turns
-// them into an error, so scripts see a non-zero exit. The data is already on stdout.
-func devCleanResult(w io.Writer, res app.DevCleanResp) error {
+// printDevClean prints the result when every extension was cleaned. When any
+// failed it prints nothing and returns an error carrying the whole result, so
+// stdout never says ok:true on a non-zero exit.
+func printDevClean(w io.Writer, res app.DevCleanResp, format string) error {
 	failed := res.Failed()
 	if len(failed) == 0 {
-		return nil
+		return output.PrintAPISuccess(w, res, format, "")
 	}
-	names := make([]string, 0, len(failed))
+	// pretty errors show only the message, so it names each reason.
+	said := make([]string, 0, len(failed))
 	for _, e := range failed {
-		fmt.Fprintf(w, "warning: %s (%s): %s\n", e.ExtensionName, e.ExtensionType, e.Message)
-		names = append(names, e.ExtensionName)
+		s := fmt.Sprintf("%s (%s)", e.ExtensionName, e.ExtensionType)
+		if e.Message != "" {
+			s += ": " + e.Message
+		}
+		said = append(said, s)
 	}
 	return output.ErrWithHint(output.ExitAPI, output.TypeAPI,
-		fmt.Sprintf("could not clean %d extension(s): %s", len(failed), strings.Join(names, ", ")),
-		"Run 'shoplazza app dev clean' again; it only redoes what is left.")
+		fmt.Sprintf("could not clean %d extension(s): %s", len(failed), strings.Join(said, "; ")),
+		"Run 'shoplazza app dev clean' again; it only redoes what is left.").
+		WithField("installed", res.Installed).
+		WithField("extensions", res.Extensions)
 }
