@@ -107,8 +107,8 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read ({{get/list/search}}) | `{{domain}}` read scope | `auth login --domain {{domain}}` |
-| write ({{create/update/delete}}) | `{{domain}}` write scope | `auth login --domain {{domain}}` |
+| read ({{get/list/search}}) | `{{domain}}` read scope | `auth login --domain {{domain}} --merge-scopes` |
+| write ({{create/update/delete}}) | `{{domain}}` write scope | `auth login --domain {{domain}} --merge-scopes` |
 
 Look up exact scope literals with `shoplazza auth scopes`; `--domain {{domain}}` expands into them.
 
