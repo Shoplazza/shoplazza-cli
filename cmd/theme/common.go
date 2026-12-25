@@ -111,7 +111,7 @@ func resolveStore(ctx context.Context, f *cmdutil.Factory, cmd *cobra.Command) (
 	}
 
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
-	tok, err := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *profile)
+	tok, err := cmdutil.ProfileToken(ctx, f, mgr, *profile)
 	if err != nil {
 		return resolvedStore{}, storeTokenError(err)
 	}

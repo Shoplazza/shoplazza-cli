@@ -40,9 +40,9 @@ import (
 
 // NewRootCmd assembles and returns the full root command tree without
 // executing it. Used by Execute and by tests that enumerate commands.
-func NewRootCmd() *cobra.Command {
-	factory := cmdutil.NewDefaultFactory()
+func NewRootCmd() *cobra.Command { return newRootCmd(cmdutil.NewDefaultFactory()) }
 
+func newRootCmd(factory *cmdutil.Factory) *cobra.Command {
 	spec := registry.LoadSpec()
 
 	rootCmd := &cobra.Command{
@@ -263,7 +263,8 @@ func Execute() (exitCode int) {
 		return exitErr.Code
 	}
 
-	rootCmd := NewRootCmd()
+	factory := cmdutil.NewDefaultFactory()
+	rootCmd := newRootCmd(factory)
 
 	// --no-input forces non-interactive mode by funneling into the existing
 	// interactivity gate's env escape hatch, before any command runs. This gives
@@ -331,7 +332,7 @@ func Execute() (exitCode int) {
 		// agents still parse stderr as JSON. WriteError enforces both conditions.
 		format := cmdutil.GetFormat(rootCmd)
 		if isExitErr {
-			nameMissingScope(exitErr)
+			nameMissingScope(factory, exitErr)
 			output.WriteError(os.Stderr, exitErr, format)
 			return exitErr.Code
 		}
@@ -348,7 +349,7 @@ func Execute() (exitCode int) {
 }
 
 // nameMissingScope puts the scopes the store named into the hint.
-func nameMissingScope(e *output.ExitError) {
+func nameMissingScope(f *cmdutil.Factory, e *output.ExitError) {
 	scopes := e.RequiredScopes()
 	if scopes == nil {
 		return
@@ -356,6 +357,11 @@ func nameMissingScope(e *output.ExitError) {
 	if _, injected := os.LookupEnv(cmdutil.EnvAccessToken); injected {
 		e.Detail.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(scopes, ", "))
 	} else if internalauth.ValidateScopes(scopes) == nil {
-		e.Detail.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes', then retry", strings.Join(scopes, ","))
+		login := "shoplazza auth login --scope " + strings.Join(scopes, ",") + " --merge-scopes"
+		// Name the profile when a plain login would add the scopes to another one.
+		if p, err := cmdutil.ResolveProfile(f, nil); f.ProfileInUse != "" && (err != nil || p.Name != f.ProfileInUse) {
+			login += " --profile " + f.ProfileInUse
+		}
+		e.Detail.Hint = "run '" + login + "', then retry"
 	}
 }

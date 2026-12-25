@@ -8,6 +8,7 @@ import (
 
 	internalauth "github.com/Shoplazza/shoplazza-cli/v2/internal/auth"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 
 	"github.com/spf13/cobra"
@@ -77,7 +78,7 @@ func RequireAuth(ctx context.Context, f *Factory, cmd *cobra.Command) error {
 		return err
 	}
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
-	tok, err := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+	tok, err := ProfileToken(ctx, f, mgr, *p)
 	if err != nil {
 		return translateAuthErr(err)
 	}
@@ -85,6 +86,12 @@ func RequireAuth(ctx context.Context, f *Factory, cmd *cobra.Command) error {
 	f.Client.SetBearerToken(tok)
 	f.Client.SetCliUserID(cliUserIDFrom(mgr))
 	return nil
+}
+
+// ProfileToken returns p's store token and records p as the profile in use.
+func ProfileToken(ctx context.Context, f *Factory, mgr *internalauth.Manager, p core.ProfileConfig) (string, error) {
+	f.ProfileInUse = p.Name
+	return mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, p)
 }
 
 // EnvAccessToken injects a store access token in place of the saved login.

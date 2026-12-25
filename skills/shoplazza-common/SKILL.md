@@ -329,7 +329,8 @@ then switch again.
 ### Handling insufficient permissions
 
 `subtype: missing_scope` (exit 3): the token lacks the scopes in `required_scopes` — run `shoplazza auth login --scope
-<all of them, comma-separated> --merge-scopes`, then retry. `subtype: invalid_token`
+<all of them, comma-separated> --merge-scopes`, then retry. Add `--profile <name>` when the command ran under
+another profile than the current one; `hint` holds the full command. `subtype: invalid_token`
 (exit 3): the store rejected the token — log in again.
 
 ## Profiles (multi-tenant)

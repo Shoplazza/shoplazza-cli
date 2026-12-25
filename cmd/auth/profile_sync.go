@@ -40,7 +40,13 @@ func SyncAfterLogin(f *cmdutil.Factory, res internalauth.LoginResult, storeDomai
 			c.Accounts[0].GrantedScopes = granted
 			for i := range c.Profiles {
 				internalauth.ForgetProfileToken(authDir, c.Profiles[i].Name)
-				if trimmed, changed := intersect(c.Profiles[i].Scopes, granted); changed {
+				trimmed, changed := intersect(c.Profiles[i].Scopes, granted)
+				switch {
+				case !changed || len(granted) == 0: // nothing to trim, or no grant on record
+				case len(trimmed) == 0: // an empty list would lift the limit
+					fmt.Fprintf(errOut, "warning: none of the scopes of profile %q is granted any more: %s\n",
+						c.Profiles[i].Name, strings.Join(c.Profiles[i].Scopes, ","))
+				default:
 					c.Profiles[i].Scopes = trimmed
 					fmt.Fprintf(errOut, "warning: profile %q scopes trimmed to granted set: %s\n",
 						c.Profiles[i].Name, strings.Join(trimmed, ","))

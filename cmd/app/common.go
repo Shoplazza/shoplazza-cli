@@ -101,7 +101,7 @@ func dashboardClient(ctx context.Context, f *cmdutil.Factory, cmd *cobra.Command
 // ad-hoc path — a legacy-only current store with no matching profile yet).
 func storeTokenForDomain(ctx context.Context, f *cmdutil.Factory, mgr *internalauth.Manager, domain string) (string, error) {
 	if p := f.Config.FindProfileByStore(domain); p != nil {
-		return mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+		return cmdutil.ProfileToken(ctx, f, mgr, *p)
 	}
 	return mgr.ExchangeEphemeral(ctx, domain)
 }

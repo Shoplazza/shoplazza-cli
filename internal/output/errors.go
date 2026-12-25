@@ -236,7 +236,7 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 				Type:    TypeAuth,
 				Code:    code,
 				Message: msg,
-				Hint:    "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission.",
+				Hint:    "Run 'shoplazza auth login --scope <scope> --merge-scopes' to re-authenticate with the needed permission; --merge-scopes keeps the scopes already granted.",
 				Detail:  newErrorContext(statusCode, requestID),
 			},
 		}

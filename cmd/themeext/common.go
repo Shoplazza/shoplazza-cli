@@ -53,7 +53,7 @@ func storeTokenFor(ctx context.Context, f *cmdutil.Factory, override string) (st
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
 	if s := cmdutil.NormalizeStoreDomain(override); s != "" {
 		if p := f.Config.FindProfileByStore(s); p != nil {
-			tok, err := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+			tok, err := cmdutil.ProfileToken(ctx, f, mgr, *p)
 			return tok, s, err
 		}
 		tok, err := mgr.ExchangeEphemeral(ctx, s) // v1 ad-hoc semantics, ZERO persistence
@@ -63,7 +63,7 @@ func storeTokenFor(ctx context.Context, f *cmdutil.Factory, override string) (st
 	if err != nil {
 		return "", "", err
 	}
-	tok, terr := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+	tok, terr := cmdutil.ProfileToken(ctx, f, mgr, *p)
 	return tok, p.StoreDomain, terr
 }
 

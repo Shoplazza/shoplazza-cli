@@ -105,6 +105,9 @@ func TestRequireAuth_Success_SetsBearer(t *testing.T) {
 	if !strings.HasPrefix(f.Client.BaseURL, "https://shop.com") {
 		t.Errorf("base URL = %q, want https://shop.com prefix", f.Client.BaseURL)
 	}
+	if f.ProfileInUse != "us" {
+		t.Errorf("profile in use = %q, want us", f.ProfileInUse)
+	}
 }
 
 // GATE-05/06/07/08: CI bypass matrix.

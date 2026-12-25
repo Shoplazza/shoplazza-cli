@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 )
@@ -28,12 +29,16 @@ func TestDefaultOutputFormat(t *testing.T) {
 
 func TestNameMissingScope(t *testing.T) {
 	cases := []struct {
-		name, envToken, scopes, wantHint string
+		name, envToken, envProfile, inUse, scopes, wantHint string
 	}{
-		{"saved login", "", "write_shop_navigation", "run 'shoplazza auth login --scope write_shop_navigation --merge-scopes', then retry"},
-		{"saved login, several", "", "read_finance, read_order", "run 'shoplazza auth login --scope read_finance,read_order --merge-scopes', then retry"},
-		{"saved login, scope auth login refuses", "", "read_unknown", "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission."},
-		{"injected token", "tok", "read_finance, read_order", "set SHOPLAZZA_ACCESS_TOKEN to a token granted read_finance, read_order, then retry"},
+		{"saved login", "", "", "main", "write_shop_navigation", "run 'shoplazza auth login --scope write_shop_navigation --merge-scopes', then retry"},
+		{"saved login, several", "", "", "main", "read_finance, read_order", "run 'shoplazza auth login --scope read_finance,read_order --merge-scopes', then retry"},
+		{"saved login, another profile", "", "", "side", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes --profile side', then retry"},
+		{"saved login, profile from the environment", "", "side", "side", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes', then retry"},
+		{"saved login, not the profile from the environment", "", "side", "main", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes --profile main', then retry"},
+		{"saved login, no profile", "", "", "", "read_product", "run 'shoplazza auth login --scope read_product --merge-scopes', then retry"},
+		{"saved login, scope auth login refuses", "", "", "main", "read_unknown", "Run 'shoplazza auth login --scope <scope> --merge-scopes' to re-authenticate with the needed permission; --merge-scopes keeps the scopes already granted."},
+		{"injected token", "tok", "", "", "read_finance, read_order", "set SHOPLAZZA_ACCESS_TOKEN to a token granted read_finance, read_order, then retry"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -42,9 +47,11 @@ func TestNameMissingScope(t *testing.T) {
 			} else {
 				t.Setenv(cmdutil.EnvAccessToken, c.envToken)
 			}
+			t.Setenv("SHOPLAZZA_CLI_PROFILE", c.envProfile)
+			f := &cmdutil.Factory{ProfileInUse: c.inUse, Config: core.CliConfig{CurrentProfile: "main", Profiles: []core.ProfileConfig{{Name: "main"}, {Name: "side"}}}}
 			message := "access token is missing required scope: " + c.scopes
 			e := output.ErrAPI(403, `{"code":"PermissionDenied","message":"`+message+`"}`, "req-1").WithEndpoint("POST", "/openapi/2026-01/redirects/detail")
-			nameMissingScope(e)
+			nameMissingScope(f, e)
 			if got := strings.Join(e.RequiredScopes(), ", "); got != c.scopes || e.Detail.Message != message || e.Detail.Hint != c.wantHint {
 				t.Errorf("required_scopes %q, message %q, hint %q; want %q, %q, %q", got, e.Detail.Message, e.Detail.Hint, c.scopes, message, c.wantHint)
 			}

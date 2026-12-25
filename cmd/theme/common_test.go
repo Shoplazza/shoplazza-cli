@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdtest"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
@@ -30,6 +31,28 @@ func TestResolveStore_EmptyEnvToken(t *testing.T) {
 	var ee *output.ExitError
 	if !errors.As(err, &ee) || ee.Code != output.ExitValidation {
 		t.Fatalf("SHOPLAZZA_ACCESS_TOKEN set but empty must be a validation error, not a fall back to the profile; got %v", err)
+	}
+}
+
+// The profile an environment picks is the one a missing-scope hint must name.
+func TestResolveStore_RecordsEnvironmentProfile(t *testing.T) {
+	testenv.Unsetenv(t, cmdutil.EnvAccessToken)
+	srv := testenv.NewStoreATExchangeStub(t, "st_eu")
+	defer srv.Close()
+	f := cmdtest.SeedLoggedInWithProfiles(t, "alice@co.com", "us", "eu")
+	f.AuthClient = client.New(srv.URL)
+	dir := t.TempDir()
+	chdir(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, env.FileName), []byte("[environments.staging]\nprofile = \"eu\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := &cobra.Command{}
+	cmd.Flags().String(env.EnvironmentFlag, "staging", "")
+	if _, err := resolveStore(context.Background(), f, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if f.ProfileInUse != "eu" {
+		t.Errorf("profile in use = %q, want eu", f.ProfileInUse)
 	}
 }
 
