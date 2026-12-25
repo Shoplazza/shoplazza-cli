@@ -1,6 +1,6 @@
 {
   "version": "v202601",
-  "generated_at": "2026-12-14T08:36:40Z",
+  "generated_at": "2026-12-22T03:05:18Z",
   "modules": [
     {
       "name": "billing",
@@ -878,43 +878,43 @@
               "items": {
                 "type": "string"
               },
-              "description": "A list of customer IDs. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
+              "description": "A list of customer IDs, case-sensitive. Each item must not be empty. Example: `?ids=1001\u0026ids=1002`"
             },
             {
               "name": "created_at_min",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers created after this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers created at or after this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "created_at_max",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers created before this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers created at or before this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers last updated after this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers last updated at or after this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Retrieve customers last updated before this date. It's in UTC (0 timezone), formatted as ISO-8601"
+              "description": "Retrieve customers last updated at or before this time, in ISO-8601 format. Including a time zone is recommended (e.g., `2026-01-01T00:00:00Z`); without one, the time is parsed as UTC+8"
             },
             {
               "name": "email",
               "in": "query",
               "type": "string",
-              "description": "Filter customers by email. Must be a valid email address"
+              "description": "Filter customers by email, case-sensitive. Must be a valid email address"
             },
             {
               "name": "contact",
               "in": "query",
               "type": "string",
-              "description": "Filter customers by contact information (email or phone)"
+              "description": "Filter customers by contact information (email or phone). Must match exactly, case-sensitive"
             }
           ],
           "response_schema": "v202506.ListCustomerResponse"
@@ -925,7 +925,7 @@
             "update"
           ],
           "summary": "Update customer",
-          "description": "Update the details of an existing customer using its unique identifier.",
+          "description": "Update the details of an existing customer using its unique identifier. The email and phone number cannot be changed.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -2096,7 +2096,7 @@
             "update"
           ],
           "summary": "Update fulfillment",
-          "description": "Updates the details of an existing fulfillment, such as its tracking information.",
+          "description": "Updates the details of an existing fulfillment, such as its tracking information.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3079,7 +3079,7 @@
             "update"
           ],
           "summary": "Update order risk record",
-          "description": "Modifies the risk level, detail reasons, or custom properties of an\nexisting risk record on the order. The record is located by its id;\nthe order itself is unchanged.",
+          "description": "Modifies the risk level, detail reasons, or custom properties of an\nexisting risk record on the order. The record is located by its id;\nthe order itself is unchanged.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3264,7 +3264,7 @@
             "update-zone"
           ],
           "summary": "Update shipping zone",
-          "description": "Replace the settings of an existing shipping zone. `plans` and `areas` are full replacements, not merges: plans and areas left out of the request are deleted, so read the zone with Get general shipping schema first and send the complete lists.\nA plan with an `id` is updated; a plan without one is created.",
+          "description": "Update the settings of an existing shipping zone. Only the fields provided are updated; omitted fields keep their current values. `plans` and `areas`, when provided, are full replacements, not merges: plans and areas left out of the list are deleted, so read the zone with Get general shipping schema first and send the complete lists.\nA plan with an `id` is updated; a plan without one is created.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3287,7 +3287,7 @@
               {
                 "name": "shipping",
                 "type": "object",
-                "schema": "v202506.UpdateShippingParam",
+                "schema": "v202506.UpdateShippingZoneParam",
                 "required": true,
                 "description": "Updated shipping zone parameters"
               }
@@ -3613,7 +3613,7 @@
             "async-update-smart-rule"
           ],
           "summary": "Asynchronously update smart collection rules",
-          "description": "Replaces the match rules of a smart collection and re-matches its products in the background. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
+          "description": "Updates the match rules of a smart collection and re-matches its products in the background. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. The response carries the collection and `async_task_id`; to follow the matching, call Get collection async task. Smart collections only; returns 404 if the collection does not exist or is a manual collection.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -3630,12 +3630,14 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "match_rules",
                 "type": "object",
                 "schema": "v202601.MatchRuleParam",
-                "description": "Smart collection match rules"
+                "required": true,
+                "description": "Smart collection match rules. `disjunctive` and `rule_modules` keep their current values when omitted; `rule_modules` replaces the whole list when provided"
               }
             ]
           },
@@ -3864,7 +3866,7 @@
             "update"
           ],
           "summary": "Update collection",
-          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.",
+          "description": "Allows users to update details of an existing collection by providing the collection ID and the desired updates in the request body.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width`, `height` and `alt` left out of it do not keep their current values. If `image.src` is the same as the current image, the whole `image` is ignored.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -3901,7 +3903,7 @@
             "update-smart-rule"
           ],
           "summary": "Update smart collection rules",
-          "description": "Replaces the match rules of a smart collection and re-matches its products. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
+          "description": "Updates the match rules of a smart collection and re-matches its products. Only the fields provided in `match_rules` are updated; `rule_modules`, when provided, replaces the current rule modules as a whole. Smart collections only; returns 404 if the collection does not exist or is a manual collection. Asynchronously update smart collection rules does the same in the background.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -3918,12 +3920,14 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "match_rules",
                 "type": "object",
                 "schema": "v202601.MatchRuleParam",
-                "description": "Smart collection match rules"
+                "required": true,
+                "description": "Smart collection match rules. `disjunctive` and `rule_modules` keep their current values when omitted; `rule_modules` replaces the whole list when provided"
               }
             ]
           },
@@ -4437,6 +4441,7 @@
             "body": "*"
           },
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "gift_cards",
@@ -4445,7 +4450,9 @@
                   "type": "object",
                   "schema": "v202506.BatchCreateGiftCardParam"
                 },
-                "description": "Gift card information"
+                "required": true,
+                "description": "Gift card information. At least `1` item",
+                "min_length": 1
               }
             ]
           },
@@ -4561,7 +4568,7 @@
               "in": "query",
               "type": "integer",
               "format": "int32",
-              "description": "Page number (1-based). Mutually exclusive with cursor"
+              "description": "Page number (1-based). Mutually exclusive with `cursor`"
             },
             {
               "name": "ids",
@@ -4570,45 +4577,45 @@
               "items": {
                 "type": "string"
               },
-              "description": "List of gift card IDs to filter by. Example: `?ids=GC1001\u0026ids=GC1002`"
+              "description": "List of gift card IDs to filter by. Example: `?ids=600000000000000001\u0026ids=600000000000000002`"
             },
             {
               "name": "created_at_min",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards created at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards created after this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "created_at_max",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards created at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards created before this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_min",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards last updated at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards last updated after this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_max",
               "in": "query",
               "type": "string",
-              "description": "Filter gift cards last updated at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter gift cards last updated before this time. Only RFC3339 format is supported, including seconds and a time zone (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "initial_value_min",
               "in": "query",
               "type": "number",
               "format": "float",
-              "description": "Filter gift cards with initial value greater than or equal to this amount"
+              "description": "Filter gift cards with an initial value greater than this amount"
             },
             {
               "name": "initial_value_max",
               "in": "query",
               "type": "number",
               "format": "float",
-              "description": "Filter gift cards with initial value less than or equal to this amount"
+              "description": "Filter gift cards with an initial value less than this amount"
             },
             {
               "name": "status",
@@ -4620,25 +4627,25 @@
               "name": "balance_status",
               "in": "query",
               "type": "string",
-              "description": "Filter by balance status of the gift card"
+              "description": "Filter by balance status of the gift card: - `full`: the balance equals the initial value - `partial`: the balance is less than the initial value, including `0` - `empty`: the balance is `0`"
             },
             {
               "name": "keyword",
               "in": "query",
               "type": "string",
-              "description": "Keyword for searching gift cards (e.g., matches against code or note)"
+              "description": "Keyword for searching gift cards. Matches the full gift card code or its trailing characters"
             },
             {
               "name": "sort_by",
               "in": "query",
               "type": "string",
-              "description": "Field to sort the results by (e.g., created_at, updated_at)"
+              "description": "Field to sort the results by: `created_at` or `updated_at`. Defaults to `updated_at`"
             },
             {
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort direction: - `asc`: ascending order - `desc`: descending order"
+              "description": "Sort direction. Defaults to `desc`: - `asc`: ascending order - `desc`: descending order"
             }
           ],
           "response_schema": "v202506.GetGiftCardListResponse"
@@ -5184,7 +5191,7 @@
             "update-item"
           ],
           "summary": "Update inventory item",
-          "description": "Updates the details of an existing inventory item.",
+          "description": "Updates the details of an existing inventory item.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -6221,7 +6228,7 @@
             "update"
           ],
           "summary": "Update product",
-          "description": "Update an existing product with the provided details. `images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
+          "description": "Update an existing product with the provided details.\nOnly the fields provided are updated; omitted fields keep their current values.\n`images` and `variants` replace the whole list when sent: images and variants not included are deleted, and omitting them keeps the existing ones. `options` must be sent together with `variants`. To change a single variant, use the update variant endpoint.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -7480,7 +7487,7 @@
             "update"
           ],
           "summary": "Update article",
-          "description": "Update an existing article by its ID.",
+          "description": "Update an existing article by its ID.\nOnly the fields provided are updated; omitted fields keep their current values. `image`, when provided, is replaced as a whole: `width` and `height` left out of it do not keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -7652,7 +7659,7 @@
             "update"
           ],
           "summary": "Update blog",
-          "description": "Update the details of an existing blog using its unique identifier.",
+          "description": "Update the details of an existing blog using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -7782,7 +7789,7 @@
             "update"
           ],
           "summary": "Update carrier service",
-          "description": "Allows users to update the details of an existing carrier service.",
+          "description": "Allows users to update the details of an existing carrier service.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8576,7 +8583,7 @@
             "update"
           ],
           "summary": "Update market",
-          "description": "Update a market's name or covered countries.",
+          "description": "Update a market's name or covered countries.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8706,7 +8713,7 @@
             "update-price"
           ],
           "summary": "Update market price",
-          "description": "Change a market's base currency, price adjustment and local-currency display. Custom exchange rate is not supported.",
+          "description": "Change a market's base currency, price adjustment and local-currency display. Custom exchange rate is not supported.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8724,13 +8731,11 @@
             }
           ],
           "body": {
-            "required": true,
             "fields": [
               {
                 "name": "currency",
                 "type": "string",
-                "required": true,
-                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Must be supplied with the current currency even when only adjusting price. Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
+                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
               },
               {
                 "name": "price_adjust",
@@ -9260,7 +9265,7 @@
             "update"
           ],
           "summary": "Update metafield definition",
-          "description": "Update an existing metafield definition.",
+          "description": "Update an existing metafield definition.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -9287,7 +9292,8 @@
               {
                 "name": "name",
                 "type": "string",
-                "description": "Updated name of the metafield definition"
+                "description": "Updated name of the metafield definition. Must not be empty when provided",
+                "min_length": 1
               }
             ]
           },
@@ -9645,7 +9651,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield. Must not be empty if provided",
+                "description": "A brief description of the metafield. Omit it to keep the current description; it cannot be cleared with an empty string",
                 "min_length": 1
               }
             ]
@@ -9912,7 +9918,7 @@
               {
                 "name": "description",
                 "type": "string",
-                "description": "A brief description of the metafield. For example, \"The color of the product\""
+                "description": "A brief description of the metafield. For example, \"The color of the product\". Omit it to keep the current description; an empty string does not clear it"
               }
             ]
           },
@@ -10197,7 +10203,7 @@
             "update"
           ],
           "summary": "Update page",
-          "description": "Update the details of an existing page using its unique identifier.",
+          "description": "Update the details of an existing page using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -10377,7 +10383,7 @@
             "update"
           ],
           "summary": "Update URL redirect",
-          "description": "Update the details of an existing url redirect using its unique identifier.",
+          "description": "Update the details of an existing url redirect using its unique identifier.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -11724,7 +11730,7 @@
                 "name": "title",
                 "type": "object",
                 "schema": "google.protobuf.Struct",
-                "description": "Block title as an i18n map, e.g. `{\"en-US\": \"...\", \"zh-CN\": \"...\"}`"
+                "description": "Block title as an i18n map, e.g. `{\"en-US\": \"...\", \"zh-CN\": \"...\"}`. When provided, it replaces the whole title, and languages left out become empty"
               },
               {
                 "name": "action",
@@ -11838,7 +11844,7 @@
                 "name": "title",
                 "type": "object",
                 "schema": "google.protobuf.Struct",
-                "description": "Template title (i18n map). Optional; defaults to the source template's title"
+                "description": "Template title (i18n map). Optional; languages not provided keep the source template's title"
               },
               {
                 "name": "category",
@@ -12616,7 +12622,7 @@
             "update-file"
           ],
           "summary": "Update edit session file",
-          "description": "Overwrite a template file in the edit session with the given card configs; cards missing from\nthe list are removed. For partial changes, use Batch edit operations.",
+          "description": "Update a template file in the edit session. Only the fields provided are updated; omitted fields keep their current values. `config`, when provided, overwrites the card configs of the file as a whole, and cards missing from the list are removed. To change only some cards, use Batch edit operations.",
           "hidden": false,
           "http": {
             "method": "PATCH",
@@ -12650,7 +12656,7 @@
                   "type": "object",
                   "schema": "v202601.EditSessionConfigItem"
                 },
-                "description": "The file's complete, ordered list of section configs. This is a whole-file write: the list REPLACES the file's current sections and any section omitted here is removed. Array order is the on-page render order. For incremental edits use the batch-operations endpoint"
+                "description": "The file's complete, ordered list of section configs. When provided, the list REPLACES the file's current sections and any section omitted here is removed; array order is the on-page render order. Omit to keep the current sections. For incremental edits use the batch-operations endpoint"
               },
               {
                 "name": "global_config",
@@ -13217,7 +13223,7 @@
             "update"
           ],
           "summary": "Update a webhook",
-          "description": "Update a webhook with a unique identifier, notification URL, event name, and format.",
+          "description": "Update a webhook with a unique identifier, notification URL, event name, and format.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -14189,13 +14195,15 @@
           "name": "country",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "country_code",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "first_name",
@@ -14207,31 +14215,38 @@
         },
         {
           "name": "address1",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "address2",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "area",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "city",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "company",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "phone",
@@ -14239,11 +14254,13 @@
         },
         {
           "name": "phone_area_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "zip",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "gender",
@@ -14369,7 +14386,7 @@
     "v202506.CreateBlogParam": {
       "fields": [
         {
-          "name": "Title",
+          "name": "title",
           "type": "string",
           "required": true,
           "min_length": 1,
@@ -15240,7 +15257,16 @@
           "items": {
             "type": "string"
           },
+          "required": true,
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -15282,6 +15308,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -15299,7 +15330,8 @@
         },
         {
           "name": "rule_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rule_range_min",
@@ -15320,7 +15352,8 @@
         },
         {
           "name": "rate_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rate_amount",
@@ -15349,7 +15382,8 @@
         {
           "name": "plan_type",
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "required": true
         },
         {
           "name": "plan_type_value",
@@ -21185,6 +21219,13 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ]
     },
@@ -21373,6 +21414,11 @@
             "type": "object",
             "schema": "v202506.ShippingArea"
           }
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -21839,39 +21885,48 @@
         },
         {
           "name": "address1",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "address2",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "area",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "city",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "province_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "country",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "country_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "company",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "phone",
@@ -21879,11 +21934,13 @@
         },
         {
           "name": "phone_area_code",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "zip",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "gender",
@@ -21977,7 +22034,7 @@
     "v202506.UpdateBlogParam": {
       "fields": [
         {
-          "name": "Title",
+          "name": "title",
           "type": "string",
           "max_length": 100
         },
@@ -22016,13 +22073,11 @@
         {
           "name": "callback_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "active",
-          "type": "boolean",
-          "required": true
+          "type": "boolean"
         }
       ]
     },
@@ -22040,7 +22095,6 @@
         {
           "name": "title",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
@@ -22231,8 +22285,7 @@
           "type": "array",
           "items": {
             "type": "string"
-          },
-          "min_length": 1
+          }
         },
         {
           "name": "properties",
@@ -22620,7 +22673,16 @@
           "items": {
             "type": "string"
           },
+          "required": true,
           "min_length": 1
+        },
+        {
+          "name": "post_codes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "max_length": 500
         }
       ]
     },
@@ -22660,6 +22722,11 @@
           },
           "required": true,
           "min_length": 1
+        },
+        {
+          "name": "area_type",
+          "type": "integer",
+          "format": "int32"
         }
       ]
     },
@@ -22681,7 +22748,8 @@
         },
         {
           "name": "rule_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rule_range_min",
@@ -22702,7 +22770,8 @@
         },
         {
           "name": "rate_type",
-          "type": "string"
+          "type": "string",
+          "required": true
         },
         {
           "name": "rate_amount",
@@ -22731,7 +22800,8 @@
         {
           "name": "plan_type",
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "required": true
         },
         {
           "name": "plan_type_value",
@@ -22739,6 +22809,41 @@
         },
         {
           "name": "rule_type_scope",
+          "type": "integer",
+          "format": "int32"
+        }
+      ]
+    },
+    "v202506.UpdateShippingZoneParam": {
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "min_length": 1
+        },
+        {
+          "name": "support_cod",
+          "type": "integer",
+          "format": "int32"
+        },
+        {
+          "name": "plans",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202506.UpdateShippingPlanParam"
+          }
+        },
+        {
+          "name": "areas",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202506.UpdateShippingAreaParam"
+          }
+        },
+        {
+          "name": "area_type",
           "type": "integer",
           "format": "int32"
         }
@@ -22808,19 +22913,16 @@
         {
           "name": "from_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "redirect_url",
           "type": "string",
-          "required": true,
           "min_length": 1
         },
         {
           "name": "status",
-          "type": "string",
-          "required": true
+          "type": "string"
         }
       ]
     },
@@ -28000,7 +28102,6 @@
         {
           "name": "sort_order",
           "type": "string",
-          "default": "manual",
           "min_length": 1
         },
         {

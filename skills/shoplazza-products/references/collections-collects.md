@@ -23,7 +23,7 @@ Verify shapes with `shoplazza schema products.collections.<cmd>`.
 | `collections update-smart-rule` | `PATCH /collections/{id}/smart-rule` | smart collections only |
 | `collections async-create` | `POST /collections/async` | smart collections; products match in the background and the response carries `async_task_id` (`0` for a manual collection: use `create`) |
 | `collections async-update-smart-rule` | `PATCH /collections/{id}/smart-rule/async` | `update-smart-rule` in the background; returns `async_task_id` |
-| `collections get-async-task` | `GET /collections/async-task/{id}` | `--params '{"id":"<async_task_id>","source_id":"<collection id>"}'` (both required); done when `state` is `finished` |
+| `collections get-async-task` | `GET /collections/async-task/{id}` | `--task-id <async_task_id> --source-id <collection-id>` (both required); done when `state` is `finished` |
 
 ```bash
 # Minimal curated collection
@@ -31,9 +31,33 @@ products collections create --data '{"collection":{"title":"Summer Sale"}}'
 ```
 
 **Smart collections**: set `collection.smart: true` with `collection.match_rules`
-(`disjunctive` + `rule_modules`) in the create body — products then join by rule instead of
+in the create body — products then join by rule instead of
 by collect records. Membership of a smart collection is rule-managed; don't hand-edit it
-with collects. Rule shapes: `schema products.collections.async-create --view request`.
+with collects.
+
+```bash
+# Tagged "summer" AND priced above 20
+products collections create --data '{"collection":{"title":"Summer","smart":true,"match_rules":{"disjunctive":false,"rule_modules":[{"disjunctive":false,"rules":[{"column":"tags","relation":"equals","condition":"summer"},{"column":"variant_price","relation":"greater_than","condition":"20"}]}]}}}'
+```
+
+`disjunctive`: `true` = any, `false` = all. On `match_rules` it joins the modules; inside a
+module it joins that module's rules. `schema` does not list the rule values, so take them from here:
+
+| `column` | `relation` | `condition` (always a string) |
+|---|---|---|
+| `title`, `vendor`, `product_note` | `equals`, `not_equals`, `starts_with`, `ends_with`, `contains`, `not_contains` | text; case counts only in `product_note` |
+| `tags` | `equals`, `not_equals` | one whole tag, case-sensitive; `not_equals` leaves out products without any tag |
+| `variant_price`, `variant_weight` | `equals`, `not_equals`, `greater_than`, `less_than` | number; a weight is compared as entered on the variant, units are not converted |
+| `inventory_quantity` | `equals`, `greater_than`, `less_than` | integer; only products that track inventory match |
+| `sales`, `real_sales`, `views`, `add_to_cart_count` | `equals`, `not_equals`, `greater_than`, `less_than`, `top` | integer; `top` = the N highest |
+| `product_status` | `equals`, `not_equals` | `published`, `unpublished`, `archived` |
+| `created_at`, `published_at` | `equals` only; others are accepted but act as `equals` | `last_7_days`, `last_15_days`, `last_30_days`, `last_60_days`; `published_at` also `last_1_days`, `last_3_days` |
+| `spu`, `spus_match` | `equals` only; others are accepted but act as `equals` | SPUs separated by commas, 50 at most; `spu` matches the whole SPU, `spus_match` a part of it |
+| `category_id` | `equals` | an id from `products categories list` |
+
+A wrong `column` or `relation` can still create the collection, but empty: `create` returns
+success, `async-create` returns 400. Check `product_count` with `collections get` (absent =
+nothing matched), and correct the rule with `update-smart-rule` instead of creating again.
 
 ## Collects (membership records)
 
@@ -57,7 +81,7 @@ Use `create` for a single association; reach for `batch-create` only with multip
 ## Categories
 
 ```bash
-products categories list --params '{"pid":"<parent-id>"}'   # children of a node; omit for roots
+products categories list --pid <parent-id>   # children of a node; omit for roots
 ```
 
 Query params: `pid` (parent id), `ids`. Categories are the platform taxonomy used by

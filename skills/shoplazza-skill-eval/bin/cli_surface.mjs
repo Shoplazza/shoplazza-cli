@@ -145,13 +145,15 @@ function childFields(f) {
  * MUST NOT be checked. Detected liberally (over-detecting only under-flags):
  *  - recursive struct / protobuf.Value / Any anywhere in the subtree
  *    (metafields `value` nests a cyclic google.protobuf.Value), or
- *  - a bare object/map with no enumerable sub-fields (analytics `filters`).
+ *  - a bare object/map with no enumerable sub-fields (analytics `filters`), or
+ *  - a field `schema` cuts off at its depth limit (smart collection `rules`).
  */
 function isFreeformField(f) {
   const blob = JSON.stringify(f);
   if (/"cycle"\s*:\s*true/.test(blob)) return true;
   if (/protobuf/i.test(blob)) return true;
   if ((f.type === 'object' || f.type === 'map') && !childFields(f)) return true;
+  if ((f.schema || f.items?.schema)?.truncated) return true;
   return false;
 }
 
@@ -205,13 +207,14 @@ export function parseAvailableCommands(helpText) {
   return names;
 }
 
-/** Parse "Flags:" + "Global Flags:" blocks into a Set of '--long' names. */
+/** Parse the flag blocks of a help text ("Flags:", "Global Flags:", and a spec
+ * leaf's "API Parameters:" / "Raw Input:") into a Set of '--long' names. */
 export function parseFlags(helpText) {
   const flags = new Set();
   const lines = helpText.split('\n');
   let inBlock = false;
   for (const line of lines) {
-    if (/^(Flags|Global Flags):/.test(line)) { inBlock = true; continue; }
+    if (/^(Flags|Global Flags|API Parameters|Raw Input):/.test(line)) { inBlock = true; continue; }
     if (inBlock && /^\S/.test(line) && line.trim() !== '') { inBlock = false; }
     if (!inBlock) continue;
     const m = line.match(/^\s+(?:-[a-zA-Z],\s+)?(--[a-z][a-z0-9-]*)/);

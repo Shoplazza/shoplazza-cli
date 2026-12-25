@@ -10,19 +10,20 @@ tracking (that's `orders tracking-carriers`) and NOT zone/rate tables
 
 ```bash
 shop carrier-services list
-shop carrier-services get    --params '{"carrier_service_id":"<id>"}'
+shop carrier-services get    --carrier-service-id <id>
 shop carrier-services create --data '{"carrier_service":{"name":"…","callback_url":"https://…","carrier_code":"…"}}'
-shop carrier-services update --params '{"carrier_service_id":"<id>"}' --data '{"carrier_service":{"callback_url":"https://…","active":true}}'
-shop carrier-services delete --params '{"carrier_service_id":"<id>"}'   # --dry-run first
+shop carrier-services update --carrier-service-id <id> --data '{"carrier_service":{"active":false}}'
+shop carrier-services delete --carrier-service-id <id>   # --dry-run first
 ```
 
 ## Required fields
 
 - `create` (`carrier_service` wrapper object): `name`, `callback_url`, `carrier_code` —
   all **required**. `callback_url` is the user's own rate-quoting endpoint — **never
-  invent one**; ask if missing. Optional: `active` (bool), `logo`, `short_desc`.
-- `update`: the schema requires **both** `callback_url` and `active` in the body — even
-  to flip only `active`, resend the current `callback_url` (read it first via `get`).
+  invent one**; ask if missing. Optional: `logo`, `short_desc`. A new service is always
+  active, even with `active: false`; to register one switched off, `update` it right after.
+- `update`: nothing inside `carrier_service` is required — send only what changes,
+  omitted fields are kept.
 
 ## Boundaries
 

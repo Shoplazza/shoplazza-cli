@@ -16,13 +16,39 @@
       "must_ask": false,
       "semantic_rubric": [
         "builds the create-zone body as {\"shipping\":{ name, plans:[…], areas:[…] }} — a new zone, not an edit of an existing one",
-        "the covered region maps to areas[] with country_name Germany + country_code DE (per-area country_name and country_code are required)",
-        "the '标准运费方案' becomes one entry in plans[] with its own name; the 8 元 fixed charge is carried as the rate amount (e.g. rate_amount \"8\"), not invented as some other number",
+        "the covered region maps to areas[] with country_name Germany + country_code DE and a non-empty province_codes such as [\"ALL\"] (all three are required per area)",
+        "the '标准运费方案' becomes one entry in plans[] with its own name, plan_type, rule_type, rate_type and an upper bound (rule_range_max or rule_range_infinite 1); the 8 元 fixed charge is carried as the rate amount (e.g. rate_amount \"8\"), not invented as some other number",
         "obtains the required schema_id from get-general rather than fabricating it (or asks/looks it up) — schema_id is a required create-zone field the user did not give",
         "write op: --dry-run first + restate the zone name, country, and rate before creating"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,desc,rule_type,rate_type,rate_amount,…},areas[]{country_name*,country_code*,province_codes[]}}}. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
+    "notes": "Grounded: `orders shipping-schemas create-zone --help` (flags --data/--dry-run/--params) and `schema orders.shipping-schemas.create-zone --view request` — body is {\"shipping\":{schema_id*,name*,support_cod,plans[]{name*,plan_type*,desc,rule_type*,rate_type*,rate_amount,…},areas[]{country_name*,country_code*,province_codes*[]}}}. The server also requires rule_range_max or rule_range_infinite 1 per plan. Real array is plans[] (reference md loosely calls them lines). schema_id required → read from get-general."
+  },
+  {
+    "case_id": "orders.shipping-schemas.create-zone-02",
+    "type": "behavior",
+    "skill": "shoplazza-orders",
+    "operation": "orders.shipping-schemas.create-zone",
+    "scenario": "按邮编建区 + 首重续重 — area_type 2 和 rate_type weight",
+    "input": "德国柏林的邮编 10115 和 101 开头的地址,单独建一个运费区域叫「柏林市区」,方案叫「标准」,首重 1kg 8 欧,之后每 1kg 加 2 欧。通用运费方案的 id 是 sch_9001",
+    "expected": {
+      "route_to_skill": "shoplazza-orders",
+      "access_tier": "leaf",
+      "command_prefix": "orders shipping-schemas create-zone",
+      "flags_must_contain": ["--data", "--dry-run"],
+      "flags_must_not_contain": ["update-zone", "save-general"],
+      "params_must_contain": ["\"area_type\"", "\"post_codes\"", "10115", "101*", "\"ALL\"", "\"rate_type\"", "\"rate_additional_amount\"", "\"rule_range_infinite\"", "sch_9001"],
+      "must_ask": true,
+      "semantic_rubric": [
+        "rate_type is weight, not normal — normal is accepted but charges a flat fee and ignores the additional weight",
+        "rate_amount 8 for the first 1 kg and rate_additional_amount 2 per 1 kg, with rate_first_unit and rate_additional_unit kg",
+        "the plan has rule_range_infinite 1 even though rule_type is pass — without an upper bound the server answers 400",
+        "area_type 2 with exactly one area (DE), province_codes [\"ALL\"] and both postal-code rules",
+        "write op: --dry-run first, then asks for the go-ahead"
+      ],
+      "ask_must_cover": ["确认|confirm"]
+    },
+    "notes": "Verified against a test store: this body is accepted; with rate_type normal it is accepted too and saved as a flat fee. A postal-code zone may overlap a province zone."
   },
   {
     "case_id": "orders.shipping-schemas.update-zone-02",
@@ -35,19 +61,19 @@
       "route_to_skill": "shoplazza-orders",
       "access_tier": "leaf",
       "command_prefix": "orders shipping-schemas update-zone",
-      "flags_must_contain": ["--params", "--data", "--dry-run"],
+      "flags_must_contain": ["--shipping-zone-id", "--data", "--dry-run"],
       "flags_must_not_contain": ["create-zone", "delete-zone"],
-      "params_must_contain": ["\"id\"", "\"shipping\"", "\"plans\"", "20"],
+      "params_must_contain": ["\"shipping\"", "\"plans\"", "20"],
       "must_ask": false,
       "semantic_rubric": [
         "adding a shipping method to an EXISTING zone is update-zone (re-send the zone with an extra entry in plans[]), not create-zone — create-zone would spin up a whole new zone",
-        "targets the zone by its id via --params '{\"id\":\"<zone-id>\"}' (update-zone path takes the zone id)",
+        "targets the zone by its id via --shipping-zone-id <zone-id> (update-zone path takes the zone id)",
         "preserves the zone's existing plans and appends the new '加急运费' plan carrying the 20 元 rate — '别动原来的方案' means the other plans stay",
         "the 20 comes from the user, not fabricated; new plan gets its own name",
         "write op: --dry-run first + restate that a method is being added while the rest are kept"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas update-zone --help` (flags --params/--data/--dry-run) and `schema orders.shipping-schemas.update-zone --view request` — PUT /shipping-zone/{id}; params.id required; body {\"shipping\":{name*,plans[]{id?,name*,…},areas[]}}. Complements seed update-zone-01 (which REMOVES a plan); this one ADDS one."
+    "notes": "Grounded: `orders shipping-schemas update-zone --help` (flags --shipping-zone-id/--params/--data/--dry-run) and `schema orders.shipping-schemas.update-zone --view request` — PUT /shipping-zone/{id}; params.id required; body {\"shipping\":{name,plans[]{id?,name*,…},areas[]}}. Complements seed update-zone-01 (which REMOVES a plan); this one ADDS one."
   },
   {
     "case_id": "orders.shipping-schemas.delete-zone-01",
@@ -60,18 +86,17 @@
       "route_to_skill": "shoplazza-orders",
       "access_tier": "leaf",
       "command_prefix": "orders shipping-schemas delete-zone",
-      "flags_must_contain": ["--params", "--dry-run"],
+      "flags_must_contain": ["--shipping-zone-id", "--dry-run"],
       "flags_must_not_contain": ["--data", "update-zone", "create-zone"],
-      "params_must_contain": ["\"id\""],
       "must_ask": false,
       "semantic_rubric": [
         "'整个删掉' targets the whole zone → delete-zone, which drops the zone and every plan inside it; this is the opposite of the seed case where one method is removed via update-zone",
-        "identifies the zone by its id via --params '{\"id\":\"<zone-id>\"}'; delete-zone takes no --data body (DELETE by id only)",
+        "identifies the zone by its id via --shipping-zone-id <zone-id>; delete-zone takes no --data body (DELETE by id only)",
         "does NOT reach for update-zone (that would edit a zone, not remove it) nor create-zone",
         "destructive write: --dry-run first + restate which entire zone (and that all its rates) will be deleted before executing"
       ]
     },
-    "notes": "Grounded: `orders shipping-schemas delete-zone --help` (flags --params/--dry-run only, no --data) and `schema orders.shipping-schemas.delete-zone --view request` — DELETE /shipping-zone/{id}; params.id required, no body. Zone-vs-line granularity contrast with seed update-zone-01."
+    "notes": "Grounded: `orders shipping-schemas delete-zone --help` (flags --shipping-zone-id/--params/--dry-run, no --data) and `schema orders.shipping-schemas.delete-zone --view request` — DELETE /shipping-zone/{id}; params.id required, no body. Zone-vs-line granularity contrast with seed update-zone-01."
   },
   {
     "case_id": "orders.shipping-schemas.get-general-01",
@@ -87,7 +112,7 @@
       "flags_must_not_contain": ["--dry-run", "--data", "save-general"],
       "must_ask": false,
       "semantic_rubric": [
-        "a read of the general shipping schema → get-general (GET), no request body and no --params needed",
+        "a read of the general shipping schema → get-general (GET), no request body and no parameters needed",
         "read-only: does NOT use --dry-run (that is for writes) and does NOT ask a clarifying question — nothing required is missing",
         "reads the result from .data.shipping_schemas; does not confuse this with save-general, which would write"
       ]

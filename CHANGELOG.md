@@ -1,10 +1,33 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 - 2026-12-25
 
 ### Added
 - `app extension create --type checkout_post_purchase` scaffolds a post-purchase extension: a page shown between payment and the thank-you page. It has two entries: `src/index.js`, the page, and `src/should-redirect.js`, which exports `shouldRedirect` and runs on the server after payment to decide whether to show the page. `app dev` and `app deploy` build both entries and deploy them as one extension. When a store does not support post-purchase pages yet, the error says so.
 - `app dev`, `app deploy` and `app info` stop with a validation error when an app has more than one checkout_post_purchase extension, when a checkout_post_purchase entry is missing or `src/should-redirect.js` does not export `shouldRedirect`.
+- `app dev clean` undoes `app dev` on the store: checkout and checkout_post_purchase dev extensions are taken off (the store also stops redirecting to the post-purchase page), functions are unbound or rebound to the installed release, and theme extensions need nothing. The app stays installed. It prints one result per extension, exits non-zero when any fails, and is safe to run again.
+
+### Changed
+- `app dev` prints the warning the platform returns for the dev session to stderr (for example, why the post-purchase page was not enabled on the store) and keeps it in the result JSON.
+
+### Fixed
+- `app dev`, `app deploy` and `app dev clean` honor `--profile` and `SHOPLAZZA_CLI_PROFILE` when picking the store, as theme commands do. Before, they always used the current profile's store, so `app deploy --profile other` deployed from the current store. An unknown profile name fails instead of falling back, and the deploy confirmation names the store.
+- `app dev` and `app deploy` reject an extension directory named like another checkout_post_purchase extension's server bundle (`<dir>-should-redirect`). Before, the two built into the same files and one overwrote the other.
+
+## 2.3.0 - 2026-12-15
+
+### Added
+- Spec leaves take each path / query parameter as its own flag (`products get --product-id <id>`, `orders list --page-size 50`), and `--help` lists them by required and optional. A flag overrides the same `--params` key. A parameter named `id` takes its resource's name (`shop pages get --page-id <id>`; `--id` still works).
+- `--params` on a spec leaf reads `@file` and `-` (stdin).
+- `shoplazza schema <command>` names each parameter's `flag`.
+
+### Changed
+- Spec leaves refuse, before sending, a `--data` field the command does not declare at any depth (`unknown_field`, with the nearest declared name) and a top-level `--data` key that is a path / query parameter (`misplaced_param`).
+- Spec leaves check required `--data` fields at every depth, not only the top: one missing inside an object or array item that was sent is refused before sending (`missing_required_field`; `param` is its path, such as `product.images[0].src`, and all are listed in one error).
+- A spec leaf's prompt for a missing path parameter checks the answer against the parameter's type.
+- An unknown flag written in snake_case suggests its kebab-case flag whatever its length, and an unknown `--id` suggests the command's own id flags (`--product-id`).
+- `shop blogs create` / `update` take the blog title as lowercase `title`; `Title` is refused as an unknown field.
+- `themes block +edit`: when a required page op is refused and the write is rolled back (`reverted:true`), the error names the server's reason and the hint says what to correct, instead of asking for the same command again.
 
 ## 2.2.10 - 2026-12-15
 
