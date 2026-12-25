@@ -16,6 +16,20 @@
   - Billing amounts are strings with at most two decimal places: `price` and `capped_amount` of recurring and usage charges (as one-time charges already were), and the amounts in charge transactions.
 - The CLI uses downloaded API metadata only when it describes the API version the CLI calls. Before, it used the newest download of any version, so the API commands could switch to another API version than the shortcuts. `shoplazza update` reports `meta_updated: false` when the published metadata is for another version.
 
+## 2.4.0 - 2026-12-25
+
+### Added
+- `app extension create --type checkout_post_purchase` scaffolds a post-purchase extension: a page shown between payment and the thank-you page. It has two entries: `src/index.js`, the page, and `src/should-redirect.js`, which exports `shouldRedirect` and runs on the server after payment to decide whether to show the page. `app dev` and `app deploy` build both entries and deploy them as one extension. When a store does not support post-purchase pages yet, the error says so.
+- `app dev`, `app deploy` and `app info` stop with a validation error when an app has more than one checkout_post_purchase extension, when a checkout_post_purchase entry is missing or `src/should-redirect.js` does not export `shouldRedirect`.
+- `app dev clean` undoes `app dev` on the store: checkout and checkout_post_purchase dev extensions are taken off (the store also stops redirecting to the post-purchase page), functions are unbound or rebound to the installed release, and theme extensions need nothing. The app stays installed. It prints one result per extension and is safe to run again. When any extension fails, it exits non-zero, stdout stays empty, and the error envelope lists every result in `error.extensions`.
+
+### Changed
+- `app dev` prints the warning the platform returns for the dev session to stderr (for example, why the post-purchase page was not enabled on the store) and keeps it in the result JSON.
+
+### Fixed
+- `app dev`, `app deploy` and `app dev clean` honor `--profile` and `SHOPLAZZA_CLI_PROFILE` when picking the store, as theme commands do. Before, they always used the current profile's store, so `app deploy --profile other` deployed from the current store. An unknown profile name fails instead of falling back, and the deploy confirmation names the store.
+- `app dev` and `app deploy` reject an extension directory named like another checkout_post_purchase extension's server bundle (`<dir>-should-redirect`). Before, the two built into the same files and one overwrote the other.
+
 ## 2.3.0 - 2026-12-15
 
 ### Added

@@ -13,8 +13,10 @@ import (
 
 // BuildRequest is the single-line JSON sent to the Node entry over stdin.
 type BuildRequest struct {
-	Action string `json:"action"` // always "build"
-	Name   string `json:"name"`   // local extension directory name (the dir under ./extensions)
+	Action string `json:"action"`           // always "build"
+	Name   string `json:"name"`             // local extension directory name (the dir under ./extensions)
+	Entry  string `json:"entry,omitempty"`  // entry relative to the extension dir; default src/index.js
+	Output string `json:"output,omitempty"` // artifact name; default Name
 	Debug  bool   `json:"debug"`
 }
 

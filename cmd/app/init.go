@@ -220,7 +220,7 @@ the owning partner is derived from the app.`,
 			if err != nil {
 				return err
 			}
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}

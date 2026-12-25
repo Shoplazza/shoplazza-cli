@@ -25,7 +25,7 @@ func newCmdList(f *cmdutil.Factory) *cobra.Command {
 		Args:    cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, _ []string) error { return requireLogin(cmd.Context(), f) },
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			d, err := dashboardClient(cmd.Context(), f)
+			d, err := dashboardClient(cmd.Context(), f, cmd)
 			if err != nil {
 				return err
 			}
