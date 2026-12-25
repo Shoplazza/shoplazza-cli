@@ -10,6 +10,11 @@
 - `auth login --merge-scopes` without `--store-domain` keeps every scope granted before. Such a login cleared the saved scope list, so the next one requested only the new scope and lost the rest. It also adds the new scopes to the profile in use when that profile is limited to a subset; before, it removed the limit of every such profile.
 - `profile add --scope` works right after an `auth login` without `--store-domain`. Before, it said the scope was not granted to the account.
 
+## 2.4.1 - 2026-12-25
+
+### Fixed
+- New checkout extensions scaffold `src/script.html` with a plain `<script>` tag instead of `<ljs-script>`. The checkout page mounts a `<ljs-script>` as plain markup, so the code in it never ran. Extensions created earlier need the same change in their own `src/script.html`.
+
 ## 2.4.0 - 2026-12-25
 
 ### Added
