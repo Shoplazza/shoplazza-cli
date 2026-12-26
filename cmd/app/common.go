@@ -259,6 +259,9 @@ type appRef struct {
 	PartnerID string
 	Scopes    []string
 	Name      string
+	// AppType is the app's type: the server's answer, else the type asked for at
+	// create time; empty (a standard app) when neither says.
+	AppType string
 	// Dashboard is zero in create mode.
 	Dashboard project.Dashboard
 }
@@ -283,7 +286,9 @@ func dashboardSet(ref appRef) map[string]any {
 //   - link: the partner is derived FROM the client_id via /info (keyed on
 //     client_id alone) — no --partner needed, correct even for accounts with
 //     multiple partners. Scopes/name still come from GetAppConfig.
-func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, create bool, name, partnerFlag string) (appRef, error) {
+//
+// appType only applies to create mode; a linked app reports its own type.
+func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, create bool, name, partnerFlag, appType string) (appRef, error) {
 	if !create && clientID == "" {
 		return appRef{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			"specify --client-id <id> to link an existing app, or --create to make a new one",
@@ -314,12 +319,12 @@ func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, creat
 				}
 			}
 		}
-		created, err := d.CreateApp(ctx, pid, name)
+		created, err := d.CreateApp(ctx, pid, name, appType)
 		if err != nil {
 			return appRef{}, apiError(err)
 		}
 		return appRef{ClientID: created.ClientID, PartnerID: pid, Scopes: created.Scopes, Name: created.Name,
-			Dashboard: project.Dashboard{Name: created.Name}}, nil
+			AppType: created.AppType, Dashboard: project.Dashboard{Name: created.Name}}, nil
 	}
 	// Link existing: derive the owning partner from the client_id.
 	info, err := d.GetCompleteInfo(ctx, clientID)
@@ -334,7 +339,7 @@ func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, creat
 	if err != nil {
 		return appRef{}, apiError(err)
 	}
-	return appRef{ClientID: cfg.ClientID, PartnerID: pid, Scopes: cfg.Scopes, Name: cfg.Name,
+	return appRef{ClientID: cfg.ClientID, PartnerID: pid, Scopes: cfg.Scopes, Name: cfg.Name, AppType: cfg.AppType,
 		Dashboard: project.Dashboard{Name: cfg.Name, AppURL: cfg.AppURL, RedirectURL: cfg.RedirectURL, Embed: cfg.Embed}}, nil
 }
 

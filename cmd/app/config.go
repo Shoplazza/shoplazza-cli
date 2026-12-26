@@ -105,7 +105,7 @@ type linkOpts struct {
 }
 
 func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o linkOpts, w io.Writer, format, jq string) error {
-	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner)
+	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner, "")
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 		set["scopes"] = project.DefaultScopes
 	}
 	// Merged into [dashboard]; other local keys survive.
-	if dash := dashboardSet(ref); dash != nil {
+	if dash := projectDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
 	if err := p.UpdateConfig(configName, set); err != nil {
