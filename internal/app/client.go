@@ -57,6 +57,7 @@ type appWrap struct {
 		RedirectURL string   `json:"redirect_url"`
 		Embed       *bool    `json:"embed"`
 		Status      string   `json:"status"`
+		AppType     string   `json:"app_type"`
 	} `json:"app"`
 }
 
@@ -72,17 +73,22 @@ func appConfigFrom(w appWrap, partnerID string) AppConfig {
 		RedirectURL:  w.App.RedirectURL,
 		Embed:        w.App.Embed,
 		Status:       w.App.Status,
+		AppType:      w.App.AppType,
 	}
 }
 
-// 3 — v1 parity: createApp sends only app_name (no app_type).
-func (d *Dashboard) CreateApp(ctx context.Context, partnerID, appName string) (App, error) {
+// 3 — app_type is sent only for an extension-only app; omitting it creates a
+// standard app (v1 parity: v1 sent app_name alone).
+func (d *Dashboard) CreateApp(ctx context.Context, partnerID, appName, appType string) (App, error) {
 	var w appWrap
 	body := map[string]any{"app_name": appName}
+	if IsExtensionOnly(appType) {
+		body["app_type"] = AppTypeExtensionOnly
+	}
 	if err := d.c.PostJSON(ctx, fmt.Sprintf("%s/partners/%s/apps", base, partnerID), body, &w); err != nil {
 		return App{}, err
 	}
-	return App{ClientID: w.App.ClientID, Name: w.App.Name, Scopes: w.App.Scopes}, nil
+	return App{ClientID: w.App.ClientID, Name: w.App.Name, Scopes: w.App.Scopes, AppType: w.App.AppType}, nil
 }
 
 // 4

@@ -148,6 +148,7 @@ CLI 覆盖完整的 App 生命周期：创建、配置、开发和部署。
 ```bash
 # 1. 创建新 App 项目（在当前目录下创建子目录；账户属于多个 partner 时加 --partner <id>）
 shoplazza app init --name "My App"
+shoplazza app init --name "My App" --type extension-only   # 纯扩展应用：无需服务器，app dev 推送扩展后直接退出
 
 # 2. 添加扩展（theme / checkout / function / checkout_post_purchase）
 cd my-app

@@ -23,6 +23,8 @@ type initOpts struct {
 	Create   bool
 	Name     string
 	Partner  string
+	// AppType is the type of the app to create (app.AppType*); create mode only.
+	AppType string
 }
 
 // cloneTemplate shallow-clones gitURL into dest then removes .git.
@@ -85,6 +87,9 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	if !o.Create && o.Partner != "" {
 		fmt.Fprintln(errW, "warning: --partner is ignored when linking an existing app (the partner is derived from the app info)")
 	}
+	if !o.Create && o.AppType != "" {
+		fmt.Fprintln(errW, "warning: --type is ignored when linking an existing app (the type is the app's own)")
+	}
 
 	// Create mode really creates the app server-side, so check the target dir
 	// first: failing later would leave an orphaned remote app.
@@ -111,10 +116,15 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 		resolveLabel = "[init] creating app"
 	}
 	step = prog.Begin(resolveLabel)
-	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner)
+	appType := ""
+	if o.Create {
+		appType = o.AppType
+	}
+	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner, appType)
 	if err != nil {
 		return err
 	}
+	ref.AppType = confirmCreatedType(errW, appType, ref.AppType)
 	step.Done()
 	step = nil
 	clientID, scopes := ref.ClientID, ref.Scopes
@@ -135,7 +145,7 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	}
 
 	step = prog.Begin("[init] fetching app template")
-	tmpl, err := d.GetTemplate(ctx, "app")
+	tmpl, err := d.GetTemplate(ctx, app.TemplateKey(ref.AppType))
 	if err != nil {
 		return apiError(err)
 	}
@@ -163,7 +173,7 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	if len(scopes) > 0 {
 		set["scopes"] = strings.Join(scopes, " ")
 	}
-	if dash := dashboardSet(ref); dash != nil {
+	if dash := initDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
 	if err := sub.UpdateConfig("shoplazza.app.toml", set); err != nil {
@@ -175,7 +185,9 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	if err := ensureGitignore(targetDir, ".shoplazza/"); err != nil {
 		return output.ErrInternal("failed to update .gitignore: %v", err)
 	}
-	if err := output.PrintBody(w, map[string]any{"project": targetDir, "client_id": clientID, "partner_id": partnerID, "active_config": "shoplazza.app.toml"}, format, jq); err != nil {
+	body := map[string]any{"project": targetDir, "client_id": clientID, "partner_id": partnerID,
+		"active_config": "shoplazza.app.toml", "app_type": appTypeOrStandard(ref.AppType)}
+	if err := output.PrintBody(w, body, format, jq); err != nil {
 		return err
 	}
 	// Human next-steps go to STDERR so stdout stays clean machine JSON (mirrors v1's
@@ -184,13 +196,45 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	return nil
 }
 
+// confirmCreatedType settles the type of a newly created app on what the server
+// answered. A server without extension-only support ignores the requested type
+// and creates a standard app (answering no app_type, or "standard"); the project
+// is then set up as a standard app, with a warning so the developer knows.
+func confirmCreatedType(errW io.Writer, requested, got string) string {
+	if !app.IsExtensionOnly(requested) || app.IsExtensionOnly(got) {
+		return got
+	}
+	fmt.Fprintln(errW, "warning: the server does not support extension-only apps, so the app was created as a standard app (an app with a server); upgrade to a server version with extension-only support, or contact the platform")
+	return app.AppTypeStandard
+}
+
+// initDashboard is the [dashboard] section init writes. An extension-only app
+// has no server, so its URL and embed settings are dropped: the project toml
+// must not carry them.
+func initDashboard(ref appRef) map[string]any {
+	dash := dashboardSet(ref)
+	if dash == nil || !app.IsExtensionOnly(ref.AppType) {
+		return dash
+	}
+	for _, k := range serverOnlyDashboardKeys {
+		delete(dash, k)
+	}
+	if len(dash) == 0 {
+		return nil
+	}
+	return dash
+}
+
 func newCmdInit(f *cmdutil.Factory) *cobra.Command {
-	var clientID, name, partner string
+	var clientID, name, partner, typeFlag string
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Create or link an app project (creates a sub-dir named after the app)",
 		Example: `  # Create a new app
   shoplazza app init --name "My App"
+
+  # Create an extension-only app (no app server)
+  shoplazza app init --name "My App" --type extension-only
 
   # Link an existing app by client_id
   shoplazza app init --client-id abc123`,
@@ -198,12 +242,16 @@ func newCmdInit(f *cmdutil.Factory) *cobra.Command {
 
 Two mutually-exclusive modes:
 
-  Create a NEW app:    shoplazza app init --name "My App" [--partner <id>]
+  Create a NEW app:    shoplazza app init --name "My App" [--partner <id>] [--type <type>]
   Link an EXISTING:    shoplazza app init --client-id <client_id>
 
---name and --partner belong to create mode (--partner is only needed when your
-account has more than one partner). --client-id is link mode, used on its own —
-the owning partner is derived from the app.`,
+--name, --partner and --type belong to create mode (--partner is only needed
+when your account has more than one partner). --client-id is link mode, used on
+its own — the owning partner and the app type are derived from the app.
+
+--type picks the app type: "standard" (default) is an app with its own server
+that installs through OAuth; "extension-only" is made of extensions alone and
+needs no server, app URL or redirect URL.`,
 		Args:    cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, _ []string) error { return requireLogin(cmd.Context(), f) },
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -214,6 +262,10 @@ the owning partner is derived from the app.`,
 				return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 					"at least one of --client-id or --name is required",
 					"pass --client-id <id> to link an existing app, or --name <name> to create one")
+			}
+			appType, err := parseAppType(typeFlag)
+			if err != nil {
+				return err
 			}
 			// The project is created as a sub-dir under the current working directory.
 			p, err := openProject(".")
@@ -231,19 +283,27 @@ the owning partner is derived from the app.`,
 				if fl, card, err = wizardInit(cmd.Context(), d, p.Root, fl); err != nil {
 					return err
 				}
+				var row string
+				if appType, row, err = askTypeIfUnset(fl, appType, cmd.Flags().Changed("type"), len(card) > 0, promptAppType); err != nil {
+					return err
+				}
+				if row != "" {
+					card = append(card, row)
+				}
 				// Echo the answers before anything is created.
 				if len(card) > 0 {
 					interact.Summary(cmd.ErrOrStderr(), card...)
 				}
 			}
 			// --name's VALUE is the new app's name; its presence flips to create-mode.
-			o := initOpts{ClientID: fl.clientID, Create: fl.name != "", Name: fl.name, Partner: fl.partner}
+			o := initOpts{ClientID: fl.clientID, Create: fl.name != "", Name: fl.name, Partner: fl.partner, AppType: appType}
 			return runInit(cmd.Context(), d, p, o, cmd.OutOrStdout(), cmd.ErrOrStderr(), cmdutil.GetFormat(cmd), "")
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Create mode: name for the NEW app (pair with --partner). Mutually exclusive with --client-id")
 	cmd.Flags().StringVar(&partner, "partner", "", "Create mode: partner (org) id to create the app under; needed only when your account has multiple partners (ignored in link mode)")
 	cmd.Flags().StringVar(&clientID, "client-id", "", "Link mode: link an EXISTING app by client_id (the project dir is named after it). Mutually exclusive with --name")
+	cmd.Flags().StringVar(&typeFlag, "type", "", `Create mode: app type, "standard" (default; an app with its own server) or "extension-only" (extensions only, no server)`)
 	// The two modes cannot be combined; "at least one" is checked in RunE instead.
 	cmd.MarkFlagsMutuallyExclusive("client-id", "name")
 	return cmd
