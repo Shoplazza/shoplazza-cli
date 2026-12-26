@@ -146,7 +146,7 @@ func TestWarnServerOnlyDashboard(t *testing.T) {
 	}
 }
 
-func TestInitDashboard(t *testing.T) {
+func TestProjectDashboard(t *testing.T) {
 	yes := true
 	full := project.Dashboard{Name: "A", AppURL: "https://a", RedirectURL: "https://a/cb", Embed: &yes}
 	for _, tc := range []struct {
@@ -160,9 +160,9 @@ func TestInitDashboard(t *testing.T) {
 		{"empty", appRef{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := initDashboard(tc.ref)
+			got := projectDashboard(tc.ref)
 			if len(got) != len(tc.want) {
-				t.Fatalf("initDashboard = %v, want %v", got, tc.want)
+				t.Fatalf("projectDashboard = %v, want %v", got, tc.want)
 			}
 			for k, v := range tc.want {
 				if got[k] != v {
@@ -363,6 +363,29 @@ func TestRunInit_LinkExtensionOnlyApp(t *testing.T) {
 		t.Errorf("template_type = %q, want the linked app's app_extension_only", ts.template)
 	}
 	cfg, err := mustOpen(t, filepath.Join(dest, "myapp")).ReadConfig("shoplazza.app.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Dashboard.AppURL != "" || cfg.Dashboard.RedirectURL != "" || cfg.Dashboard.Embed != nil {
+		t.Errorf("dashboard = %+v, want no server keys", cfg.Dashboard)
+	}
+	if cfg.Dashboard.Name != "MyApp" {
+		t.Errorf("dashboard.name = %q, want MyApp", cfg.Dashboard.Name)
+	}
+}
+
+func TestRunConfigLink_ExtensionOnlyDropsServerKeys(t *testing.T) {
+	ts := newTypeServer(t, makeTemplateRepo(t), "", app.AppTypeExtensionOnly)
+	p := mustOpen(t, t.TempDir())
+	var out bytes.Buffer
+	if err := runConfigLink(context.Background(), ts.dashboard(), p, linkOpts{ClientID: "cid_x"}, &out, "json", ""); err != nil {
+		t.Fatalf("runConfigLink: %v", err)
+	}
+	active, err := p.ActiveConfigName()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := p.ReadConfig(active)
 	if err != nil {
 		t.Fatal(err)
 	}

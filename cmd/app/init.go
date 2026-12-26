@@ -124,9 +124,10 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	if err != nil {
 		return err
 	}
-	ref.AppType = confirmCreatedType(errW, appType, ref.AppType)
 	step.Done()
 	step = nil
+	// After Done: on a TTY the step line is still being redrawn until then.
+	ref.AppType = confirmCreatedType(errW, appType, ref.AppType)
 	clientID, scopes := ref.ClientID, ref.Scopes
 	partnerID := ref.PartnerID
 
@@ -173,7 +174,7 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	if len(scopes) > 0 {
 		set["scopes"] = strings.Join(scopes, " ")
 	}
-	if dash := initDashboard(ref); dash != nil {
+	if dash := projectDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
 	if err := sub.UpdateConfig("shoplazza.app.toml", set); err != nil {
@@ -208,10 +209,10 @@ func confirmCreatedType(errW io.Writer, requested, got string) string {
 	return app.AppTypeStandard
 }
 
-// initDashboard is the [dashboard] section init writes. An extension-only app
-// has no server, so its URL and embed settings are dropped: the project toml
-// must not carry them.
-func initDashboard(ref appRef) map[string]any {
+// projectDashboard is the [dashboard] section init and config link write. An
+// extension-only app has no server, so its URL and embed settings are dropped:
+// the project toml must not carry them.
+func projectDashboard(ref appRef) map[string]any {
 	dash := dashboardSet(ref)
 	if dash == nil || !app.IsExtensionOnly(ref.AppType) {
 		return dash
