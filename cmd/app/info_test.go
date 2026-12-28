@@ -190,8 +190,6 @@ func TestRunInfo_MalformedExtensionToml_Validation(t *testing.T) {
 	}
 }
 
-// TestRunInfo_AppType pins that app info always reports the app type, and that
-// an older server sending none reads as a standard app.
 func TestRunInfo_AppType(t *testing.T) {
 	for _, tc := range []struct{ name, sent, want string }{
 		{"extension-only", "extension_only", "extension_only"},

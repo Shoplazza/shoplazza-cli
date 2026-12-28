@@ -29,7 +29,7 @@ func TestParseAppType(t *testing.T) {
 		{"", "", false},
 		{"standard", app.AppTypeStandard, false},
 		{"extension-only", app.AppTypeExtensionOnly, false},
-		{"extension_only", "", true}, // the flag is kebab-case
+		{"extension_only", "", true},
 		{"serverless", "", true},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
@@ -173,8 +173,7 @@ func TestProjectDashboard(t *testing.T) {
 	}
 }
 
-// typeServer is an init mock that records the create body and the requested
-// template key. linkType is the app_type the linked app cid_x reports.
+// typeServer records the create body and the requested template key.
 type typeServer struct {
 	*httptest.Server
 	mu         sync.Mutex
@@ -272,8 +271,6 @@ func TestRunInit_CreateExtensionOnly(t *testing.T) {
 	}
 }
 
-// A server without extension-only support answers no app_type (or "standard"):
-// the CLI warns and sets the project up as the standard app it got.
 func TestRunInit_CreateExtensionOnlyUnsupportedFallsBackToStandard(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -344,8 +341,6 @@ func TestRunInit_CreateStandardUsesAppTemplate(t *testing.T) {
 	}
 }
 
-// Link mode follows the linked app's own type, warns that --type is ignored,
-// and keeps no server URLs in an extension-only project's toml.
 func TestRunInit_LinkExtensionOnlyApp(t *testing.T) {
 	tmpl := makeTemplateRepo(t)
 	dest := t.TempDir()
@@ -397,8 +392,6 @@ func TestRunConfigLink_ExtensionOnlyDropsServerKeys(t *testing.T) {
 	}
 }
 
-// Relinking an existing config to an extension-only app removes the URLs it
-// held for the previous app, so 'app config push' cannot send them to this one.
 func TestRunConfigLink_ExtensionOnlyRemovesExistingServerKeys(t *testing.T) {
 	ts := newTypeServer(t, makeTemplateRepo(t), "", app.AppTypeExtensionOnly)
 	dir := t.TempDir()
@@ -429,7 +422,6 @@ func TestRunConfigLink_ExtensionOnlyRemovesExistingServerKeys(t *testing.T) {
 	}
 }
 
-// Relinking to a standard app keeps the server keys (it uses them).
 func TestRunConfigLink_StandardKeepsServerKeys(t *testing.T) {
 	ts := newTypeServer(t, makeTemplateRepo(t), "", "")
 	p := mustOpen(t, t.TempDir())
@@ -444,9 +436,6 @@ func TestRunConfigLink_StandardKeepsServerKeys(t *testing.T) {
 	}
 }
 
-// Create mode fetches the template first: when the platform cannot serve it,
-// no app is created, so rerunning with the same name does not hit "app already
-// exists".
 func TestRunInit_TemplateUnavailableCreatesNoApp(t *testing.T) {
 	ts := newTypeServer(t, "", app.AppTypeExtensionOnly, "")
 	p, _ := project.Open(t.TempDir())

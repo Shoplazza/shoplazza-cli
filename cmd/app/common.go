@@ -259,8 +259,7 @@ type appRef struct {
 	PartnerID string
 	Scopes    []string
 	Name      string
-	// AppType is the app's type: the server's answer, else the type asked for at
-	// create time; empty (a standard app) when neither says.
+	// AppType is empty (a standard app) when the server reports none.
 	AppType string
 	// Dashboard is zero in create mode.
 	Dashboard project.Dashboard
@@ -287,7 +286,7 @@ func dashboardSet(ref appRef) map[string]any {
 //     client_id alone) — no --partner needed, correct even for accounts with
 //     multiple partners. Scopes/name still come from GetAppConfig.
 //
-// appType only applies to create mode; a linked app reports its own type.
+// appType applies to create mode only.
 func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, create bool, name, partnerFlag, appType string) (appRef, error) {
 	if !create && clientID == "" {
 		return appRef{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,

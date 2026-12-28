@@ -59,24 +59,20 @@ type AppConfig struct {
 	AppType      string   `json:"app_type,omitempty"`
 }
 
-// App types. An extension-only app is made of extensions alone: it has no app
-// server, so it needs no app URL, redirect URL or OAuth handshake.
+// App types. An extension-only app has no server, app URL or OAuth flow.
 const (
 	AppTypeStandard      = "standard"
 	AppTypeExtensionOnly = "extension_only"
 )
 
-// App template keys served by the template endpoint, one per app type.
 const (
 	templateApp              = "app"
 	templateAppExtensionOnly = "app_extension_only"
 )
 
-// IsExtensionOnly reports whether appType names an extension-only app. Any other
-// value, including the empty string an older server sends, is a standard app.
+// IsExtensionOnly reports whether appType is extension-only; "" and unknown values are standard.
 func IsExtensionOnly(appType string) bool { return appType == AppTypeExtensionOnly }
 
-// TemplateKey returns the app template key for appType.
 func TemplateKey(appType string) string {
 	if IsExtensionOnly(appType) {
 		return templateAppExtensionOnly

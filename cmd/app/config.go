@@ -118,17 +118,13 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 	if len(ref.Scopes) > 0 {
 		set["scopes"] = strings.Join(ref.Scopes, " ")
 	} else if existing, _ := p.ReadConfig(configName); existing.Scopes == "" && !extensionOnly {
-		// No scopes from the dashboard or the target config: write the template
-		// default. An extension-only app has no OAuth flow, so it gets none.
+		// No scopes from the dashboard or the target config: write the template default.
 		set["scopes"] = project.DefaultScopes
 	}
 	// Merged into [dashboard]; other local keys survive.
 	if dash := projectDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
-	// An extension-only app has no server: drop the server-only keys the file
-	// may still hold from the app it linked before, or 'app config push' would
-	// send that app's URLs to this one.
 	var drop []string
 	if extensionOnly {
 		drop = serverOnlyDashboardKeys

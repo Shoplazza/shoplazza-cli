@@ -7,8 +7,7 @@ import (
 )
 
 // DevResult is the printable outcome of a dev session: the install URL plus the
-// tunnel-derived OAuth URIs (mirrors v1's "Your App/Redirect/Install URL"). An
-// extension-only app has no tunnel, so its URIs are omitted.
+// tunnel-derived OAuth URIs (mirrors v1's "Your App/Redirect/Install URL").
 type DevResult struct {
 	InstallURL  string        `json:"install_url,omitempty"`
 	AppURL      string        `json:"app_url,omitempty"`
@@ -38,15 +37,12 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 	return res, nil
 }
 
-// DevExtensionOnly is DevReport for an extension-only app: the same build,
-// upload and /dev call, but with no app URIs since there is no app server. The
-// platform installs the app on the dev store itself.
+// DevExtensionOnly is DevReport without the app URIs.
 func DevExtensionOnly(ctx context.Context, deps DeployDeps) (DevResult, *output.ExitError) {
 	return devPush(ctx, deps, nil)
 }
 
-// devPush builds/uploads/upserts the locals as dev versions and reports them to
-// /dev; extra is merged into the /dev app payload.
+// devPush pushes the locals as dev versions; extra is merged into the /dev app payload.
 func devPush(ctx context.Context, deps DeployDeps, extra map[string]any) (DevResult, *output.ExitError) {
 	deps.IsDev = true // dev always lists/builds against is_dev extension_versions.
 

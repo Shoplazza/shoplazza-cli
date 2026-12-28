@@ -227,8 +227,6 @@ func TestRunConfigLink_EmptyScopes_FillsTemplateDefault(t *testing.T) {
 	}
 }
 
-// An extension-only app has no OAuth flow, so link must not invent the
-// template's default scopes for it.
 func TestRunConfigLink_ExtensionOnlyWritesNoDefaultScopes(t *testing.T) {
 	root := t.TempDir()
 	d := dashFor(t, func(w http.ResponseWriter, r *http.Request) {

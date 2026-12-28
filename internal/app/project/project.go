@@ -215,8 +215,7 @@ func (p *Project) UpdateConfig(tomlName string, set map[string]any) error {
 	return p.UpdateConfigDropping(tomlName, set, nil)
 }
 
-// UpdateConfigDropping is UpdateConfig that also deletes the given keys from
-// the [dashboard] table, in the same write. An emptied table is removed.
+// UpdateConfigDropping is UpdateConfig that also deletes dropDashboard keys from [dashboard].
 func (p *Project) UpdateConfigDropping(tomlName string, set map[string]any, dropDashboard []string) error {
 	if err := validateConfigName(tomlName); err != nil {
 		return err
