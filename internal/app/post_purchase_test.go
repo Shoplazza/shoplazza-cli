@@ -133,7 +133,6 @@ func TestBuildTarget(t *testing.T) {
 // its id back to the toml.
 func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	var mu sync.Mutex
-	var creates []map[string]any
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/extension_versions", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"extensions": []any{}}})
@@ -147,17 +146,7 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "v1", "extensions": []any{}}})
 	})
-	mux.HandleFunc("/openapi/checkout_extensions/create", func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Extension map[string]any `json:"extension"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		mu.Lock()
-		creates = append(creates, body.Extension)
-		mu.Unlock()
-		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"pp-new","id":"v"}}}`))
-	})
-	var deployTypes, deployServerURLs map[string]string
+	var reported []Extension
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/deploy", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			App struct {
@@ -166,11 +155,7 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Lock()
-		deployTypes, deployServerURLs = map[string]string{}, map[string]string{}
-		for _, e := range body.App.Extensions {
-			deployTypes[e.ExtensionName] = e.ExtensionType
-			deployServerURLs[e.ExtensionName] = e.ServerResourceURL
-		}
+		reported = body.App.Extensions
 		mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"version": "1.0.0"}})
 	})
@@ -212,25 +197,19 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	if strings.Join(built, ",") != "upsell,upsell-should-redirect" {
 		t.Errorf("built = %v, want the page then the server entry", built)
 	}
-	if len(creates) != 1 {
-		t.Fatalf("creates = %d, want 1", len(creates))
+	if len(reported) != 1 {
+		t.Fatalf("reported = %+v, want one extension", reported)
 	}
-	c := creates[0]
+	e := reported[0]
 	var fields map[string]any
-	_ = json.Unmarshal([]byte(c["extends_fields"].(string)), &fields)
-	if c["name"] != "upsell" || c["template_name"] != "post_purchase" || c["app_id"] != "cid_1" ||
-		c["server_point"] != nil || fields["serverPoint"] != "Checkout::PostPurchase::ShouldRedirect" ||
-		c["resource_url"] != "https://read.example/chick-extension/upsell.js" ||
-		c[serverResourceField] != "https://read.example/chick-extension/upsell-should-redirect.js" ||
+	_ = json.Unmarshal([]byte(e.ExtendsFields), &fields)
+	if e.ExtensionName != "upsell" || e.ExtensionType != TypePostPurchase || e.TemplateName != "post_purchase" ||
+		e.ExtensionVersion != "1.0.0" || e.ExtensionID == "" ||
+		e.ResourceURL != "https://read.example/chick-extension/upsell.js" ||
+		e.ServerResourceURL != "https://read.example/chick-extension/upsell-should-redirect.js" ||
+		fields["serverPoint"] != "Checkout::PostPurchase::ShouldRedirect" ||
 		fields["extensionType"] != "page" || fields["templateName"] != "post_purchase" || fields["placeholder"] != "x" {
-		t.Errorf("create = %+v, extends_fields = %+v", c, fields)
-	}
-	if deployTypes["upsell"] != TypePostPurchase || len(deployTypes) != 1 {
-		t.Errorf("deploy extension types = %v", deployTypes)
-	}
-	// The app version records the server bundle beside the page bundle.
-	if deployServerURLs["upsell"] != "https://read.example/chick-extension/upsell-should-redirect.js" {
-		t.Errorf("deploy server_resource_url = %v", deployServerURLs)
+		t.Errorf("reported = %+v, extends_fields = %+v", e, fields)
 	}
 
 	var got struct {
@@ -240,7 +219,7 @@ func TestDeploy_PostPurchaseCreatesOneExtension(t *testing.T) {
 	if _, err := toml.DecodeFile(filepath.Join(root, "extensions", "upsell", "shoplazza.extension.toml"), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "pp-new" || got.Type != "checkout_post_purchase" {
+	if got.ID != e.ExtensionID || got.Type != "checkout_post_purchase" {
 		t.Errorf("toml after deploy = %+v", got)
 	}
 	raw, _ := os.ReadFile(filepath.Join(root, "extensions", "upsell", "extension.json"))
@@ -260,23 +239,23 @@ func TestIsCheckoutType(t *testing.T) {
 	}
 }
 
-func TestPostPurchaseUpsertErr(t *testing.T) {
-	pp := LocalExt{Type: TypePostPurchase}
+func TestPostPurchaseErr(t *testing.T) {
+	pp := []LocalExt{{Type: "checkout"}, {Type: TypePostPurchase}}
 	ex := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_POINT"}`, "")
-	if got := postPurchaseUpsertErr(pp, ex); !strings.Contains(got.Detail.Hint, "does not support post-purchase") {
+	if got := postPurchaseErr(pp, ex); !strings.Contains(got.Detail.Hint, "does not support post-purchase") {
 		t.Errorf("hint = %q", got.Detail.Hint)
 	}
 	badURL := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_RESOURCE_URL"}`, "")
-	if got := postPurchaseUpsertErr(pp, badURL); !strings.Contains(got.Detail.Hint, "did not accept the uploaded should-redirect bundle") {
+	if got := postPurchaseErr(pp, badURL); !strings.Contains(got.Detail.Hint, "did not accept the uploaded should-redirect bundle") {
 		t.Errorf("server resource hint = %q", got.Detail.Hint)
 	}
 	bound := output.ErrAPI(409, `{"code":"6","message":"EXTENSION_BOUND_TO_OTHER_APP"}`, "")
-	if got := postPurchaseUpsertErr(pp, bound); !strings.Contains(got.Detail.Hint, "belongs to another app") {
+	if got := postPurchaseErr(pp, bound); !strings.Contains(got.Detail.Hint, "belongs to another app") {
 		t.Errorf("bound hint = %q", got.Detail.Hint)
 	}
 	plain := output.ErrAPI(400, `{"code":"3","message":"INVALID_SERVER_POINT"}`, "")
 	hint := plain.Detail.Hint
-	if postPurchaseUpsertErr(LocalExt{Type: "checkout"}, plain).Detail.Hint != hint {
+	if postPurchaseErr([]LocalExt{{Type: "checkout"}}, plain).Detail.Hint != hint {
 		t.Error("a plain checkout extension must keep its error as is")
 	}
 }

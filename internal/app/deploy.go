@@ -60,11 +60,41 @@ type DeployedExt struct {
 	// InputQuery is a function extension's declared metafield reads (input_query
 	// JSON string); carried into the deploy payload. Empty for others.
 	InputQuery string `json:"input_query,omitempty"`
+	// checkout goes into the dev / deploy payload only, not into the result.
+	checkout checkoutPayload
+	dir      string // of a checkout extension
 }
 
 type DeployResult struct {
 	Version    string        `json:"version"`
 	Extensions []DeployedExt `json:"extensions"`
+}
+
+// previewVersion is the version a checkout preview is served with.
+const previewVersion = "0.0.0"
+
+// checkoutPayload is what the platform needs to save a checkout extension.
+type checkoutPayload struct {
+	ExtendsFields string
+	TemplateName  string
+	ThemeName     string
+	Description   string
+}
+
+// deployPayload lists the extensions as the dev / deploy endpoints take them.
+func deployPayload(deployed []DeployedExt) []Extension {
+	exts := make([]Extension, 0, len(deployed))
+	for _, d := range deployed {
+		exts = append(exts, Extension{
+			ExtensionID: d.ExtensionID, ExtensionName: d.Name,
+			ExtensionType: d.Type, ExtensionVersion: d.Version,
+			ExtensionVersionID: flexStr(d.VersionID), ResourceURL: d.ResourceURL,
+			ServerResourceURL: d.ServerResourceURL, InputQuery: d.InputQuery,
+			ExtendsFields: d.checkout.ExtendsFields, TemplateName: d.checkout.TemplateName,
+			ThemeName: d.checkout.ThemeName, Description: d.checkout.Description,
+		})
+	}
+	return exts
 }
 
 // Deploy runs the chain: generate version -> remote extension_versions -> match -> per-type build ->
@@ -79,23 +109,18 @@ func Deploy(ctx context.Context, deps DeployDeps) (DeployResult, *output.ExitErr
 	// Build the deploy payload. The app-level "version" carries the generated
 	// app_version (v1 uses generateNewVersion's app_version, not the deploy
 	// response). Each extension carries extension_version (the per-extension
-	// generated version) + extension_version_id from the upsert results.
-	exts := make([]Extension, 0, len(deployed))
-	for _, d := range deployed {
-		exts = append(exts, Extension{
-			ExtensionID: d.ExtensionID, ExtensionName: d.Name,
-			ExtensionType: d.Type, ExtensionVersion: d.Version,
-			ExtensionVersionID: flexStr(d.VersionID), ResourceURL: d.ResourceURL,
-			ServerResourceURL: d.ServerResourceURL, InputQuery: d.InputQuery,
-		})
-	}
-	appPayload := map[string]any{"version": appVersion, "extensions": exts}
+	// generated version); theme and function also carry the extension_version_id
+	// from their upsert. The platform creates a checkout version itself.
+	appPayload := map[string]any{"version": appVersion, "extensions": deployPayload(deployed)}
 	depStep := deps.Progress.Begin("Deploying app")
 	if _, err := deps.Dashboard.ExtensionDeploy(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, appPayload); err != nil {
 		depStep.Fail()
-		return DeployResult{}, apiOrInternal(err)
+		return DeployResult{}, postPurchaseErr(deps.Locals, apiOrInternal(err))
 	}
 	depStep.Done()
+	if ex := syncExtensionJSONIDs(deps.ProjectRoot, deployed); ex != nil {
+		return DeployResult{}, ex
+	}
 	return DeployResult{Version: appVersion, Extensions: deployed}, nil
 }
 
@@ -142,6 +167,20 @@ func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
 		}
 		fmt.Fprintf(w, "warning: extensions/%s: function %s could not be adopted into this app; creating a new function instead, and the id in its config will change\n",
 			l.Dir, l.ExtensionID)
+	}
+}
+
+// warnUnadoptedCheckout names the checkout extensions whose configured id was
+// not usable; deployed is in the order of locals.
+func warnUnadoptedCheckout(w io.Writer, locals []LocalExt, deployed []DeployedExt) {
+	if w == nil {
+		return
+	}
+	for i, l := range locals {
+		if i < len(deployed) && isCheckoutType(l.Type) && l.ExtensionID != "" && deployed[i].ExtensionID != l.ExtensionID {
+			fmt.Fprintf(w, "warning: extensions/%s: extension %s is not available to this app; using %s instead, and the id in its config will change\n",
+				l.Dir, l.ExtensionID, deployed[i].ExtensionID)
+		}
 	}
 }
 
@@ -211,7 +250,8 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		isDevStr = "1"
 	}
 	genStep := deps.Progress.Begin("Generating version")
-	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID, localFunctionIDs(deps.Locals))
+	gen, err := deps.Dashboard.GenerateVersion(ctx, deps.PartnerID, deps.ClientID, isDevStr, deps.StoreID,
+		localIDs(deps.Locals, func(t string) bool { return t == "function" }), localIDs(deps.Locals, isCheckoutType))
 	if err != nil {
 		genStep.Fail()
 		return nil, "", apiOrInternal(err)
@@ -275,7 +315,7 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		}
 
 		// Build the artifact, then OSS-upload it (resource_url). This pair is
-		// identical for all three types — checkout/theme upload their bundle, a
+		// identical for all types — checkout/theme upload their bundle, a
 		// function uploads its javy wasm (which ALSO rides the multipart
 		// functions/create|commit path; v1 parity: deploy.js builds every
 		// extension then OSS-uploads its distPath). Build is often the slow leg
@@ -306,44 +346,30 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 		ups := deps.Progress.Begin("Upserting " + p.Local.Name)
 		switch p.Local.Type {
 		case "checkout", TypePostPurchase:
-			// Base payload is v1's app-module shape {name, version, resource_url}
-			// (+extension_id on commit). When extension.json exists it also rides
-			// as extends_fields (same as `checkout push`), carrying
-			// deleteTarget/placeholder.
+			// Nothing is written here: the dev / deploy call carries the content and
+			// the platform saves it after checking that the app and the store are
+			// the developer's. dev saves the store's preview, which has no version;
+			// deploy creates a version.
 			//
-			// Commit-gate: mirror theme/function — require BOTH a known id AND a
-			// non-empty generated version. A stale local toml id with no remote match
-			// yields extID!="" but version=="" (not in newVers); treat it as a create.
-			commitID := ""
-			coVersion := "1.0.0"
-			if extID != "" && version != "" {
-				commitID = extID
-				coVersion = version
+			// A new extension gets its id here and it is written to the toml before
+			// that call, so a retry after a timeout reaches the same extension.
+			coID, coVersion, fieldsVersion := extID, "", previewVersion
+			if coID == "" {
+				coID = newExtensionID()
 			}
-			inner := map[string]any{
-				"resource_url": resourceURL,
-				"version":      coVersion,
-				"name":         p.Local.Name,
+			if !deps.IsDev {
+				coVersion = versionOrDefault(version)
+				fieldsVersion = coVersion
 			}
-			if p.Local.Type == TypePostPurchase {
-				// The platform picks the provider app, and its secret for signing,
-				// by the app's client_id; the server bundle rides alongside.
-				inner["app_id"] = deps.ClientID
-				inner[serverResourceField] = serverURL
-			}
-			if jErr := mergeCheckoutExtJSON(inner, coCfg, coVersion, commitID); jErr != nil {
+			payload, jErr := buildCheckoutPayload(coCfg, fieldsVersion, coID)
+			if jErr != nil {
 				ups.Fail()
 				return nil, "", wrapExtErr(p.Local, jErr)
 			}
-			gotID, verID, cErr := upsertCheckout(ctx, deps.Store, inner, commitID)
-			if cErr != nil {
-				ups.Fail()
-				return nil, "", wrapExtErr(p.Local, postPurchaseUpsertErr(p.Local, cErr))
-			}
 			deployed = append(deployed, DeployedExt{
-				ExtensionID: gotID, Name: p.Local.Name, Type: p.Local.Type,
-				Version: coVersion, VersionID: verID, ResourceURL: resourceURL,
-				ServerResourceURL: serverURL,
+				ExtensionID: coID, Name: p.Local.Name, Type: p.Local.Type,
+				Version: coVersion, ResourceURL: resourceURL,
+				ServerResourceURL: serverURL, checkout: payload, dir: p.Local.Dir,
 			})
 		case "theme":
 			// extID + the generated version drive upsertTheme's update path; an add
@@ -408,19 +434,11 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			}
 			// v1-compat: migrate a legacy extension.config.json to a v2 toml. No-op otherwise.
 			ext := deployed[len(deployed)-1]
-			if mErr := MigrateV1Extension(deps.ProjectRoot, p.Local.Dir, got, ext.Name, ext.Type, ext.Version); mErr != nil {
+			if mErr := MigrateV1Extension(deps.ProjectRoot, p.Local.Dir, got, ext.Name, ext.Type, versionOrDefault(ext.Version)); mErr != nil {
 				return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but migrating v1 config failed: %v", mErr))
-			}
-			// Keep extension.json's id in sync too — `checkout push` reads only
-			// that file and would re-create the extension on a stale/empty id.
-			// A checkout_post_purchase coCfg carries platform fields the CLI adds;
-			// its extension.json is not a `checkout push` input, so leave it as is.
-			if coCfg != nil && p.Local.Type == "checkout" && strField(coCfg, "extensionId") != got {
-				if wErr := writeBackExtensionJSONID(deps.ProjectRoot, p.Local.Dir, got, coCfg); wErr != nil {
-					return nil, "", wrapExtErr(p.Local, output.ErrInternal("upsert succeeded but writing back extension.json failed: %v", wErr))
-				}
 			}
 		}
 	}
+	warnUnadoptedCheckout(deps.Warn, deps.Locals, deployed)
 	return deployed, gen.AppVersion, nil
 }

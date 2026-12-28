@@ -134,10 +134,11 @@ func diff(locals []LocalExt, remotes []Extension, nameOnly []bool) ([]Pair, *out
 	return pairs, nil
 }
 
-func localFunctionIDs(locals []LocalExt) []string {
+// localIDs lists the ids set in the local configs of the types accepted by match.
+func localIDs(locals []LocalExt, match func(extType string) bool) []string {
 	var ids []string
 	for _, l := range locals {
-		if l.Type == "function" && l.ExtensionID != "" {
+		if match(l.Type) && l.ExtensionID != "" {
 			ids = append(ids, l.ExtensionID)
 		}
 	}
@@ -147,6 +148,10 @@ func localFunctionIDs(locals []LocalExt) []string {
 // matchLocals keeps an unregistered function id that has a generated version,
 // holding back the registered function of the same name, and Diffs the rest;
 // one that got no version pairs only by name.
+//
+// A checkout id with a generated version belongs to this app even when it is
+// not registered (it has only been previewed): it pairs by name, else keeps
+// its id. Without one it is another app's id and must not be sent.
 func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]string) ([]Pair, *output.ExitError) {
 	registered := make(map[string]bool, len(remotes))
 	for _, r := range remotes {
@@ -164,8 +169,15 @@ func matchLocals(locals []LocalExt, remotes []Extension, newVers map[string]stri
 			adoptedByName[[2]string{l.Type, l.Name}] = i
 			continue
 		}
+		previewed := false
+		if isCheckoutType(l.Type) && l.ExtensionID != "" && !registered[l.ExtensionID] {
+			previewed = newVers[l.ExtensionID] != ""
+			if !previewed {
+				l.ExtensionID = ""
+			}
+		}
 		rest = append(rest, l)
-		nameOnly = append(nameOnly, unregistered)
+		nameOnly = append(nameOnly, unregistered || previewed)
 		restIDs[l.ExtensionID] = true
 	}
 	replaces := make([]*Extension, len(locals))

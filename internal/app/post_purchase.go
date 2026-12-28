@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/app/project"
@@ -31,9 +32,6 @@ const (
 	pageEntry                 = "src/index.js"
 	shouldRedirectServerPoint = "Checkout::PostPurchase::ShouldRedirect"
 	extensionTypePage         = "page"
-	// serverResourceField carries the server bundle URL in the upsert body;
-	// the point it runs at goes in extends_fields as serverPoint.
-	serverResourceField = "server_resource_url"
 )
 
 // isCheckoutType reports whether t builds and upserts as a checkout extension.
@@ -123,10 +121,11 @@ func postPurchaseConfig(projectRoot, dir string) (map[string]any, *output.ExitEr
 	return cfg, nil
 }
 
-// postPurchaseUpsertErr adds a hint when the store rejects a
+// postPurchaseErr adds a hint when the platform rejects the app's
 // checkout_post_purchase extension.
-func postPurchaseUpsertErr(l LocalExt, ex *output.ExitError) *output.ExitError {
-	if l.Type != TypePostPurchase || ex == nil || ex.Detail == nil {
+func postPurchaseErr(locals []LocalExt, ex *output.ExitError) *output.ExitError {
+	hasPostPurchase := slices.ContainsFunc(locals, func(l LocalExt) bool { return l.Type == TypePostPurchase })
+	if !hasPostPurchase || ex == nil || ex.Detail == nil {
 		return ex
 	}
 	text := ex.Detail.Code + " " + ex.Detail.Message

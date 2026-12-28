@@ -94,6 +94,13 @@ type Extension struct {
 	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
 	// recorded with the app version; omitted for other types.
 	ServerResourceURL string `json:"server_resource_url,omitempty"`
+	// ExtendsFields is a checkout extension's extension.json. It and the fields
+	// below ride in the dev / deploy payload: the platform saves the preview or
+	// the version from them.
+	ExtendsFields string `json:"extends_fields,omitempty"`
+	TemplateName  string `json:"template_name,omitempty"`
+	ThemeName     string `json:"theme_name,omitempty"`
+	Description   string `json:"description,omitempty"`
 	// Exts is the version description sent to the version-task body as `exts`
 	// (v1 field name). json:"-" — the version-task/PUT bodies are hand-built maps,
 	// so this is a pure internal carrier and never marshals into any request body.

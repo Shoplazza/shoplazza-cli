@@ -121,9 +121,6 @@ func devServer(t *testing.T, devStatus int, devBody *map[string]any) *httptest.S
 			"write_host": ossURL, "read_host": "https://read.example/", "policy": "P", "access_id": "AK", "sign": "SG"})
 	})
 	mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	mux.HandleFunc("/openapi/checkout_extensions/create", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"e1","id":"v1id"}}}`))
-	})
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success", "data": map[string]any{"app_version": "v1"}})
 	})
@@ -175,8 +172,8 @@ func TestDevExtensionOnly_NoAppURIs(t *testing.T) {
 	if res.AppURL != "" || res.RedirectURL != "" || res.InstallURL != "" {
 		t.Errorf("result carries server URLs: %+v", res)
 	}
-	if res.Version != "v1" || len(res.Extensions) != 1 || res.Extensions[0].ExtensionID != "e1" {
-		t.Errorf("result = %+v, want version v1 and extension e1", res)
+	if res.Version != "v1" || len(res.Extensions) != 1 || res.Extensions[0].ExtensionID == "" {
+		t.Errorf("result = %+v, want version v1 and one extension with an id", res)
 	}
 	for _, k := range []string{"dev_app_uri", "dev_redirect_uri"} {
 		if _, ok := body[k]; ok {

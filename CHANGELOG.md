@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `app dev` saves checkout and checkout_post_purchase extensions as a preview on the dev store instead of creating a version, so version numbers grow only with `app deploy`. In the `app dev` result, these extensions have an empty `version`.
+- `app dev` and `app deploy` hand checkout and checkout_post_purchase extensions to the platform, which checks that the store and the extension belong to your partner account before saving them. An extension whose id belongs to another app gets a new id, written to `shoplazza.extension.toml`, with a warning. `version_id` is empty for these extensions in the results of both commands.
+- `app dev` no longer writes `extensionId` to a checkout extension's `extension.json`; `app deploy` does.
+
+### Fixed
+- `app dev` and `app deploy` work after switching to another store of the same partner account. Before, a checkout extension first pushed from one store was rejected on the next.
+
 ## 2.4.2 - 2026-12-28
 
 ### Added

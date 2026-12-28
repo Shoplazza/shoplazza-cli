@@ -171,11 +171,12 @@ func TestDashboard_GenerateVersion_Query(t *testing.T) {
 		isDev       string
 		storeID     string
 		functionIDs []string
+		checkoutIDs []string
 		want        map[string][]string
 	}{
-		{"deploy", "", "365580", []string{"fn1", "fn2"},
-			map[string][]string{"store_id": {"365580"}, "function_ids": {"fn1", "fn2"}}},
-		{"dev", "1", "365580", nil,
+		{"deploy", "", "365580", []string{"fn1", "fn2"}, []string{"co1", "co2"},
+			map[string][]string{"store_id": {"365580"}, "function_ids": {"fn1", "fn2"}, "checkout_ids": {"co1", "co2"}}},
+		{"dev", "1", "365580", nil, nil,
 			map[string][]string{"is_dev": {"1"}, "store_id": {"365580"}}},
 	}
 	for _, tc := range cases {
@@ -192,7 +193,7 @@ func TestDashboard_GenerateVersion_Query(t *testing.T) {
 			defer srv.Close()
 
 			d := NewDashboard(client.New(srv.URL), "ptok")
-			out, err := d.GenerateVersion(context.Background(), "p1", "cid_1", tc.isDev, tc.storeID, tc.functionIDs)
+			out, err := d.GenerateVersion(context.Background(), "p1", "cid_1", tc.isDev, tc.storeID, tc.functionIDs, tc.checkoutIDs)
 			if err != nil {
 				t.Fatalf("GenerateVersion: %v", err)
 			}

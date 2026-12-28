@@ -42,7 +42,7 @@ func DevExtensionOnly(ctx context.Context, deps DeployDeps) (DevResult, *output.
 	return devPush(ctx, deps, nil)
 }
 
-// devPush pushes the locals as dev versions; extra is merged into the /dev app payload.
+// devPush pushes the locals for development; extra is merged into the /dev app payload.
 func devPush(ctx context.Context, deps DeployDeps, extra map[string]any) (DevResult, *output.ExitError) {
 	deps.IsDev = true // dev always lists/builds against is_dev extension_versions.
 
@@ -56,18 +56,10 @@ func devPush(ctx context.Context, deps DeployDeps, extra map[string]any) (DevRes
 
 	// extension_version and extension_version_id now populated from upsert results
 	// (v1 parity: completeExtensions includes these fields in the /dev body).
-	exts := make([]Extension, 0, len(deployed))
-	for _, d := range deployed {
-		exts = append(exts, Extension{
-			ExtensionID: d.ExtensionID, ExtensionName: d.Name,
-			ExtensionType: d.Type, ExtensionVersion: d.Version,
-			ExtensionVersionID: flexStr(d.VersionID), ResourceURL: d.ResourceURL,
-			ServerResourceURL: d.ServerResourceURL, InputQuery: d.InputQuery,
-		})
-	}
+	// Checkout extensions have neither: dev saves them as the store's preview.
 	appPayload := map[string]any{
 		"version":    appVersion,
-		"extensions": exts,
+		"extensions": deployPayload(deployed),
 	}
 	for k, v := range extra {
 		appPayload[k] = v
@@ -76,7 +68,7 @@ func devPush(ctx context.Context, deps DeployDeps, extra map[string]any) (DevRes
 	m, err := deps.Dashboard.ExtensionDev(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, appPayload)
 	if err != nil {
 		devStep.Fail()
-		return DevResult{}, apiOrInternal(err)
+		return DevResult{}, postPurchaseErr(deps.Locals, apiOrInternal(err))
 	}
 	devStep.Done()
 	installURL, _ := m["install_url"].(string)

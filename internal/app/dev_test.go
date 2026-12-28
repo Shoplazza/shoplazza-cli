@@ -35,10 +35,6 @@ func TestDevReport(t *testing.T) {
 			"write_host": ossURL, "read_host": "https://read.example/", "policy": "P", "access_id": "AK", "sign": "SG"})
 	})
 	mux.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	// checkout create.
-	mux.HandleFunc("/openapi/checkout_extensions/create", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"data":{"extension":{"extension_id":"e1","id":"v1id"}}}`))
-	})
 	// GenerateVersion (is_dev) -> app_version "v1".
 	mux.HandleFunc("/api/cli/v2/partners/p1/apps/cid_1/version/generate", func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -102,7 +98,7 @@ func TestDevReport(t *testing.T) {
 	if res.Version != "v1" {
 		t.Fatalf("Version = %q, want v1", res.Version)
 	}
-	if len(res.Extensions) != 1 || res.Extensions[0].ExtensionID != "e1" {
+	if len(res.Extensions) != 1 || res.Extensions[0].ExtensionID == "" {
 		t.Fatalf("Extensions = %+v", res.Extensions)
 	}
 
@@ -126,7 +122,7 @@ func TestDevReport(t *testing.T) {
 	if devBody["version"] != "v1" {
 		t.Fatalf("version = %v, want v1", devBody["version"])
 	}
-	// Verify the dev payload carries extension_version + extension_version_id (v1 parity).
+	// Verify the dev payload extension.
 	_ = devEnv // captured above
 	app, _ := devEnv["app"].(map[string]any)
 	if app == nil {
@@ -140,10 +136,14 @@ func TestDevReport(t *testing.T) {
 	if ext0 == nil {
 		t.Fatal("dev payload: extensions[0] is not a map")
 	}
-	if ext0["extension_version_id"] == "" || ext0["extension_version_id"] == nil {
-		t.Fatalf("dev payload extension_version_id is empty; ext = %v", ext0)
+	// A checkout extension is saved as the store's preview: no version, no version id.
+	if v, _ := ext0["extension_version"].(string); v != "" {
+		t.Fatalf("dev payload extension_version = %q, want none", v)
 	}
-	if ext0["extension_version"] == "" || ext0["extension_version"] == nil {
-		t.Fatalf("dev payload extension_version is empty; ext = %v", ext0)
+	if v, _ := ext0["extension_version_id"].(string); v != "" {
+		t.Fatalf("dev payload extension_version_id = %q, want none", v)
+	}
+	if ext0["extension_id"] != res.Extensions[0].ExtensionID {
+		t.Fatalf("dev payload extension_id = %v, want %q", ext0["extension_id"], res.Extensions[0].ExtensionID)
 	}
 }
