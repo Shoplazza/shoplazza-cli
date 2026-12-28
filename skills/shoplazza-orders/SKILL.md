@@ -234,8 +234,8 @@ in shoplazza-common → Authentication.
 
 | Operation | Needs | Grant |
 |---|---|---|
-| read (`get` / `get-by-number` / `list` / `+search` / `+count` / sub-resource reads) | `orders` read scope | `auth login --domain orders` |
-| write (`+ship` / `+refund` / `+update-tracking` / `create` / `update` / `cancel` / `pay` / `delete` / sub-resource writes) | `orders` write scope | `auth login --domain orders` |
+| read (`get` / `get-by-number` / `list` / `+search` / `+count` / sub-resource reads) | `orders` read scope | `auth login --domain orders --merge-scopes` |
+| write (`+ship` / `+refund` / `+update-tracking` / `create` / `update` / `cancel` / `pay` / `delete` / sub-resource writes) | `orders` write scope | `auth login --domain orders --merge-scopes` |
 
 Look up exact scope literals with `shoplazza auth scopes`; `--domain orders` expands into them.
 

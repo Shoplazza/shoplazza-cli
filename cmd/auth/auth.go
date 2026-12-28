@@ -9,6 +9,7 @@ import (
 
 	internalauth "github.com/Shoplazza/shoplazza-cli/v2/internal/auth"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/interact"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 
@@ -139,10 +140,14 @@ func newCmdLogin(f *cmdutil.Factory) *cobra.Command {
 			// (e.g. just read_inventory) revokes unrelated scopes mid-task,
 			// including other profiles'. --merge-scopes re-requests the union;
 			// the default keeps the historical replace semantics untouched.
+			requested := effectiveScopes
 			keptFromGrant := 0
+			wholeGrant := true
 			if mergeScopes && len(effectiveScopes) > 0 {
 				if acct := f.Config.Account(); acct != nil {
-					effectiveScopes, keptFromGrant = unionWithGranted(effectiveScopes, acct.GrantedScopes)
+					var granted []string
+					granted, wholeGrant = savedGrant(f, acct)
+					effectiveScopes, keptFromGrant = unionWithGranted(effectiveScopes, granted)
 				}
 			}
 
@@ -180,6 +185,9 @@ func newCmdLogin(f *cmdutil.Factory) *cobra.Command {
 			}
 			if keptFromGrant > 0 {
 				_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "  (--merge-scopes kept %d previously granted scope(s))\n", keptFromGrant)
+			}
+			if !wholeGrant {
+				_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "  warning: the scopes granted before are not fully on record; any scope not listed above will be lost\n")
 			}
 			_, _ = fmt.Fprintf(f.IOStreams.ErrOut, "\n")
 
@@ -220,9 +228,8 @@ func newCmdLogin(f *cmdutil.Factory) *cobra.Command {
 			if result.StoreWarning != "" {
 				storeArg = ""
 			}
-			// GrantedScopes is only populated by a store-token exchange, so
-			// only validate --scope when a store exchange actually happened; an
-			// account-only login leaves it empty.
+			// Only a store-token exchange reports the real grant, so validate
+			// --scope only when one happened.
 			if storeArg != "" {
 				if err := cmdutil.ValidateScopeSubset(scope, result.Status.GrantedScopes); err != nil {
 					return err
@@ -238,6 +245,14 @@ func newCmdLogin(f *cmdutil.Factory) *cobra.Command {
 			profileName, err := SyncAfterLogin(f, result, storeArg, syncScopes, f.IOStreams.ErrOut)
 			if err != nil {
 				return output.ErrInternal("failed to sync profile state: %v", err)
+			}
+			// A top-up without --store-domain is for the profile in use.
+			if mergeScopes && normalizedStore == "" && result.Flow == "web" {
+				if p, perr := cmdutil.ResolveProfile(f, cmd); perr == nil {
+					if err := addProfileScopes(f, p.Name, requested); err != nil {
+						return output.ErrInternal("failed to update profile scopes: %v", err)
+					}
+				}
 			}
 			// Persist the login-time exchange under the profile key so the new
 			// profile lands ready ("valid"), instead of re-minting on first use.
@@ -277,6 +292,22 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
+}
+
+// savedGrant returns the account's granted scopes and whether they are all known.
+// A login can leave them unrecorded; the store tokens minted since then list them.
+func savedGrant(f *cmdutil.Factory, acct *core.AccountConfig) (granted []string, whole bool) {
+	if len(acct.GrantedScopes) > 0 {
+		return acct.GrantedScopes, true
+	}
+	for _, p := range f.Config.Profiles {
+		meta, _ := internalauth.LoadProfileMeta(internalauth.AuthDir(f.ConfigPath), p.Name)
+		granted = append(granted, meta.GrantedScopes...)
+		if len(p.Scopes) == 0 && len(meta.GrantedScopes) > 0 { // an unlimited profile's token carries the whole grant
+			whole = true
+		}
+	}
+	return granted, whole
 }
 
 // unionWithGranted merges previously granted account scopes into a scope

@@ -328,10 +328,16 @@ then switch again.
 
 ### Handling insufficient permissions
 
-`subtype: missing_scope` (exit 3): the token lacks a scope. `required_scopes` names the resource's
-read_/write_ pair when the CLI knows it — run `shoplazza auth login --scope
-<both, comma-separated> --merge-scopes`, then retry; without it, run `auth scopes` to see what's granted. `subtype: invalid_token`
-(exit 3): the store rejected the token — log in again.
+All three are `type: auth`, exit 3:
+
+- `subtype: missing_scope`: the token lacks the scopes in `required_scopes` — run
+  `shoplazza auth login --scope <all of them, comma-separated> --merge-scopes`, then retry. Add
+  `--profile <name>` when the command ran under another profile than the current one; `hint` holds
+  the full command.
+- `subtype: invalid_token`: the store rejected the token — log in again with
+  `shoplazza auth login --domain <modules> --merge-scopes`. Without a terminal, a bare
+  `auth login` drops every granted scope.
+- A 403 with no subtype may not be about scopes: read `message` first, then check `auth scopes`.
 
 ## Profiles (multi-tenant)
 
