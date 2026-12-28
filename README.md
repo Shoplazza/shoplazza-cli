@@ -149,6 +149,7 @@ The CLI covers the full app lifecycle: create, configure, develop, and deploy.
 ```bash
 # 1. Create a new app project (creates a sub-directory; add --partner <id> if your account has several partners)
 shoplazza app init --name "My App"
+shoplazza app init --name "My App" --type extension-only   # Extension-only app: no server; app dev pushes extensions and exits
 
 # 2. Add extensions (theme / checkout / function / checkout_post_purchase)
 cd my-app

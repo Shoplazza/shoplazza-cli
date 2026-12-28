@@ -67,6 +67,8 @@ func runInfo(ctx context.Context, d *app.Dashboard, p *project.Project, clientID
 	if localScopes != "" {
 		info.App.Scopes = strings.Fields(localScopes)
 	}
+	// Always report the type; an older server that sends none means a standard app.
+	info.App.AppType = appTypeOrStandard(info.App.AppType)
 	out := map[string]any{
 		"app":     info.App,
 		"partner": info.Partner,
