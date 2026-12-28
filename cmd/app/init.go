@@ -110,6 +110,19 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 		}
 	}()
 
+	// Create mode fetches the template before creating the app: a template the
+	// platform cannot serve must not leave an app behind, or rerunning with the
+	// same name stops on "app already exists".
+	var tmplURL string
+	if o.Create {
+		step = prog.Begin("[init] fetching app template")
+		if tmplURL, err = fetchTemplateURL(ctx, d, o.AppType); err != nil {
+			return err
+		}
+		step.Done()
+		step = nil
+	}
+
 	// Resolve the app first — its name decides the project sub-directory name.
 	resolveLabel := "[init] linking app"
 	if o.Create {
@@ -145,19 +158,19 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 		return dErr
 	}
 
-	step = prog.Begin("[init] fetching app template")
-	tmpl, err := d.GetTemplate(ctx, app.TemplateKey(ref.AppType))
-	if err != nil {
-		return apiError(err)
+	// Link mode learns the type only now; create mode refetches only when the
+	// server created a standard app instead of the requested type.
+	if tmplURL == "" || app.TemplateKey(ref.AppType) != app.TemplateKey(o.AppType) {
+		step = prog.Begin("[init] fetching app template")
+		if tmplURL, err = fetchTemplateURL(ctx, d, ref.AppType); err != nil {
+			return err
+		}
+		step.Done()
+		step = nil
 	}
-	if tmpl.HTTPS == "" {
-		return output.ErrInternal("template URL is empty")
-	}
-	step.Done()
-	step = nil
 
 	step = prog.Begin("[init] cloning template into " + dirName)
-	if cErr := cloneTemplate(ctx, tmpl.HTTPS, targetDir); cErr != nil {
+	if cErr := cloneTemplate(ctx, tmplURL, targetDir); cErr != nil {
 		return cErr
 	}
 	step.Done()
@@ -195,6 +208,18 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	// successTips). dirName is the freshly-created sub-directory.
 	fmt.Fprintf(errW, "\nNext steps:\n  • Run `cd %s`\n  • For extensions, run `shoplazza app extension create`\n  • To see your app, run `shoplazza app deploy`\n", dirName)
 	return nil
+}
+
+// fetchTemplateURL returns the clone URL of the project template for appType.
+func fetchTemplateURL(ctx context.Context, d *app.Dashboard, appType string) (string, error) {
+	tmpl, err := d.GetTemplate(ctx, app.TemplateKey(appType))
+	if err != nil {
+		return "", apiError(err)
+	}
+	if tmpl.HTTPS == "" {
+		return "", output.ErrInternal("template URL is empty")
+	}
+	return tmpl.HTTPS, nil
 }
 
 // confirmCreatedType settles the type of a newly created app on what the server

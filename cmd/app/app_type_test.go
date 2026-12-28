@@ -397,6 +397,72 @@ func TestRunConfigLink_ExtensionOnlyDropsServerKeys(t *testing.T) {
 	}
 }
 
+// Relinking an existing config to an extension-only app removes the URLs it
+// held for the previous app, so 'app config push' cannot send them to this one.
+func TestRunConfigLink_ExtensionOnlyRemovesExistingServerKeys(t *testing.T) {
+	ts := newTypeServer(t, makeTemplateRepo(t), "", app.AppTypeExtensionOnly)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "shoplazza.app.prod.toml"), []byte(
+		"client_id = \"cid_old\"\ncustom_key = \"keep\"\n\n[dashboard]\n  name = \"Old\"\n"+
+			"  app_url = \"https://old.example\"\n  redirect_url = \"https://old.example/cb\"\n  embed = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := mustOpen(t, dir)
+	var out bytes.Buffer
+	o := linkOpts{ClientID: "cid_x", ConfigName: "prod"}
+	if err := runConfigLink(context.Background(), ts.dashboard(), p, o, &out, "json", ""); err != nil {
+		t.Fatalf("runConfigLink: %v", err)
+	}
+	cfg, err := p.ReadConfig("shoplazza.app.prod.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Dashboard.AppURL != "" || cfg.Dashboard.RedirectURL != "" || cfg.Dashboard.Embed != nil {
+		t.Errorf("dashboard = %+v, want the old app's server keys removed", cfg.Dashboard)
+	}
+	if cfg.ClientID != "cid_x" || cfg.Dashboard.Name != "MyApp" {
+		t.Errorf("config = %+v, want it linked to cid_x", cfg)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "shoplazza.app.prod.toml"))
+	if !strings.Contains(string(raw), "custom_key = \"keep\"") {
+		t.Errorf("unrelated key lost, file:\n%s", raw)
+	}
+}
+
+// Relinking to a standard app keeps the server keys (it uses them).
+func TestRunConfigLink_StandardKeepsServerKeys(t *testing.T) {
+	ts := newTypeServer(t, makeTemplateRepo(t), "", "")
+	p := mustOpen(t, t.TempDir())
+	var out bytes.Buffer
+	if err := runConfigLink(context.Background(), ts.dashboard(), p, linkOpts{ClientID: "cid_x"}, &out, "json", ""); err != nil {
+		t.Fatalf("runConfigLink: %v", err)
+	}
+	active, _ := p.ActiveConfigName()
+	cfg, _ := p.ReadConfig(active)
+	if cfg.Dashboard.AppURL != "https://old.example" || cfg.Dashboard.Embed == nil {
+		t.Errorf("dashboard = %+v, want the app's URLs and embed", cfg.Dashboard)
+	}
+}
+
+// Create mode fetches the template first: when the platform cannot serve it,
+// no app is created, so rerunning with the same name does not hit "app already
+// exists".
+func TestRunInit_TemplateUnavailableCreatesNoApp(t *testing.T) {
+	ts := newTypeServer(t, "", app.AppTypeExtensionOnly, "")
+	p, _ := project.Open(t.TempDir())
+	var out, errOut bytes.Buffer
+	o := initOpts{Create: true, Name: "My App", AppType: app.AppTypeExtensionOnly}
+	if err := runInit(context.Background(), ts.dashboard(), p, o, &out, &errOut, "json", ""); err == nil {
+		t.Fatal("runInit succeeded without a template")
+	}
+	if ts.createBody != nil {
+		t.Errorf("an app was created although the template is unavailable: %v", ts.createBody)
+	}
+	if ts.template != "app_extension_only" {
+		t.Errorf("template_type = %q, want app_extension_only", ts.template)
+	}
+}
+
 func mustOpen(t *testing.T, dir string) *project.Project {
 	t.Helper()
 	p, err := project.Open(dir)
