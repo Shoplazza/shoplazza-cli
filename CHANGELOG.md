@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 2.4.2 - 2026-12-28
+
+### Added
+- `app init --type extension-only` creates an app made of extensions alone (theme, checkout, post-purchase, function), with no server, App URL or Redirect URL. The wizard asks for the type when it creates an app. For such an app, `app dev` starts no server or tunnel: it pushes the dev extensions, installs the app on the dev store when needed, prints the result and exits. `config link` removes `app_url`, `redirect_url` and `embed` from the config, and `app info` shows the type.
 
 ### Changed
 - When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them, with `--profile` when the command ran under another profile. The CLI no longer guesses a read_/write_ pair from the request path, so a 403 with no reason has no `missing_scope` subtype; its hint says to log in with `--merge-scopes`, which keeps the scopes already granted.
