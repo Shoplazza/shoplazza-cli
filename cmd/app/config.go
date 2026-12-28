@@ -114,10 +114,12 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 	// Merge semantics (same as init): relinking must not blank out hand-filled
 	// scopes when the dashboard has none configured.
 	set := map[string]any{"client_id": ref.ClientID, "partner_id": ref.PartnerID}
+	extensionOnly := app.IsExtensionOnly(ref.AppType)
 	if len(ref.Scopes) > 0 {
 		set["scopes"] = strings.Join(ref.Scopes, " ")
-	} else if existing, _ := p.ReadConfig(configName); existing.Scopes == "" {
-		// No scopes from the dashboard or the target config: write the template default.
+	} else if existing, _ := p.ReadConfig(configName); existing.Scopes == "" && !extensionOnly {
+		// No scopes from the dashboard or the target config: write the template
+		// default. An extension-only app has no OAuth flow, so it gets none.
 		set["scopes"] = project.DefaultScopes
 	}
 	// Merged into [dashboard]; other local keys survive.
@@ -128,7 +130,7 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 	// may still hold from the app it linked before, or 'app config push' would
 	// send that app's URLs to this one.
 	var drop []string
-	if app.IsExtensionOnly(ref.AppType) {
+	if extensionOnly {
 		drop = serverOnlyDashboardKeys
 	}
 	if err := p.UpdateConfigDropping(configName, set, drop); err != nil {

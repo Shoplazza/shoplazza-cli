@@ -227,6 +227,41 @@ func TestRunConfigLink_EmptyScopes_FillsTemplateDefault(t *testing.T) {
 	}
 }
 
+// An extension-only app has no OAuth flow, so link must not invent the
+// template's default scopes for it.
+func TestRunConfigLink_ExtensionOnlyWritesNoDefaultScopes(t *testing.T) {
+	root := t.TempDir()
+	d := dashFor(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/partners"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
+				"data": map[string]any{"partners": []map[string]any{{"id": "p1"}}}})
+		case strings.HasSuffix(r.URL.Path, "/apps") && r.Method == http.MethodGet:
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
+				"data": map[string]any{"apps": []map[string]any{}, "total": 0}})
+		case strings.HasSuffix(r.URL.Path, "/apps") && r.Method == http.MethodPost:
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
+				"data": map[string]any{"app": map[string]any{"client_id": "cid_new", "id": 2, "name": "ExtApp",
+					"scopes": []string{}, "app_type": app.AppTypeExtensionOnly}}})
+		default:
+			t.Fatalf("unexpected path %s %s", r.Method, r.URL.Path)
+		}
+	})
+	p, _ := project.Open(root)
+	var buf bytes.Buffer
+	if err := runConfigLink(context.Background(), d, p, linkOpts{Create: true, Name: "ExtApp", ConfigName: "dev"}, &buf, "json", ""); err != nil {
+		t.Fatalf("runConfigLink: %v", err)
+	}
+	cfg, err := p.ReadConfig("shoplazza.app.dev.toml")
+	if err != nil {
+		t.Fatalf("read written config: %v", err)
+	}
+	if cfg.Scopes != "" {
+		t.Errorf("extension-only app got scopes %q, want none", cfg.Scopes)
+	}
+}
+
 // Empty Dashboard scopes must NOT overwrite scopes already in the target config.
 func TestRunConfigLink_EmptyScopes_PreservesExisting(t *testing.T) {
 	root := t.TempDir()
