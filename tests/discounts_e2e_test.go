@@ -1344,10 +1344,9 @@ func TestDiscounts_HTTPErrorEnvelope(t *testing.T) {
 	}{
 		{"500", 500, `{"error":"internal server error"}`, []string{"discounts", "list"}, 1, "", ""},
 		{"400 Unauthorized", 400, `"Unauthorized"`, []string{"discounts", "list"}, 3, "invalid_token", ""},
-		{"403 {} on a read", 403, `{}`, []string{"discounts", "list"}, 3, "missing_scope", "read_price_rules,write_price_rules"},
-		{"403 {} on a write", 403, `{}`, []string{"discounts", "cancel", "--data", `{"ids":["d1"]}`}, 3, "missing_scope", "read_price_rules,write_price_rules"},
-		{"403 {} on a read sent as POST", 403, `{}`, []string{"shop", "redirects", "search", "--data", `{"from_url":"/a"}`}, 3, "missing_scope", "read_shop_navigation,write_shop_navigation"},
-		{"403 {} on an unmapped path", 403, `{}`, []string{"api", "rest", "GET", "/openapi/2025-06/script_tags"}, 3, "missing_scope", ""},
+		{"403 with no reason", 403, `{}`, []string{"discounts", "list"}, 3, "", ""},
+		{"403 naming the scope", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_price_rules"}`, []string{"discounts", "cancel", "--data", `{"ids":["d1"]}`}, 3, "missing_scope", "write_price_rules"},
+		{"403 naming the scope on a path with no command", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: read_script_tags"}`, []string{"api", "rest", "GET", "/openapi/2025-06/script_tags"}, 3, "missing_scope", "read_script_tags"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

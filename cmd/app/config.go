@@ -105,7 +105,7 @@ type linkOpts struct {
 }
 
 func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o linkOpts, w io.Writer, format, jq string) error {
-	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner)
+	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner, "")
 	if err != nil {
 		return err
 	}
@@ -121,10 +121,17 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 		set["scopes"] = project.DefaultScopes
 	}
 	// Merged into [dashboard]; other local keys survive.
-	if dash := dashboardSet(ref); dash != nil {
+	if dash := projectDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
-	if err := p.UpdateConfig(configName, set); err != nil {
+	// An extension-only app has no server: drop the server-only keys the file
+	// may still hold from the app it linked before, or 'app config push' would
+	// send that app's URLs to this one.
+	var drop []string
+	if app.IsExtensionOnly(ref.AppType) {
+		drop = serverOnlyDashboardKeys
+	}
+	if err := p.UpdateConfigDropping(configName, set, drop); err != nil {
 		// An invalid --config name surfaces as the validation error it is;
 		// anything else (encode/write) is an internal fault.
 		var ee *output.ExitError

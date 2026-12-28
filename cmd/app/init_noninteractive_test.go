@@ -182,8 +182,9 @@ func TestInit_OffTTY_MultiPartnerCreateStillErrors(t *testing.T) {
 	if ee.Detail == nil || !strings.Contains(ee.Detail.Hint, "--partner") {
 		t.Errorf("hint = %+v, want it to point at --partner", ee.Detail)
 	}
-	// One partner list, read by resolveAppRef; no app list, which is the picker's read.
-	want := []string{"GET /api/cli/v2/partners"}
+	// The template is read before anything is created; then one partner list,
+	// read by resolveAppRef; no app list, which is the picker's read.
+	want := []string{"GET /api/cli/v2/template", "GET /api/cli/v2/partners"}
 	if reqs := is.requests(); !slices.Equal(reqs, want) {
 		t.Errorf("requests = %v, want %v", reqs, want)
 	}
@@ -215,20 +216,20 @@ func TestInit_OffTTY_FullySpecifiedModesRun(t *testing.T) {
 			name: "create by name, sole partner", args: []string{"--name", "My App"},
 			partners: []string{"p1"}, dir: "my-app",
 			wantReqs: []string{
+				"GET /api/cli/v2/template", // before the app is created
 				"GET /api/cli/v2/partners",
 				"GET /api/cli/v2/partners/p1/apps",
 				"POST /api/cli/v2/partners/p1/apps",
-				"GET /api/cli/v2/template",
 			},
 		},
 		{
 			name: "create by name and partner", args: []string{"--name", "My App", "--partner", "p2"},
 			partners: []string{"p1", "p2"}, dir: "my-app",
 			wantReqs: []string{
+				"GET /api/cli/v2/template", // before the app is created
 				"GET /api/cli/v2/partners",
 				"GET /api/cli/v2/partners/p2/apps",
 				"POST /api/cli/v2/partners/p2/apps",
-				"GET /api/cli/v2/template",
 			},
 		},
 	} {

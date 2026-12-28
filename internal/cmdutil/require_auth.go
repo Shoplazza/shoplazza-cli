@@ -8,6 +8,7 @@ import (
 
 	internalauth "github.com/Shoplazza/shoplazza-cli/v2/internal/auth"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/core"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 
 	"github.com/spf13/cobra"
@@ -20,10 +21,10 @@ const AnnotationAuthFree = "shoplazza.authfree"
 // translateAuthErr maps an AccessTokenReadyForProfile failure to the right
 // exit class: a non-2xx exchange response keeps its server message/status
 // with a re-auth hint; anything else is a generic auth-class error.
-func translateAuthErr(err error) error {
-	const hint = "re-authenticate with the scopes this command needs, e.g. " +
-		"'shoplazza auth login -s <store> --domain checkout' for checkout extensions " +
-		"(run 'shoplazza auth login --help' to list domains)"
+func translateAuthErr(f *Factory, err error) error {
+	hint := StoreTokenHint(f, "re-authenticate with the scopes this command needs, e.g. '"+
+		LoginCommand(f, "--domain checkout")+"' for checkout extensions "+
+		"(run 'shoplazza auth login --help' to list domains)")
 	var httpErr *client.HTTPError
 	if errors.As(err, &httpErr) {
 		return output.ErrAPIAuthHint(httpErr.StatusCode, httpErr.Body, httpErr.RequestID, hint)
@@ -77,14 +78,40 @@ func RequireAuth(ctx context.Context, f *Factory, cmd *cobra.Command) error {
 		return err
 	}
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
-	tok, err := mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+	tok, err := ProfileToken(ctx, f, mgr, *p)
 	if err != nil {
-		return translateAuthErr(err)
+		return translateAuthErr(f, err)
 	}
 	f.Client.SetBaseURL("https://" + p.StoreDomain)
 	f.Client.SetBearerToken(tok)
 	f.Client.SetCliUserID(cliUserIDFrom(mgr))
 	return nil
+}
+
+// ProfileToken returns p's store token and records p as the profile in use.
+func ProfileToken(ctx context.Context, f *Factory, mgr *internalauth.Manager, p core.ProfileConfig) (string, error) {
+	f.ProfileInUse = p.Name
+	return mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, p)
+}
+
+// LoginCommand returns the login that adds want (a --scope or --domain flag) to
+// the grant and to the profile in use.
+func LoginCommand(f *Factory, want string) string {
+	login := "shoplazza auth login " + want + " --merge-scopes"
+	// Name the profile when a plain login would add the scopes to another one.
+	if p, err := ResolveProfile(f, nil); f.ProfileInUse != "" && (err != nil || p.Name != f.ProfileInUse) {
+		login += " --profile " + f.ProfileInUse
+	}
+	return login
+}
+
+// StoreTokenHint is the hint for a store token that could not be obtained. A
+// limited profile needs all of its own scopes granted, whatever the command.
+func StoreTokenHint(f *Factory, unlimited string) string {
+	if p := f.Config.FindProfile(f.ProfileInUse); p != nil && len(p.Scopes) > 0 {
+		return "run '" + LoginCommand(f, "--scope "+strings.Join(p.Scopes, ",")) + "', then retry"
+	}
+	return unlimited
 }
 
 // EnvAccessToken injects a store access token in place of the saved login.

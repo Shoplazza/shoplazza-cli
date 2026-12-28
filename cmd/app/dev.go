@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -40,7 +41,8 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dev",
 		Short: "Run the app in development mode",
-		Long:  "Run the app locally against your current store (pick another store with --profile), opening a public tunnel and serving the OAuth install flow until you stop it.",
+		Long: "Run the app locally against your current store (pick another store with --profile), opening a public tunnel and serving the OAuth install flow until you stop it.\n\n" +
+			"For an extension-only app there is no server: dev builds and pushes the extensions to the store, installs the app there, and exits.",
 		Example: `  # Start the dev server from the project root
   shoplazza app dev
 
@@ -115,6 +117,34 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				return scanErr
 			}
 
+			deps := app.DeployDeps{
+				Dashboard:   d,
+				Store:       store,
+				Partner:     partnerClient,
+				HTTPClient:  &http.Client{Timeout: 60 * time.Second},
+				PartnerID:   pid,
+				ClientID:    cid,
+				StoreID:     storeID,
+				ProjectRoot: p.Root,
+				Locals:      locals,
+				IsDev:       true,
+				Progress:    prog,
+				Warn:        warnWriter(f),
+				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
+					return app.BuildArtifactFor(ctx, p.Root, l, debug)
+				},
+			}
+
+			// An extension-only app has no server: no local server, tunnel, OAuth
+			// or URL write-back. Push the extensions once and exit. An older
+			// server that sends no app_type means a standard app.
+			if app.IsExtensionOnly(appCfg.AppType) {
+				if writeURLs {
+					fmt.Fprintln(cmd.ErrOrStderr(), "warning: --write-urls is ignored for an extension-only app (it has no app URL)")
+				}
+				return runDevExtensionOnly(ctx, deps, configName, cfg.Dashboard, cmd.OutOrStdout(), cmd.ErrOrStderr(), cmdutil.GetFormat(cmd))
+			}
+
 			// Load <root>/.env so NGROK_AUTHTOKEN / NGROK_DOMAIN are available to
 			// the ngrok tunnel fallback. Best-effort: never overrides real env, and
 			// a missing file is not an error.
@@ -185,23 +215,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			})
 			srv.Serve(handler)
 
-			res, dErr := app.DevReport(ctx, app.DeployDeps{
-				Dashboard:   d,
-				Store:       store,
-				Partner:     partnerClient,
-				HTTPClient:  &http.Client{Timeout: 60 * time.Second},
-				PartnerID:   pid,
-				ClientID:    cid,
-				StoreID:     storeID,
-				ProjectRoot: p.Root,
-				Locals:      locals,
-				IsDev:       true,
-				Progress:    prog,
-				Warn:        warnWriter(f),
-				BuildArtifact: func(ctx context.Context, l app.LocalExt) (string, *output.ExitError) {
-					return app.BuildArtifactFor(ctx, p.Root, l, debug)
-				},
-			}, tun.URL, devAppPath, devCallbackPath)
+			res, dErr := app.DevReport(ctx, deps, tun.URL, devAppPath, devCallbackPath)
 			if dErr != nil {
 				return dErr
 			}
@@ -246,6 +260,31 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			"Used ONLY as a fallback when the primary cloudflared tunnel can't start.")
 	cmd.AddCommand(newCmdDevClean(f))
 	return cmd
+}
+
+// runDevExtensionOnly is `app dev` for an extension-only app: build, upload and
+// report the dev extensions to the dev store once, then return. The platform
+// installs the app on the dev store, so there is no install link to open.
+func runDevExtensionOnly(ctx context.Context, deps app.DeployDeps, configName string, dash project.Dashboard, w, errW io.Writer, format string) error {
+	warnServerOnlyDashboard(errW, configName, dash)
+	res, ex := app.DevExtensionOnly(ctx, deps)
+	if ex != nil {
+		return ex
+	}
+	if err := output.PrintAPISuccess(w, res, format, ""); err != nil {
+		return err
+	}
+	// A warning means the platform could not finish setting the app up on the
+	// dev store, so do not claim it is installed there.
+	if res.Warning != "" {
+		fmt.Fprintf(errW, "warning: %s\n", res.Warning)
+		fmt.Fprint(errW, "\nResolve the warning above, then re-run 'shoplazza app dev'.\n")
+		return nil
+	}
+	fmt.Fprint(errW, "\nYour extensions are pushed to the dev store and the app is installed there.\n"+
+		"Refresh the store (checkout / theme editor or storefront) to see them; re-run\n"+
+		"'shoplazza app dev' after each change.\n")
+	return nil
 }
 
 // writeDevURLs merges the tunnel URLs into configName's [dashboard].

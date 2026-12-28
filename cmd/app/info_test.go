@@ -189,3 +189,41 @@ func TestRunInfo_MalformedExtensionToml_Validation(t *testing.T) {
 		t.Fatalf("error should name the malformed file, got %q", ee.Error())
 	}
 }
+
+// TestRunInfo_AppType pins that app info always reports the app type, and that
+// an older server sending none reads as a standard app.
+func TestRunInfo_AppType(t *testing.T) {
+	for _, tc := range []struct{ name, sent, want string }{
+		{"extension-only", "extension_only", "extension_only"},
+		{"standard", "standard", "standard"},
+		{"older server", "", "standard"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				a := map[string]any{"client_id": "cid_9", "name": "X"}
+				if tc.sent != "" {
+					a["app_type"] = tc.sent
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": "Success",
+					"data": map[string]any{"partner": map[string]any{"id": "p1"}, "app": a}})
+			}))
+			defer srv.Close()
+			var buf bytes.Buffer
+			d := app.NewDashboard(client.New(srv.URL), "ptok")
+			if err := runInfo(context.Background(), d, nil, "cid_9", &buf, io.Discard, "json", ""); err != nil {
+				t.Fatalf("runInfo: %v", err)
+			}
+			var env struct {
+				Data struct {
+					App map[string]any `json:"app"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(buf.Bytes(), &env); err != nil {
+				t.Fatalf("unmarshal: %v\n%s", err, buf.String())
+			}
+			if got := env.Data.App["app_type"]; got != tc.want {
+				t.Errorf("app.app_type = %v, want %s", got, tc.want)
+			}
+		})
+	}
+}

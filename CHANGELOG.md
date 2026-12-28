@@ -16,6 +16,20 @@
   - Billing amounts are strings with at most two decimal places: `price` and `capped_amount` of recurring and usage charges (as one-time charges already were), and the amounts in charge transactions.
 - The CLI uses downloaded API metadata only when it describes the API version the CLI calls. Before, it used the newest download of any version, so the API commands could switch to another API version than the shortcuts. `shoplazza update` reports `meta_updated: false` when the published metadata is for another version.
 
+## 2.4.2 - 2026-12-28
+
+### Added
+- `app init --type extension-only` creates an app made of extensions alone (theme, checkout, post-purchase, function), with no server, App URL or Redirect URL. The wizard asks for the type when it creates an app. For such an app, `app dev` starts no server or tunnel: it pushes the dev extensions, installs the app on the dev store when needed, prints the result and exits. `config link` removes `app_url`, `redirect_url` and `embed` from the config, and `app info` shows the type.
+
+### Changed
+- When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them, with `--profile` when the command ran under another profile. The CLI no longer guesses a read_/write_ pair from the request path, so a 403 with no reason has no `missing_scope` subtype; its hint says to log in with `--merge-scopes`, which keeps the scopes already granted.
+
+### Fixed
+- `themes` commands report `missing_scope` when the store names the scope the token lacks. Before, they asked to log in again, which does not add a scope, or reported a usage error when the upload task could not be read.
+- `auth login --merge-scopes` without `--store-domain` keeps every scope granted before. Such a login cleared the saved scope list, so the next one requested only the new scope and lost the rest. When an earlier version left the list empty, the scopes are taken from the saved store tokens, and the login warns if some may be missing. It also adds the new scopes to the profile in use when that profile is limited to a subset; before, it removed the limit of every such profile.
+- `profile add --scope` works right after an `auth login` without `--store-domain`. Before, it said the scope was not granted to the account.
+- A re-login that grants none of a profile's scopes keeps the profile's limit and prints a warning. Before, it removed the limit, so the profile got every scope the account had. When a profile's store token is refused, the hint gives the login that grants the profile's own scopes and keeps the rest of the grant.
+
 ## 2.4.1 - 2026-12-25
 
 ### Fixed
