@@ -22,7 +22,7 @@ func TestAppType_IsExtensionOnlyAndTemplateKey(t *testing.T) {
 	}{
 		{AppTypeExtensionOnly, true, "app_extension_only"},
 		{AppTypeStandard, false, "app"},
-		{"", false, "app"}, // an older server sends no app_type
+		{"", false, "app"},
 		{"something_else", false, "app"},
 	} {
 		t.Run(tc.appType, func(t *testing.T) {
@@ -108,8 +108,7 @@ func TestDashboard_GetAppConfig_AppType(t *testing.T) {
 	}
 }
 
-// devServer serves the dev flow for one new checkout extension and records the
-// /dev app payload. devStatus != 200 fails the /dev call.
+// devServer mocks the dev flow for one new checkout extension; devStatus != 200 fails /dev.
 func devServer(t *testing.T, devStatus int, devBody *map[string]any) *httptest.Server {
 	t.Helper()
 	var ossURL string
@@ -187,7 +186,6 @@ func TestDevExtensionOnly_NoAppURIs(t *testing.T) {
 	if body["version"] != "v1" {
 		t.Errorf("/dev payload version = %v, want v1", body["version"])
 	}
-	// The JSON result leaves the empty URLs out.
 	b, _ := json.Marshal(res)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)

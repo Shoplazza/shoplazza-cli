@@ -77,8 +77,7 @@ func appConfigFrom(w appWrap, partnerID string) AppConfig {
 	}
 }
 
-// 3 — app_type is sent only for an extension-only app; omitting it creates a
-// standard app (v1 parity: v1 sent app_name alone).
+// 3 — app_type is sent only for an extension-only app.
 func (d *Dashboard) CreateApp(ctx context.Context, partnerID, appName, appType string) (App, error) {
 	var w appWrap
 	body := map[string]any{"app_name": appName}

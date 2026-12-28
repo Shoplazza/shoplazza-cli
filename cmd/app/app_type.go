@@ -12,20 +12,17 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
 
-// --type values. The flag is kebab-case; the API value is app.AppType*.
+// --type values; the API uses app.AppType*.
 const (
 	typeFlagStandard      = "standard"
 	typeFlagExtensionOnly = "extension-only"
 )
 
-// Labels of the type picker and the summary card.
 const (
 	labelStandard      = "App with a server"
 	labelExtensionOnly = "Extension-only app (no server)"
 )
 
-// serverOnlyDashboardKeys are the [dashboard] keys only an app with a server
-// uses; an extension-only app has nothing to point them at.
 var serverOnlyDashboardKeys = []string{"app_url", "redirect_url", "embed"}
 
 // parseAppType maps a --type value to its API value; "" means not given.
@@ -43,8 +40,6 @@ func parseAppType(s string) (string, error) {
 		fmt.Sprintf("use --type %s or --type %s", typeFlagStandard, typeFlagExtensionOnly))
 }
 
-// appTypeOrStandard reports an app type, treating "" (an older server, or no
-// type asked for) as a standard app.
 func appTypeOrStandard(appType string) string {
 	if app.IsExtensionOnly(appType) {
 		return app.AppTypeExtensionOnly
@@ -52,7 +47,6 @@ func appTypeOrStandard(appType string) string {
 	return app.AppTypeStandard
 }
 
-// appTypeLabel names an app type for humans.
 func appTypeLabel(appType string) string {
 	if app.IsExtensionOnly(appType) {
 		return labelExtensionOnly
@@ -60,12 +54,7 @@ func appTypeLabel(appType string) string {
 	return labelStandard
 }
 
-// askTypeIfUnset asks for the app type when the wizard settled on creating an
-// app and --type was not given; it returns the type and a summary-card row, or
-// the given type and no row when nothing was asked. Linking asks nothing: the
-// app already has a type. wizardAsked reports whether the wizard asked anything:
-// when the flags answered every question the type is not asked either, and an
-// unset type stays "" (a standard app), as off a terminal.
+// askTypeIfUnset returns the app type and its summary-card row ("" when nothing was asked).
 func askTypeIfUnset(fl initFlags, appType string, typeGiven, wizardAsked bool, ask func() (string, error)) (string, string, error) {
 	if fl.name == "" || typeGiven || !wizardAsked {
 		return appType, "", nil
@@ -77,7 +66,6 @@ func askTypeIfUnset(fl initFlags, appType string, typeGiven, wizardAsked bool, a
 	return got, interact.Field("Type", appTypeLabel(got)), nil
 }
 
-// promptAppType is the type picker of `app init`.
 func promptAppType() (string, error) {
 	v := app.AppTypeStandard
 	err := interact.Run(func() *huh.Form {
@@ -95,8 +83,6 @@ func promptAppType() (string, error) {
 	return v, err
 }
 
-// warnServerOnlyDashboard tells the developer that an extension-only app does
-// not use the [dashboard] URL keys present in its config; they are ignored.
 func warnServerOnlyDashboard(errW io.Writer, configName string, dash project.Dashboard) {
 	var keys []string
 	if dash.AppURL != "" {

@@ -416,7 +416,6 @@ func TestAnnotateDashboard_HeaderAtStart(t *testing.T) {
 	}
 }
 
-// Dropped [dashboard] keys are removed in the same write; the rest survives.
 func TestUpdateConfigDropping_RemovesDashboardKeys(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "shoplazza.app.toml"),
@@ -441,7 +440,6 @@ func TestUpdateConfigDropping_RemovesDashboardKeys(t *testing.T) {
 	}
 }
 
-// A [dashboard] table emptied by the drop is removed rather than left blank.
 func TestUpdateConfigDropping_RemovesEmptiedTable(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, "shoplazza.app.toml"),

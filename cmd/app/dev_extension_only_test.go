@@ -15,9 +15,7 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 )
 
-// extOnlyDevServer serves version/generate, extension_versions and /dev for an
-// app with no local extensions; devStatus != 200 fails /dev, and a non-empty
-// warning is the platform's /dev warning.
+// extOnlyDevServer mocks the dev flow with no extensions; devStatus != 200 fails /dev.
 func extOnlyDevServer(t *testing.T, devStatus int, warning string, devApp *map[string]any) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -114,8 +112,6 @@ func TestRunDevExtensionOnly_DevFails(t *testing.T) {
 	}
 }
 
-// A platform warning replaces the "installed there" claim: the app may not be
-// set up on the dev store.
 func TestRunDevExtensionOnly_WarningReplacesInstalledClaim(t *testing.T) {
 	var devApp map[string]any
 	srv := extOnlyDevServer(t, http.StatusOK, "post purchase not enabled", &devApp)

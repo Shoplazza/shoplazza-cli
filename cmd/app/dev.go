@@ -135,9 +135,6 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 				},
 			}
 
-			// An extension-only app has no server: no local server, tunnel, OAuth
-			// or URL write-back. Push the extensions once and exit. An older
-			// server that sends no app_type means a standard app.
 			if app.IsExtensionOnly(appCfg.AppType) {
 				if writeURLs {
 					fmt.Fprintln(cmd.ErrOrStderr(), "warning: --write-urls is ignored for an extension-only app (it has no app URL)")
@@ -262,9 +259,7 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-// runDevExtensionOnly is `app dev` for an extension-only app: build, upload and
-// report the dev extensions to the dev store once, then return. The platform
-// installs the app on the dev store, so there is no install link to open.
+// runDevExtensionOnly pushes the dev extensions once and returns; the platform installs the app.
 func runDevExtensionOnly(ctx context.Context, deps app.DeployDeps, configName string, dash project.Dashboard, w, errW io.Writer, format string) error {
 	warnServerOnlyDashboard(errW, configName, dash)
 	res, ex := app.DevExtensionOnly(ctx, deps)
@@ -274,8 +269,6 @@ func runDevExtensionOnly(ctx context.Context, deps app.DeployDeps, configName st
 	if err := output.PrintAPISuccess(w, res, format, ""); err != nil {
 		return err
 	}
-	// A warning means the platform could not finish setting the app up on the
-	// dev store, so do not claim it is installed there.
 	if res.Warning != "" {
 		fmt.Fprintf(errW, "warning: %s\n", res.Warning)
 		fmt.Fprint(errW, "\nResolve the warning above, then re-run 'shoplazza app dev'.\n")

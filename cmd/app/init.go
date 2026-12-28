@@ -23,7 +23,7 @@ type initOpts struct {
 	Create   bool
 	Name     string
 	Partner  string
-	// AppType is the type of the app to create (app.AppType*); create mode only.
+	// AppType is an app.AppType* value; create mode only.
 	AppType string
 }
 
@@ -110,9 +110,7 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 		}
 	}()
 
-	// Create mode fetches the template before creating the app: a template the
-	// platform cannot serve must not leave an app behind, or rerunning with the
-	// same name stops on "app already exists".
+	// Create mode fetches the template before creating the app.
 	var tmplURL string
 	if o.Create {
 		step = prog.Begin("[init] fetching app template")
@@ -158,8 +156,7 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 		return dErr
 	}
 
-	// Link mode learns the type only now; create mode refetches only when the
-	// server created a standard app instead of the requested type.
+	// Link mode, or an app created as another type than requested.
 	if tmplURL == "" || app.TemplateKey(ref.AppType) != app.TemplateKey(o.AppType) {
 		step = prog.Begin("[init] fetching app template")
 		if tmplURL, err = fetchTemplateURL(ctx, d, ref.AppType); err != nil {
@@ -210,7 +207,6 @@ func runInit(ctx context.Context, d *app.Dashboard, p *project.Project, o initOp
 	return nil
 }
 
-// fetchTemplateURL returns the clone URL of the project template for appType.
 func fetchTemplateURL(ctx context.Context, d *app.Dashboard, appType string) (string, error) {
 	tmpl, err := d.GetTemplate(ctx, app.TemplateKey(appType))
 	if err != nil {
@@ -222,10 +218,7 @@ func fetchTemplateURL(ctx context.Context, d *app.Dashboard, appType string) (st
 	return tmpl.HTTPS, nil
 }
 
-// confirmCreatedType settles the type of a newly created app on what the server
-// answered. A server without extension-only support ignores the requested type
-// and creates a standard app (answering no app_type, or "standard"); the project
-// is then set up as a standard app, with a warning so the developer knows.
+// confirmCreatedType returns the created app's type, warning when it is not the requested extension-only.
 func confirmCreatedType(errW io.Writer, requested, got string) string {
 	if !app.IsExtensionOnly(requested) || app.IsExtensionOnly(got) {
 		return got
@@ -234,9 +227,7 @@ func confirmCreatedType(errW io.Writer, requested, got string) string {
 	return app.AppTypeStandard
 }
 
-// projectDashboard is the [dashboard] section init and config link write. An
-// extension-only app has no server, so its URL and embed settings are dropped:
-// the project toml must not carry them.
+// projectDashboard is dashboardSet without the server-only keys for an extension-only app.
 func projectDashboard(ref appRef) map[string]any {
 	dash := dashboardSet(ref)
 	if dash == nil || !app.IsExtensionOnly(ref.AppType) {
