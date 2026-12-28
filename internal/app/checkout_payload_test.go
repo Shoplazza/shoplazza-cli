@@ -262,6 +262,7 @@ func TestCheckout_IDAndVersion(t *testing.T) {
 		versions    map[string]string
 		wantID      string // "" means a new UUID
 		wantVersion string // on deploy; dev never has one
+		wantWarn    string // "" means no warning
 	}{
 		{name: "new extension", wantVersion: "1.0.0"},
 		{name: "registered id", localID: "co1", remotes: []any{remoteCheckout("co1", "co")},
@@ -272,7 +273,11 @@ func TestCheckout_IDAndVersion(t *testing.T) {
 			wantID: "pre", wantVersion: "1.0.0"},
 		{name: "previewed only is not paired with another extension", localID: "pre", remotes: []any{remoteCheckout("other", "renamed")},
 			versions: map[string]string{"pre": "1.0.0", "other": "3.0.0"}, wantID: "pre", wantVersion: "1.0.0"},
-		{name: "id of another app is replaced", localID: "foreign", wantVersion: "1.0.0"},
+		{name: "own id gives way to the registered extension of the same name", localID: "pre", remotes: []any{remoteCheckout("co1", "co")},
+			versions: map[string]string{"pre": "1.0.0", "co1": "2.0.0"}, wantID: "co1", wantVersion: "2.0.0",
+			wantWarn: `this app already has an extension named "co" (co1); using it instead of pre`},
+		{name: "id of another app is replaced", localID: "foreign", wantVersion: "1.0.0",
+			wantWarn: "extension foreign is not available to this app"},
 	}
 	for _, tt := range tests {
 		for _, isDev := range []bool{false, true} {
@@ -287,15 +292,19 @@ func TestCheckout_IDAndVersion(t *testing.T) {
 				deps.Warn = &warn
 
 				var ex *output.ExitError
+				var res any
 				wantVersion, fieldsVersion := tt.wantVersion, tt.wantVersion
 				if isDev {
 					wantVersion, fieldsVersion = "", "0.0.0"
-					_, ex = DevExtensionOnly(context.Background(), deps)
+					res, ex = DevExtensionOnly(context.Background(), deps)
 				} else {
-					_, ex = Deploy(context.Background(), deps)
+					res, ex = Deploy(context.Background(), deps)
 				}
 				if ex != nil {
 					t.Fatal(ex)
+				}
+				if b, _ := json.Marshal(res); !strings.Contains(string(b), `"extension_id"`) || strings.Contains(string(b), `"version_id"`) {
+					t.Errorf("result = %s, want the extension without version_id", b)
 				}
 				if got := strings.Join(f.genQuery["checkout_ids"], ","); got != tt.localID {
 					t.Errorf("checkout_ids = %q, want %q", got, tt.localID)
@@ -321,7 +330,7 @@ func TestCheckout_IDAndVersion(t *testing.T) {
 					e.ResourceURL != "https://read.example/chick-extension/co.js" {
 					t.Errorf("content = %+v", e)
 				}
-				if warned := strings.Contains(warn.String(), "not available to this app"); warned != (tt.localID == "foreign") {
+				if got := warn.String(); !strings.Contains(got, tt.wantWarn) || (tt.wantWarn == "") != (got == "") {
 					t.Errorf("warning = %q", warn.String())
 				}
 				if got := tomlID(t, root, "co"); got != e.ExtensionID {

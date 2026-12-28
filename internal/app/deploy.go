@@ -52,7 +52,8 @@ type DeployedExt struct {
 	Name        string `json:"name"`
 	Type        string `json:"type"`
 	Version     string `json:"version"`
-	VersionID   string `json:"version_id"`
+	// VersionID is empty for checkout extensions: the platform creates their versions.
+	VersionID   string `json:"version_id,omitempty"`
 	ResourceURL string `json:"resource_url"`
 	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
 	// recorded with the app version alongside resource_url. Empty for others.
@@ -171,16 +172,23 @@ func warnUnadopted(w io.Writer, pairs []Pair, newVers map[string]string) {
 }
 
 // warnUnadoptedCheckout names the checkout extensions whose configured id was
-// not usable; deployed is in the order of locals.
-func warnUnadoptedCheckout(w io.Writer, locals []LocalExt, deployed []DeployedExt) {
+// not used; deployed is in the order of locals. An id with a generated version
+// belongs to this app and gave way to the registered extension of the same name.
+func warnUnadoptedCheckout(w io.Writer, locals []LocalExt, deployed []DeployedExt, newVers map[string]string) {
 	if w == nil {
 		return
 	}
 	for i, l := range locals {
-		if i < len(deployed) && isCheckoutType(l.Type) && l.ExtensionID != "" && deployed[i].ExtensionID != l.ExtensionID {
-			fmt.Fprintf(w, "warning: extensions/%s: extension %s is not available to this app; using %s instead, and the id in its config will change\n",
-				l.Dir, l.ExtensionID, deployed[i].ExtensionID)
+		if i >= len(deployed) || !isCheckoutType(l.Type) || l.ExtensionID == "" || deployed[i].ExtensionID == l.ExtensionID {
+			continue
 		}
+		if newVers[l.ExtensionID] != "" {
+			fmt.Fprintf(w, "warning: extensions/%s: this app already has an extension named %q (%s); using it instead of %s, and the id in its config will change\n",
+				l.Dir, l.Name, deployed[i].ExtensionID, l.ExtensionID)
+			continue
+		}
+		fmt.Fprintf(w, "warning: extensions/%s: extension %s is not available to this app; using %s instead, and the id in its config will change\n",
+			l.Dir, l.ExtensionID, deployed[i].ExtensionID)
 	}
 }
 
@@ -439,6 +447,6 @@ func buildUploadUpsert(ctx context.Context, deps DeployDeps) ([]DeployedExt, str
 			}
 		}
 	}
-	warnUnadoptedCheckout(deps.Warn, deps.Locals, deployed)
+	warnUnadoptedCheckout(deps.Warn, deps.Locals, deployed, newVers)
 	return deployed, gen.AppVersion, nil
 }
