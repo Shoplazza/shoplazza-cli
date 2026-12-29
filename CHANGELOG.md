@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.5.0 - 2026-12-29
+## 2.4.3 - 2026-12-29
 
 ### Added
 - `marketing plays list` / `get` / `create` / `update` / `batch-enable` / `batch-disable` / `batch-delete` manage the store's plays, promotions such as volume discounts.
