@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 )
 
 // fakeNpm puts a stub `npm` on PATH that records its args and cwd to logPath,
@@ -139,5 +140,132 @@ func TestEnsureProjectDeps_InstallFailure_IsValidationWithHint(t *testing.T) {
 	}
 	if !strings.Contains(exitErr.Detail.Hint, "npm install") {
 		t.Errorf("hint %q should point at running npm install manually", exitErr.Detail.Hint)
+	}
+}
+
+// newToolchainPkg creates a package root holding the build tool manifest, and
+// points the user cache dir at a temp dir.
+func newToolchainPkg(t *testing.T, lock string) string {
+	t.Helper()
+	testenv.IsolateConfigDir(t)
+	t.Setenv("XDG_CACHE_HOME", "")
+	root := t.TempDir()
+	dir := filepath.Join(root, "scripts", "jsbuild")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"package.json": `{"name":"t"}`, "npm-shrinkwrap.json": lock} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+const (
+	mkViteUnix    = "/bin/mkdir -p node_modules/vite"
+	mkViteWindows = "mkdir node_modules\\vite"
+)
+
+func mkVite() string {
+	if runtime.GOOS == "windows" {
+		return mkViteWindows
+	}
+	return mkViteUnix
+}
+
+func nodePathOf(env []string) string {
+	for i := len(env) - 1; i >= 0; i-- {
+		if v, ok := strings.CutPrefix(env[i], "NODE_PATH="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+func TestEnsureToolchain_InstallsOncePerLock(t *testing.T) {
+	root := newToolchainPkg(t, "lock-1")
+	t.Setenv("NODE_PATH", "")
+	log := filepath.Join(t.TempDir(), "npm.log")
+	fakeNpm(t, log, mkVite())
+
+	env, exitErr := EnsureToolchain(context.Background(), root)
+	if exitErr != nil {
+		t.Fatalf("unexpected error: %v", exitErr)
+	}
+	rec, _ := os.ReadFile(log)
+	if !strings.Contains(string(rec), "ci") || !strings.Contains(string(rec), "--ignore-scripts") {
+		t.Errorf("npm args %q should be a locked install without scripts", rec)
+	}
+	first := nodePathOf(env)
+	if st, err := os.Stat(filepath.Join(first, "vite")); err != nil || !st.IsDir() {
+		t.Fatalf("NODE_PATH %q should hold the installed tools", first)
+	}
+
+	_ = os.Remove(log)
+	env, exitErr = EnsureToolchain(context.Background(), root)
+	if exitErr != nil || nodePathOf(env) != first {
+		t.Fatalf("second call: NODE_PATH %q err %v, want %q", nodePathOf(env), exitErr, first)
+	}
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Error("npm must not run again for the same lock")
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "scripts", "jsbuild", "npm-shrinkwrap.json"), []byte("lock-2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env, exitErr = EnsureToolchain(context.Background(), root)
+	if exitErr != nil || nodePathOf(env) == first {
+		t.Errorf("a changed lock must install into another directory, got %q err %v", nodePathOf(env), exitErr)
+	}
+}
+
+func TestEnsureToolchain_UsesToolsInTheCheckout(t *testing.T) {
+	for _, dir := range []string{"scripts/jsbuild/node_modules/vite", "node_modules/vite"} {
+		root := newToolchainPkg(t, "lock")
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(dir)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		log := filepath.Join(t.TempDir(), "npm.log")
+		fakeNpm(t, log, "")
+		if _, exitErr := EnsureToolchain(context.Background(), root); exitErr != nil {
+			t.Fatalf("%s: unexpected error: %v", dir, exitErr)
+		}
+		if _, err := os.Stat(log); !os.IsNotExist(err) {
+			t.Errorf("%s: npm must not run when the tools are already there", dir)
+		}
+	}
+}
+
+func TestEnsureToolchain_Failures(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, root string)
+		hint  string
+	}{
+		{"install fails", func(t *testing.T, _ string) { fakeNpm(t, filepath.Join(t.TempDir(), "l"), "exit 1") }, "registry"},
+		{"npm missing", func(t *testing.T, _ string) { t.Setenv("PATH", t.TempDir()) }, "Node.js"},
+		{"no manifest", func(t *testing.T, root string) {
+			fakeNpm(t, filepath.Join(t.TempDir(), "l"), "")
+			_ = os.RemoveAll(filepath.Join(root, "scripts"))
+		}, "npm install -g shoplazza-cli"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := newToolchainPkg(t, "lock")
+			tc.setup(t, root)
+			_, exitErr := EnsureToolchain(context.Background(), root)
+			if exitErr == nil || exitErr.Code != output.ExitValidation {
+				t.Fatalf("got %v, want a validation error", exitErr)
+			}
+			if !strings.Contains(exitErr.Detail.Hint, tc.hint) {
+				t.Errorf("hint %q should mention %q", exitErr.Detail.Hint, tc.hint)
+			}
+			cache, _ := os.UserCacheDir()
+			left, _ := filepath.Glob(filepath.Join(cache, "shoplazza-cli", "jsbuild", "*"))
+			if len(left) != 0 {
+				t.Errorf("a failed install must leave nothing behind, found %v", left)
+			}
+		})
 	}
 }

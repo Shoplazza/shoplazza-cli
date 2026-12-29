@@ -1,5 +1,5 @@
-// Package jsbuild locates and drives the Node/Vite toolchain shipped inside the
-// shoplazza-cli npm package (scripts/jsbuild/ + node_modules/).
+// Package jsbuild drives the Node entries shipped in the shoplazza-cli npm
+// package (scripts/jsbuild/) and installs the build tools they need.
 package jsbuild
 
 import (
@@ -11,11 +11,10 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
 
-// PkgRoot resolves the npm package root containing scripts/jsbuild/ and node_modules/.
-// Order: ① $SHOPLAZZA_CLI_PKG_ROOT (dev/test override) ② build.DevPkgRoot
+// PkgRoot resolves the npm package root containing scripts/jsbuild/.
+// Order: ① $SHOPLAZZA_CLI_PKG_ROOT (set by scripts/run.js) ② build.DevPkgRoot
 // (repo path baked in by `make build`, honored only while scripts/jsbuild still
-// exists there) ③ derived from the running executable, whose npm layout is
-// <pkgRoot>/bin/shoplazza.
+// exists there) ③ derived from an executable at <pkgRoot>/bin/shoplazza.
 func PkgRoot() (string, error) {
 	if env := os.Getenv("SHOPLAZZA_CLI_PKG_ROOT"); env != "" {
 		return env, nil

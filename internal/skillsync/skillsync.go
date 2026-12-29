@@ -1,6 +1,5 @@
 // Package skillsync refreshes the user's globally installed shoplazza Agent
-// Skills. It covers the path where npm never runs — scripts/update-skills.js
-// covers an actual install. Never installs what the user has not; never fatal.
+// Skills. Never installs what the user has not; never fatal.
 package skillsync
 
 import (
@@ -23,7 +22,6 @@ const (
 	EnvSource = "SHOPLAZZA_CLI_SKILLS_SOURCE"
 )
 
-// Mirrors scripts/update-skills.js so both refresh paths behave identically.
 const (
 	defaultSource  = "Shoplazza/shoplazza-cli"
 	namePrefix     = "shoplazza-"
@@ -69,8 +67,8 @@ func installedNames() ([]string, error) {
 		if !strings.HasPrefix(name, namePrefix) {
 			continue
 		}
-		// Detection is by directory, matching update-skills.js: the skills lock
-		// file does not reliably record every install.
+		// Detection is by directory: the skills lock file does not reliably
+		// record every install.
 		if _, err := os.Stat(filepath.Join(dir, name, "SKILL.md")); err != nil {
 			continue
 		}
@@ -174,8 +172,8 @@ func Refresh(ctx context.Context) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
 
-	// Same argument vector as update-skills.js: -y auto-confirms (every refresh
-	// is a full overwrite), -s limits the pull to the installed set.
+	// -y auto-confirms (every refresh is a full overwrite), -s limits the pull
+	// to the installed set.
 	args := append([]string{"-y", "skills", "add", Source(), "-g", "-y", "-s"}, names...)
 	out, err := exec.CommandContext(ctx, npx, args...).CombinedOutput()
 	res.Output = strings.TrimRight(string(out), "\n")

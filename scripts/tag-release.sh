@@ -129,3 +129,4 @@ fi
 echo
 echo "Tag ${TAG} pushed — GitHub Actions release workflow will trigger shortly."
 echo "Monitor: https://github.com/Shoplazza/shoplazza-cli/actions"
+echo "When the release is out, publish to npm: node scripts/npm-release.js publish"

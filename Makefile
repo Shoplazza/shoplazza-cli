@@ -3,9 +3,9 @@ MODULE  := github.com/Shoplazza/shoplazza-cli/v2
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DATE    := $(shell date -u +%Y-%m-%d)
 
-# DEV_PKG_ROOT bakes this checkout in as the jsbuild package root (scripts/jsbuild/
-# + node_modules/), so a `make install`-ed binary outside the npm layout can still
-# run `checkout build`/`app deploy`. Ignored at runtime if the path goes stale;
+# DEV_PKG_ROOT bakes this checkout in as the jsbuild package root (scripts/jsbuild/),
+# so a `make install`-ed binary outside the npm layout can still run
+# `checkout build`/`app deploy`. Ignored at runtime if the path goes stale;
 # override with DEV_PKG_ROOT= (empty) to omit.
 DEV_PKG_ROOT ?= $(CURDIR)
 

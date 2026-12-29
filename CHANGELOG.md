@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `npm install -g shoplazza-cli` works with npm 12 and pnpm, which do not run install scripts. The install used to succeed there without the program, and an update removed a working one. The program now comes in a package for each platform (`shoplazza-cli-darwin-arm64` and so on) that npm picks by itself, so installing prints no `install-scripts` warning and downloads nothing from GitHub.
+- `shoplazza update` fails with an error when the command still runs the old version, or no longer runs, after npm reports success.
+
+### Changed
+- The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, which needs access to the npm registry once.
+- `shoplazza update` refreshes the installed Agent Skills itself. `npm install -g shoplazza-cli` no longer does; run `shoplazza update` after it.
+
+### Removed
+- The environment variables `SHOPLAZZA_CLI_RELEASE_URL` and `SHOPLAZZA_CLI_SKIP_INSTALL`. To install without access to the public registry, use an npm mirror that carries the platform packages.
+
 ## 2.3.0 - 2026-12-15
 
 ### Added

@@ -27,6 +27,35 @@ jobs:
       - name: Unit tests
         run: go test -race -count=1 ./cmd/... ./internal/... ./shortcuts/...
 
+  # Installs the npm packages as a user does, on every platform family. npm 12
+  # runs no install scripts, npm 10 is what the oldest supported Node LTS ships.
+  npm-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        npm: ['10', '12']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Set up npm
+        run: npm install -g npm@${{ matrix.npm }}
+
+      - name: Install and run
+        run: npm run test:npm
+
   # Everything that needs a built binary. Kept as its own job so it runs in
   # parallel with the matrix above rather than lengthening it.
   integration:

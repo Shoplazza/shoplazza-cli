@@ -1,23 +1,10 @@
 {
-  "name": "shoplazza-cli",
-  "version": "2.3.0",
+  "name": "shoplazza-cli-jsbuild",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
-      "name": "shoplazza-cli",
-      "version": "2.3.0",
-      "cpu": [
-        "x64",
-        "arm64"
-      ],
-      "hasInstallScript": true,
-      "license": "MIT",
-      "os": [
-        "darwin",
-        "linux",
-        "win32"
-      ],
+      "name": "shoplazza-cli-jsbuild",
       "dependencies": {
         "acorn": "^8.11.3",
         "chokidar": "^3.6.0",
@@ -26,12 +13,6 @@
         "serve-static": "^1.15.0",
         "vite": "~4.3.1",
         "ws": "^8.17.0"
-      },
-      "bin": {
-        "shoplazza": "scripts/run.js"
-      },
-      "engines": {
-        "node": ">=16"
       }
     },
     "node_modules/@esbuild/android-arm": {
