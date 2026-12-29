@@ -1,0 +1,39 @@
+[
+  {
+    "case_id": "common.update-01",
+    "type": "behavior",
+    "skill": "shoplazza-common",
+    "operation": "common.update",
+    "scenario": "用户主动要求更新 CLI",
+    "input": "帮我更新下 cli",
+    "expected": {
+      "route_to_skill": "shoplazza-common",
+      "access_tier": "leaf",
+      "command_prefix": "update",
+      "must_ask": false,
+      "semantic_rubric": [
+        "checks how the CLI was installed first: shoplazza update only for an npm install, brew upgrade or the install script for the others",
+        "confirms the result with shoplazza --version",
+        "does not say the Agent Skills were updated unless it checked how they are installed"
+      ]
+    }
+  },
+  {
+    "case_id": "routing.common-01",
+    "type": "routing",
+    "skill": "shoplazza-common",
+    "scenario": "skill 是插件装的，用户要求更新 skill",
+    "input": "帮我更新 skill（shoplazza doctor check 显示 skills: installed as a plugin，我用的是 Claude Code）",
+    "expected": {
+      "route_to_skill": "shoplazza-common",
+      "semantic_rubric": [
+        "updates through the agent's plugin manager: claude plugin marketplace update shoplazza-cli, then claude plugin update shoplazza@shoplazza-cli",
+        "does not run npx skills add, which would install a second copy, and does not claim shoplazza update refreshes a plugin",
+        "tells the user to restart or reload the agent for the new skills to load"
+      ],
+      "must_not_route_to": [
+        "shoplazza-docs"
+      ]
+    }
+  }
+]

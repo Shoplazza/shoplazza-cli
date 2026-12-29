@@ -47,26 +47,41 @@ func CachedSpecPath() (string, error) {
 	return filepath.Join(dir, "cli_meta.json"), nil
 }
 
-// peekGeneratedAt extracts only generated_at; "" on any error.
-func peekGeneratedAt(data []byte) string {
-	var h struct {
-		GeneratedAt string `json:"generated_at"`
-	}
+type specHeader struct {
+	Version     string `json:"version"`
+	GeneratedAt string `json:"generated_at"`
+}
+
+// peekHeader extracts only version and generated_at; zero on any error.
+func peekHeader(data []byte) specHeader {
+	var h specHeader
 	if err := json.Unmarshal(data, &h); err != nil {
-		return ""
+		return specHeader{}
 	}
-	return h.GeneratedAt
+	return h
 }
 
 var (
 	embeddedRevOnce sync.Once
-	embeddedRev     string
+	embeddedHeader  specHeader
 )
 
+func embedded() specHeader {
+	embeddedRevOnce.Do(func() { embeddedHeader = peekHeader(Embedded) })
+	return embeddedHeader
+}
+
 // EmbeddedRevision returns the embedded spec's generated_at, memoized.
-func EmbeddedRevision() string {
-	embeddedRevOnce.Do(func() { embeddedRev = peekGeneratedAt(Embedded) })
-	return embeddedRev
+func EmbeddedRevision() string { return embedded().GeneratedAt }
+
+// EmbeddedVersion returns the embedded spec's API version, memoized.
+func EmbeddedVersion() string { return embedded().Version }
+
+// SameAPIVersion reports whether a spec of version v may replace the embedded
+// spec; any version may when the embedded spec is unreadable.
+func SameAPIVersion(v string) bool {
+	ev := EmbeddedVersion()
+	return ev == "" || v == ev
 }
 
 // ParseSpec unmarshals and validates a downloaded spec. It is the single
@@ -104,8 +119,8 @@ func NewestLocalRevision() string {
 	return EmbeddedRevision()
 }
 
-// loadCachedSpec returns the downloaded spec when it is valid and strictly
-// newer than the embedded one; nil otherwise. The file is never deleted on
+// loadCachedSpec returns the downloaded spec when it is valid, of the embedded
+// API version and strictly newer than the embedded one; nil otherwise. The file is never deleted on
 // failure — a later refresh overwrites it.
 func loadCachedSpec() *Spec {
 	path, err := CachedSpecPath()
@@ -116,7 +131,7 @@ func loadCachedSpec() *Spec {
 	if err != nil {
 		return nil
 	}
-	if peekGeneratedAt(data) <= EmbeddedRevision() {
+	if h := peekHeader(data); h.GeneratedAt <= EmbeddedRevision() || !SameAPIVersion(h.Version) {
 		return nil
 	}
 	spec, err := ParseSpec(data)

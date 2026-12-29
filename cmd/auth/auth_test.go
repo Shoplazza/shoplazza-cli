@@ -340,3 +340,134 @@ func TestLoginThenGate_StoreTokenReady(t *testing.T) {
 		t.Fatal("gate returned an empty store token")
 	}
 }
+
+// newGrantStub serves the web login and records the scopes each one requests:
+// like the real server, an authorization replaces the grant.
+func newGrantStub(t *testing.T, grant *[]string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/saiga/cli/auth/sessions":
+			var req struct{ Scopes []string }
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode session request: %v", err)
+			}
+			*grant = req.Scopes
+			json.NewEncoder(w).Encode(map[string]any{"session_id": "sess1", "authorize_url": "https://example.com/authorize"})
+		case "/api/saiga/cli/auth/sessions/sess1/token":
+			json.NewEncoder(w).Encode(map[string]any{"status": "ok", "uat": "uat_web", "account": "alice@example.com"})
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+		}
+	}))
+}
+
+// TestLogin_MergeScopesWithoutStore_KeepsGrant: repeated top-ups without
+// --store-domain keep the whole grant and reach only the profile in use.
+func TestLogin_MergeScopesWithoutStore_KeepsGrant(t *testing.T) {
+	var grant []string
+	srv := newGrantStub(t, &grant)
+	defer srv.Close()
+
+	cases := []struct {
+		name, envProfile   string
+		wantMain, wantSide string
+	}{
+		{"current profile", "", "read_product read_order read_shop", "read_product"},
+		{"profile from the environment", "side", "read_product", "read_product read_order read_shop"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, out := tempAuthFactory(t, srv.URL)
+			t.Setenv("SHOPLAZZA_CLI_PROFILE", c.envProfile)
+			f.Config = core.CliConfig{
+				Accounts: []core.AccountConfig{{Name: "alice@example.com", GrantedScopes: []string{"read_product", "write_product"}}},
+				Profiles: []core.ProfileConfig{ // "side" shares its store with "main"
+					{Name: "main", Account: "alice@example.com", StoreDomain: "a.myshoplazza.com", Scopes: []string{"read_product"}},
+					{Name: "side", Account: "alice@example.com", StoreDomain: "a.myshoplazza.com", Scopes: []string{"read_product"}},
+					{Name: "full", Account: "alice@example.com", StoreDomain: "b.myshoplazza.com"},
+				},
+				CurrentProfile: "main", PreviousProfile: "full",
+			}
+			if err := core.SaveConfig(f.ConfigPath, f.Config); err != nil {
+				t.Fatalf("save config: %v", err)
+			}
+			for _, scope := range []string{"read_order", "read_shop"} {
+				if err := execAuth(t, f, out, "login", "--scope", scope, "--merge-scopes"); err != nil {
+					t.Fatalf("login --scope %s: %v", scope, err)
+				}
+				cfg, err := core.LoadConfig(f.ConfigPath)
+				if err != nil {
+					t.Fatalf("load config: %v", err)
+				}
+				f.Config = cfg
+			}
+
+			const want = "read_shop read_order read_product write_product"
+			if got := strings.Join(grant, " "); got != want {
+				t.Errorf("server grant = %q, want %q", got, want)
+			}
+			if got := strings.Join(f.Config.Account().GrantedScopes, " "); got != want {
+				t.Errorf("saved grant = %q, want %q", got, want)
+			}
+			for name, want := range map[string]string{"main": c.wantMain, "side": c.wantSide, "full": ""} {
+				if got := strings.Join(f.Config.FindProfile(name).Scopes, " "); got != want {
+					t.Errorf("profile %s scopes = %q, want %q", name, got, want)
+				}
+			}
+			if f.Config.CurrentProfile != "main" || f.Config.PreviousProfile != "full" {
+				t.Errorf("current/previous = %q/%q, want main/full", f.Config.CurrentProfile, f.Config.PreviousProfile)
+			}
+		})
+	}
+}
+
+// TestLogin_MergeScopes_UnrecordedGrant: when the account's grant is not on
+// record, the saved store tokens supply it, and a gap is reported.
+func TestLogin_MergeScopes_UnrecordedGrant(t *testing.T) {
+	var grant []string
+	srv := newGrantStub(t, &grant)
+	defer srv.Close()
+
+	cases := []struct {
+		name          string
+		profileScopes []string
+		tokenScopes   []string
+		want          string
+		wantWarning   bool
+	}{
+		{"unlimited profile", nil, []string{"read_product", "write_product"}, "read_order read_product write_product", false},
+		{"limited profile", []string{"read_product"}, []string{"read_product"}, "read_order read_product", true},
+		{"no store token", nil, nil, "read_order", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f, out := tempAuthFactory(t, srv.URL)
+			var errOut bytes.Buffer
+			f.IOStreams.ErrOut = &errOut
+			f.Config = core.CliConfig{
+				Accounts:       []core.AccountConfig{{Name: "alice@example.com"}},
+				Profiles:       []core.ProfileConfig{{Name: "main", Account: "alice@example.com", StoreDomain: "a.myshoplazza.com", Scopes: c.profileScopes}},
+				CurrentProfile: "main",
+			}
+			if err := core.SaveConfig(f.ConfigPath, f.Config); err != nil {
+				t.Fatalf("save config: %v", err)
+			}
+			if c.tokenScopes != nil {
+				if err := internalauth.SaveProfileMeta(internalauth.AuthDir(f.ConfigPath), "main", internalauth.ProfileMeta{GrantedScopes: c.tokenScopes}); err != nil {
+					t.Fatalf("save profile meta: %v", err)
+				}
+			}
+			if err := execAuth(t, f, out, "login", "--scope", "read_order", "--merge-scopes"); err != nil {
+				t.Fatalf("login: %v", err)
+			}
+			if got := strings.Join(grant, " "); got != c.want {
+				t.Errorf("server grant = %q, want %q", got, c.want)
+			}
+			if got := strings.Contains(errOut.String(), "not fully on record"); got != c.wantWarning {
+				t.Errorf("warned = %v, want %v:\n%s", got, c.wantWarning, errOut.String())
+			}
+		})
+	}
+}

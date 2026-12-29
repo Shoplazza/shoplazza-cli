@@ -23,7 +23,7 @@ func waitUploadTask(ctx context.Context, c *client.Client, taskID string) (map[s
 	waitStart := time.Now()
 	consecutive := 0
 	fetch := func(ctx context.Context) (asynctask.Status, error) {
-		resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/task/" + taskID})
+		resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/task/" + taskID})
 		if err != nil {
 			if ctx.Err() != nil || !transientPollError(err) {
 				return asynctask.Status{}, err
@@ -51,6 +51,10 @@ func waitUploadTask(ctx context.Context, c *client.Client, taskID string) (map[s
 		}
 		if errors.Is(err, context.Canceled) {
 			return st.Payload, theme.ErrTaskInterrupted(taskID)
+		}
+		var he *client.HTTPError
+		if errors.As(err, &he) {
+			err = output.ErrAPI(he.StatusCode, he.Body, he.RequestID).WithEndpoint(he.Method, he.Path)
 		}
 		return st.Payload, err
 	}
@@ -85,11 +89,12 @@ func classifyHTTPErr(err error, themeID string) error {
 	if !errors.As(err, &he) {
 		return err
 	}
-	if ae := output.ErrAPI(he.StatusCode, he.Body, he.RequestID); ae.Detail.Subtype == output.SubtypeInvalidToken {
+	// The auth-class answers: a 400 "Unauthorized" and a 403.
+	if ae := output.ErrAPI(he.StatusCode, he.Body, he.RequestID); ae.Detail.Type == output.TypeAuth {
 		return ae.WithEndpoint(he.Method, he.Path)
 	}
 	switch he.StatusCode {
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return theme.ErrAuthExpired(err).WithRequestID(he.RequestID)
 	case http.StatusNotFound:
 		return theme.ErrValidation("theme not found: %s (run `shoplazza themes list` to see available IDs)", themeID).WithRequestID(he.RequestID)

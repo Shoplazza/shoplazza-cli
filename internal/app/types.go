@@ -43,6 +43,8 @@ type App struct {
 	RedirectURL string `json:"redirect_url,omitempty"`
 	Embed       *bool  `json:"embed,omitempty"`
 	Status      string `json:"status,omitempty"`
+	// AppType is "standard" or "extension_only"; empty when the server predates it.
+	AppType string `json:"app_type,omitempty"`
 }
 type AppConfig struct {
 	ClientID     string   `json:"client_id"`
@@ -54,11 +56,34 @@ type AppConfig struct {
 	RedirectURL  string   `json:"redirect_url"`
 	Embed        *bool    `json:"embed"`
 	Status       string   `json:"status"` // draft|submitted|in-review|rejected|published|unpublished
+	AppType      string   `json:"app_type,omitempty"`
 }
+
+// App types. An extension-only app has no server, app URL or OAuth flow.
+const (
+	AppTypeStandard      = "standard"
+	AppTypeExtensionOnly = "extension_only"
+)
+
+const (
+	templateApp              = "app"
+	templateAppExtensionOnly = "app_extension_only"
+)
+
+// IsExtensionOnly reports whether appType is extension-only; "" and unknown values are standard.
+func IsExtensionOnly(appType string) bool { return appType == AppTypeExtensionOnly }
+
+func TemplateKey(appType string) string {
+	if IsExtensionOnly(appType) {
+		return templateAppExtensionOnly
+	}
+	return templateApp
+}
+
 type Extension struct {
 	ExtensionID      string `json:"extension_id"`
 	ExtensionName    string `json:"extension_name"`
-	ExtensionType    string `json:"extension_type"` // theme|checkout|function
+	ExtensionType    string `json:"extension_type"` // theme|checkout|function|checkout_post_purchase
 	ExtensionVersion string `json:"extension_version"`
 	// ExtensionVersionID is flexStr: the Dashboard's extension_versions /
 	// version/generate responses return it as a JSON NUMBER, while functions/
@@ -66,6 +91,9 @@ type Extension struct {
 	// quoted string for the deploy body (the shape that /deploy accepts).
 	ExtensionVersionID flexStr `json:"extension_version_id"`
 	ResourceURL        string  `json:"resource_url"`
+	// ServerResourceURL is a checkout_post_purchase extension's server bundle,
+	// recorded with the app version; omitted for other types.
+	ServerResourceURL string `json:"server_resource_url,omitempty"`
 	// Exts is the version description sent to the version-task body as `exts`
 	// (v1 field name). json:"-" — the version-task/PUT bodies are hand-built maps,
 	// so this is a pure internal carrier and never marshals into any request body.

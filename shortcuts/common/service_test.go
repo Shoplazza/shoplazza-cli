@@ -13,8 +13,8 @@ import (
 )
 
 func TestAPIPrefix_Constant(t *testing.T) {
-	if common.APIPrefix != "/openapi/2026-01" {
-		t.Errorf("APIPrefix = %q, want /openapi/2026-01", common.APIPrefix)
+	if common.APIPrefix != "/openapi/2027-01" {
+		t.Errorf("APIPrefix = %q, want /openapi/2027-01", common.APIPrefix)
 	}
 }
 

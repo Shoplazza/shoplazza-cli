@@ -20,7 +20,7 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "deploy",
 		Short: "Build and deploy extensions",
-		Long:  "Build the project's extensions and deploy them to the app on your current store.",
+		Long:  "Build the project's extensions and deploy them to the app from your current store (pick another store with --profile).",
 		Example: `  # Build and deploy from the project root
   shoplazza app deploy
 
@@ -41,14 +41,19 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			// Human-only confirmation: deploy publishes a new version of the app to
-			// the current store. Non-interactive callers proceed unchanged.
+			targetStore, err := appTargetStore(f, cmd)
+			if err != nil {
+				return err
+			}
+			// Human-only confirmation: deploy publishes a new version of the app
+			// from the target store (--profile or the current profile).
+			// Non-interactive callers proceed unchanged.
 			if err := cmdutil.ConfirmDestructive(f,
-				"Deploy a new version of this app to the current store? It publishes to the live app."); err != nil {
+				"Deploy a new version of this app from "+targetStore+"? It publishes to the live app."); err != nil {
 				return err
 			}
 
-			d, err := dashboardClient(ctx, f)
+			d, err := dashboardClient(ctx, f, cmd)
 			if err != nil {
 				return err
 			}
@@ -58,10 +63,6 @@ func newCmdDeploy(f *cmdutil.Factory) *cobra.Command {
 				return ex
 			}
 
-			targetStore, err := resolveTargetStore(f.Config.CurrentStoreDomain())
-			if err != nil {
-				return err
-			}
 			store, err := storeClient(ctx, f, targetStore)
 			if err != nil {
 				return err

@@ -18,7 +18,7 @@ func TestDev_Flags(t *testing.T) {
 	cmd := newCmdDev(&cmdutil.Factory{})
 	// --client-id / --partner were removed: dev now reads both from the active
 	// config (partner is stored alongside client_id). --store-domain was removed
-	// too: dev always targets the current store.
+	// too: dev targets the store of --profile or the current profile.
 	for _, name := range []string{"path", "debug", "write-urls"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Errorf("missing flag --%s", name)

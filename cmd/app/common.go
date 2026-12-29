@@ -20,7 +20,7 @@ import (
 )
 
 // warnWriter picks the factory's stderr handle, falling back to os.Stderr —
-// helpers like dashboardClient have no *cobra.Command in scope.
+// helpers like dashboardClient may run without a *cobra.Command.
 func warnWriter(f *cmdutil.Factory) io.Writer {
 	if f.IOStreams.ErrOut != nil {
 		return f.IOStreams.ErrOut
@@ -58,7 +58,11 @@ func requireLogin(ctx context.Context, f *cmdutil.Factory) error {
 
 // dashboardClient builds the Partner Dashboard client (partner token bearer).
 // f.AuthClient already points at the partner/Dashboard host.
-func dashboardClient(ctx context.Context, f *cmdutil.Factory) (*app.Dashboard, error) {
+func dashboardClient(ctx context.Context, f *cmdutil.Factory, cmd *cobra.Command) (*app.Dashboard, error) {
+	domain, err := appStoreDomain(f, cmd)
+	if err != nil {
+		return nil, err
+	}
 	mgr := internalauth.NewManager(f.Config, f.ConfigPath, f.AuthClient)
 	tok, err := mgr.PartnerToken()
 	if err != nil {
@@ -80,7 +84,7 @@ func dashboardClient(ctx context.Context, f *cmdutil.Factory) (*app.Dashboard, e
 	// Access-Token carries the current STORE token, forwarded verbatim to
 	// downstream store-openapi calls (e.g. generate's theme-version lookup).
 	// Best-effort: partner-level commands with no current store just omit it.
-	if domain := f.Config.CurrentStoreDomain(); domain != "" {
+	if domain != "" {
 		if stok, sErr := storeTokenForDomain(ctx, f, mgr, domain); sErr == nil && stok != "" {
 			c.SetBearerToken(stok)
 		} else if sErr != nil {
@@ -97,7 +101,7 @@ func dashboardClient(ctx context.Context, f *cmdutil.Factory) (*app.Dashboard, e
 // ad-hoc path — a legacy-only current store with no matching profile yet).
 func storeTokenForDomain(ctx context.Context, f *cmdutil.Factory, mgr *internalauth.Manager, domain string) (string, error) {
 	if p := f.Config.FindProfileByStore(domain); p != nil {
-		return mgr.AccessTokenReadyForProfile(ctx, f.ConfigPath, *p)
+		return cmdutil.ProfileToken(ctx, f, mgr, *p)
 	}
 	return mgr.ExchangeEphemeral(ctx, domain)
 }
@@ -152,17 +156,53 @@ func openProject(path string) (*project.Project, error) {
 	return project.Open(project.Resolve(cwd, path))
 }
 
-// resolveTargetStore resolves the target store for deploy/dev: the current
-// store (the current profile's storeDomain, via CurrentStoreDomain()), which
-// empty is a validation error. deploy/dev no longer take a --store-domain
-// override — they always target the current store.
+// appStoreDomain is the store an app command works on: the store of the
+// profile picked by --profile, then SHOPLAZZA_CLI_PROFILE, then the current
+// profile (cmdutil.ResolveProfile, the same order theme commands use). An
+// unknown --profile / SHOPLAZZA_CLI_PROFILE is an error rather than silently
+// falling back to the current store. With none of the three set it returns "":
+// partner-level commands (list, init) need no store. cmd may be nil.
+//
+// The pick is for this invocation only: it is never written back as the
+// current profile.
+func appStoreDomain(f *cmdutil.Factory, cmd *cobra.Command) (string, error) {
+	flagSet := false
+	if cmd != nil {
+		v, _ := cmd.Flags().GetString("profile")
+		flagSet = v != ""
+	}
+	if !flagSet && os.Getenv(profileEnv) == "" && f.Config.CurrentProfile == "" {
+		return "", nil
+	}
+	p, err := cmdutil.ResolveProfile(f, cmd)
+	if err != nil {
+		return "", err
+	}
+	return p.StoreDomain, nil
+}
+
+// profileEnv picks the profile for one invocation, like --profile.
+const profileEnv = "SHOPLAZZA_CLI_PROFILE"
+
+// resolveTargetStore resolves the target store for deploy/dev: the store of
+// the profile picked by appStoreDomain (--profile, SHOPLAZZA_CLI_PROFILE or
+// the current profile). Empty is a validation error.
 func resolveTargetStore(current string) (string, error) {
 	if current != "" {
 		return current, nil
 	}
 	return "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 		"no target store",
-		"run 'shoplazza auth store use --store-domain <domain>' to set the current store")
+		"run 'shoplazza auth store use --store-domain <domain>' to set the current store, or pass --profile")
+}
+
+// appTargetStore is the store deploy/dev/dev clean act on (see appStoreDomain).
+func appTargetStore(f *cmdutil.Factory, cmd *cobra.Command) (string, error) {
+	domain, err := appStoreDomain(f, cmd)
+	if err != nil {
+		return "", err
+	}
+	return resolveTargetStore(domain)
 }
 
 // apiError maps a Dashboard/client error to the right envelope: a non-2xx HTTP
@@ -219,6 +259,8 @@ type appRef struct {
 	PartnerID string
 	Scopes    []string
 	Name      string
+	// AppType is empty (a standard app) when the server reports none.
+	AppType string
 	// Dashboard is zero in create mode.
 	Dashboard project.Dashboard
 }
@@ -243,7 +285,9 @@ func dashboardSet(ref appRef) map[string]any {
 //   - link: the partner is derived FROM the client_id via /info (keyed on
 //     client_id alone) — no --partner needed, correct even for accounts with
 //     multiple partners. Scopes/name still come from GetAppConfig.
-func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, create bool, name, partnerFlag string) (appRef, error) {
+//
+// appType applies to create mode only.
+func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, create bool, name, partnerFlag, appType string) (appRef, error) {
 	if !create && clientID == "" {
 		return appRef{}, output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			"specify --client-id <id> to link an existing app, or --create to make a new one",
@@ -274,12 +318,12 @@ func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, creat
 				}
 			}
 		}
-		created, err := d.CreateApp(ctx, pid, name)
+		created, err := d.CreateApp(ctx, pid, name, appType)
 		if err != nil {
 			return appRef{}, apiError(err)
 		}
 		return appRef{ClientID: created.ClientID, PartnerID: pid, Scopes: created.Scopes, Name: created.Name,
-			Dashboard: project.Dashboard{Name: created.Name}}, nil
+			AppType: created.AppType, Dashboard: project.Dashboard{Name: created.Name}}, nil
 	}
 	// Link existing: derive the owning partner from the client_id.
 	info, err := d.GetCompleteInfo(ctx, clientID)
@@ -294,7 +338,7 @@ func resolveAppRef(ctx context.Context, d *app.Dashboard, clientID string, creat
 	if err != nil {
 		return appRef{}, apiError(err)
 	}
-	return appRef{ClientID: cfg.ClientID, PartnerID: pid, Scopes: cfg.Scopes, Name: cfg.Name,
+	return appRef{ClientID: cfg.ClientID, PartnerID: pid, Scopes: cfg.Scopes, Name: cfg.Name, AppType: cfg.AppType,
 		Dashboard: project.Dashboard{Name: cfg.Name, AppURL: cfg.AppURL, RedirectURL: cfg.RedirectURL, Embed: cfg.Embed}}, nil
 }
 

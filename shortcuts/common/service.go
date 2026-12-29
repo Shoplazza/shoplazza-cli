@@ -8,9 +8,8 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/client"
 )
 
-// APIPrefix is the single declaration of the Shoplazza Open Platform API
-// version used by every shortcut service. Bumping the version is a one-line edit.
-const APIPrefix = "/openapi/2026-01"
+// APIPrefix is the Shoplazza Open Platform API version used by every shortcut service.
+const APIPrefix = client.APIPrefix
 
 // PlannedRequest is the resolved shape of an HTTP request — everything needed
 // to either send it or summarise it for --dry-run. Both paths read from the

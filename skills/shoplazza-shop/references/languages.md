@@ -7,7 +7,7 @@ publish.
 ## Flow
 
 ```bash
-# 0. Find the exact IETF code (e.g. ja-JP) — unsupported codes are SILENTLY DROPPED by add
+# 0. Find the exact code (e.g. ja-JP, case-sensitive) — add SILENTLY DROPS codes it does not know
 shop languages supported --jq '.data.languages'
 
 # 1. Add (newly added languages are DISABLED by default)
@@ -44,12 +44,17 @@ shop languages delete  --language-code ja-JP   # --dry-run first
 
 ## Gotchas
 
-- `add` **silently drops unsupported codes** — verify against `languages supported`
-  first, then confirm with `languages list` after adding.
+- `add` **silently drops codes that are unsupported or already added**, and fails only when none is
+  left — verify against `languages supported` first, then confirm with `languages list` after adding.
 - Newly added languages are **disabled by default** — without `enable`, nothing shows on
   the storefront.
 - `publish` is a **full replacement**: send the complete target `market_ids` list every
   time; `"market_ids": []` removes ALL market relations for that language.
+- `publish` **ignores, without an error, a market whose `language_manageable` is `false`** (`languages
+  markets`). A new market is like that until it has its own sub-path: ask the user, then
+  `shop markets update-domain` with `"domain_type":"sub_path"`, and publish again.
+- Disabling a language, or leaving out a market whose default language it is, switches that market to
+  the store's default language.
 - A disabled language can still be published (configured) but takes effect only once
   enabled.
 - `delete` removes only the configuration; the translation corpus is retained.

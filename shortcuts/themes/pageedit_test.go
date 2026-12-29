@@ -25,7 +25,7 @@ func resolveServer(t *testing.T, listCalls *atomic.Int32) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case r.URL.Path == "/openapi/2026-01/themes":
+		case r.URL.Path == "/openapi/2027-01/themes":
 			listCalls.Add(1)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"themes": []any{map[string]any{"id": "t_pub", "name": "Nova", "published": "1"}},
@@ -188,7 +188,7 @@ func TestFetchSections_RealSampleShape(t *testing.T) {
 		t.Fatalf("read sample: %v", err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wantPath := "/openapi/2026-01/themes/edit-sessions/ose_1/files/doc_1/sections"
+		wantPath := "/openapi/2027-01/themes/edit-sessions/ose_1/files/doc_1/sections"
 		if r.URL.Path != wantPath {
 			t.Errorf("path = %s, want %s", r.URL.Path, wantPath)
 		}
