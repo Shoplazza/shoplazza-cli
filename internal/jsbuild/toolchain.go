@@ -13,7 +13,7 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
 
-const lockFile = "npm-shrinkwrap.json"
+const lockFile = "package-lock.json"
 
 // EnsureToolchain returns the environment in which the Node entries find their
 // build tools (Vite and others). The npm package does not depend on the tools:

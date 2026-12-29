@@ -154,7 +154,7 @@ func newToolchainPkg(t *testing.T, lock string) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"package.json": `{"name":"t"}`, "npm-shrinkwrap.json": lock} {
+	for name, body := range map[string]string{"package.json": `{"name":"t"}`, "package-lock.json": lock} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +211,7 @@ func TestEnsureToolchain_InstallsOncePerLock(t *testing.T) {
 		t.Error("npm must not run again for the same lock")
 	}
 
-	if err := os.WriteFile(filepath.Join(root, "scripts", "jsbuild", "npm-shrinkwrap.json"), []byte("lock-2"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "scripts", "jsbuild", "package-lock.json"), []byte("lock-2"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	env, exitErr = EnsureToolchain(context.Background(), root)

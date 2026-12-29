@@ -34,7 +34,7 @@
   "files": [
     "scripts/run.js",
     "scripts/jsbuild/package.json",
-    "scripts/jsbuild/npm-shrinkwrap.json",
+    "scripts/jsbuild/package-lock.json",
     "scripts/jsbuild/index.js",
     "scripts/jsbuild/vite.config.js",
     "scripts/jsbuild/dev/",

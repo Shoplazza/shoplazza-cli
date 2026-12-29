@@ -1,6 +1,6 @@
 'use strict';
 // Installs the packages of a release the way a user does, for the host platform.
-// Runs with the `npm` on PATH, or with the npm-cli.js that $NPM_CLI names.
+// Runs with the `npm` on PATH.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
@@ -22,7 +22,6 @@ function run(cmd, args, opts = {}) {
 }
 
 function npm(args, opts) {
-  if (process.env.NPM_CLI) return run(process.execPath, [process.env.NPM_CLI, ...args], opts);
   return run(WINDOWS ? 'npm.cmd' : 'npm', args, { shell: WINDOWS, ...opts });
 }
 
