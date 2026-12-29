@@ -28,9 +28,9 @@ type npmOps struct {
 	lookPath func() (string, error)
 	latest   func(ctx context.Context, npmPath string) (string, error)
 	install  func(ctx context.Context, npmPath string, out io.Writer) error
-	// running reports the version at this executable's path after an install; ""
-	// when npm does not manage that path.
-	running func(ctx context.Context) (string, error)
+	// running reports the version of the program at exe; "" when npm does not
+	// manage that path.
+	running func(ctx context.Context, exe string) (string, error)
 }
 
 func realNpmOps() npmOps {
@@ -49,9 +49,8 @@ func realNpmOps() npmOps {
 			c.Stderr = out
 			return c.Run()
 		},
-		running: func(ctx context.Context) (string, error) {
-			exe, err := os.Executable()
-			if err != nil || !managedByNpm(exe) {
+		running: func(ctx context.Context, exe string) (string, error) {
+			if !managedByNpm(exe) {
 				return "", nil
 			}
 			out, err := exec.CommandContext(ctx, exe, "--version").Output()
@@ -249,8 +248,12 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 		return output.PrintBody(out, body, format, "")
 	}
 
+	// Resolved before the install: npm moves the running program away, and on
+	// Linux os.Executable follows it.
+	exe, exeErr := os.Executable()
+
 	// A non-npm binary would be shadowed by the separate npm-managed copy on PATH.
-	if exe, exeErr := os.Executable(); exeErr == nil && !managedByNpm(exe) {
+	if exeErr == nil && !managedByNpm(exe) {
 		fmt.Fprintf(errW,
 			"warning: this binary doesn't look like an npm install (%s).\n"+
 				"  'npm install -g %s@latest' will install a separate npm-managed copy.\n",
@@ -280,7 +283,7 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 		}
 	}
 	// npm exits 0 even when it left the program out or installed it elsewhere.
-	if v, runErr := ops.running(ctx); runErr != nil || (v != "" && newVersion != "" && v != newVersion) {
+	if v, runErr := ops.running(ctx, exe); runErr != nil || (v != "" && newVersion != "" && v != newVersion) {
 		step.Fail()
 		msg := fmt.Sprintf("npm installed %s, but this command is still %s", newVersion, v)
 		if runErr != nil {

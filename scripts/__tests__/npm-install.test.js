@@ -14,7 +14,7 @@ const WINDOWS = process.platform === 'win32';
 const HOST = `${process.platform}-${process.arch}`;
 const VERSION = require('../../package.json').version;
 
-let tmp, env, installLog, runJs;
+let tmp, env, prefix, installLog, runJs;
 
 function run(cmd, args, opts = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', env, ...opts });
@@ -38,6 +38,21 @@ function pack(dir) {
   return path.join(tmp, `${name}-${version}.tgz`);
 }
 
+/** Builds and packs a release for the host platform; returns the tarball of the main package. */
+function release(version) {
+  const bin = path.join(tmp, WINDOWS ? 'shoplazza.exe' : 'shoplazza');
+  const ldflags = `-X github.com/Shoplazza/shoplazza-cli/v2/internal/build.Version=${version}`;
+  must(run('go', ['build', '-ldflags', ldflags, '-o', bin, '.'], { cwd: ROOT }), 'go build');
+
+  const { platforms, main } = stage({ version, binaries: { [HOST]: bin }, out: path.join(tmp, 'stage') });
+  // The platform package is not in the registry yet: point the main one at the tarball.
+  const manifest = path.join(main, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  pkg.optionalDependencies[`shoplazza-cli-${HOST}`] = `file:${pack(platforms[HOST])}`;
+  fs.writeFileSync(manifest, JSON.stringify(pkg));
+  return pack(main);
+}
+
 before(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'shoplazza-npm-')));
   const home = path.join(tmp, 'home');
@@ -49,20 +64,9 @@ before(() => {
   };
   delete env.SHOPLAZZA_CLI_PKG_ROOT;
 
-  const bin = path.join(tmp, WINDOWS ? 'shoplazza.exe' : 'shoplazza');
-  const ldflags = `-X github.com/Shoplazza/shoplazza-cli/v2/internal/build.Version=${VERSION}`;
-  must(run('go', ['build', '-ldflags', ldflags, '-o', bin, '.'], { cwd: ROOT }), 'go build');
-
-  const { platforms, main } = stage({ version: VERSION, binaries: { [HOST]: bin }, out: path.join(tmp, 'stage') });
-  // The platform package is not in the registry yet: point the main one at the tarball.
-  const manifest = path.join(main, 'package.json');
-  const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  pkg.optionalDependencies[`shoplazza-cli-${HOST}`] = `file:${pack(platforms[HOST])}`;
-  fs.writeFileSync(manifest, JSON.stringify(pkg));
-
-  const prefix = path.join(tmp, 'prefix');
+  prefix = path.join(tmp, 'prefix');
   fs.mkdirSync(prefix);
-  installLog = must(npm(['install', '-g', '--prefix', prefix, pack(main)]), 'npm install -g').all;
+  installLog = must(npm(['install', '-g', '--prefix', prefix, release(VERSION)]), 'npm install -g').all;
   runJs = path.join(prefix, WINDOWS ? '' : 'lib', 'node_modules', 'shoplazza-cli', 'scripts', 'run.js');
 });
 
@@ -88,13 +92,39 @@ test('a non-zero exit code reaches the caller', () => {
 test('the first extension build installs the build tools, the second reuses them', () => {
   const project = path.join(tmp, 'project');
   fs.cpSync(path.join(ROOT, 'scripts', 'jsbuild', '__tests__', 'fixtures', 'basic'), project, { recursive: true });
-  const build = () => must(cli(['checkout-extension', 'build', '--name', 'demo', '--format', 'json'], { cwd: project }), 'build');
+  const opts = { cwd: project, env: { ...env, npm_config_omit: 'optional' } };
+  const build = () => must(cli(['checkout-extension', 'build', '--name', 'demo', '--format', 'json'], opts), 'build');
   const first = build();
   assert.equal(JSON.parse(first.stdout).ok, true);
   assert.match(first.stderr, /Installing the build tools/);
   const second = build();
   assert.doesNotMatch(second.stderr, /Installing the build tools/);
   assert.deepEqual(JSON.parse(second.stdout).artifacts, JSON.parse(first.stdout).artifacts);
+});
+
+test('shoplazza update replaces the running program', () => {
+  const next = '99.0.0';
+  const tarball = release(next);
+  // An npm whose registry has `next` as the latest version.
+  const shims = path.join(tmp, 'shims');
+  fs.mkdirSync(shims);
+  fs.writeFileSync(path.join(shims, 'npm.js'), `
+    if (process.argv[2] === 'view') { console.log('${next}'); process.exit(0); }
+    process.env.PATH = process.env.REAL_PATH;
+    const args = process.argv.slice(2).map((a) => (a === 'shoplazza-cli@latest' ? ${JSON.stringify(tarball)} : a));
+    const r = require('node:child_process').spawnSync('npm', [...args, '--prefix', ${JSON.stringify(prefix)}],
+      { stdio: 'inherit', shell: ${WINDOWS} });
+    process.exit(r.status ?? 1);`);
+  fs.writeFileSync(path.join(shims, 'npm'), '#!/bin/sh\nexec node "$(dirname "$0")/npm.js" "$@"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(shims, 'npm.cmd'), '@node "%~dp0npm.js" %*\r\n');
+  const PATH = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
+  const updateEnv = {
+    ...env, [PATH]: shims + path.delimiter + env[PATH], REAL_PATH: env[PATH], SHOPLAZZA_CLI_SKIP_SKILLS: '1',
+  };
+
+  const r = must(cli(['update', '--format', 'json'], { env: updateEnv }), 'shoplazza update');
+  assert.equal(JSON.parse(r.stdout).updated, true);
+  assert.match(must(cli(['--version']), 'shoplazza --version').stdout, /shoplazza version 99\.0\.0/);
 });
 
 test('a missing platform package is explained', () => {

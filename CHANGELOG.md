@@ -8,7 +8,7 @@
 
 ### Changed
 - The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, which needs access to the npm registry once.
-- `shoplazza update` refreshes the installed Agent Skills itself. `npm install -g shoplazza-cli` no longer does; run `shoplazza update` after it.
+- `shoplazza update` refreshes the installed Agent Skills itself. `npm install -g shoplazza-cli` no longer does, nor does `shoplazza update` run from 2.4.3 or earlier; run `shoplazza update` once after either.
 
 ### Removed
 - The environment variables `SHOPLAZZA_CLI_RELEASE_URL` and `SHOPLAZZA_CLI_SKIP_INSTALL`. To install without access to the public registry, use an npm mirror that carries the platform packages.

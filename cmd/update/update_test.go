@@ -96,7 +96,7 @@ func (f *fakeOps) build() npmOps {
 			io.WriteString(out, "changed 1 package\n")
 			return f.installErr
 		},
-		running: func(context.Context) (string, error) {
+		running: func(context.Context, string) (string, error) {
 			if f.running == "" {
 				return f.latestVer, f.runningErr
 			}

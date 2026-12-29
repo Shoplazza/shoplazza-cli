@@ -80,7 +80,7 @@ func installToolchain(ctx context.Context, src, root, dir string) *output.ExitEr
 	}
 
 	fmt.Fprintln(os.Stderr, "Installing the build tools for checkout extensions (first build only) ...")
-	cmd := exec.CommandContext(ctx, npmPath, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+	cmd := exec.CommandContext(ctx, npmPath, "ci", "--ignore-scripts", "--include=optional", "--no-audit", "--no-fund")
 	cmd.Dir = tmp
 	cmd.Stdout = os.Stderr // keep stdout clean for the build's JSON protocol
 	cmd.Stderr = os.Stderr
