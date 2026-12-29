@@ -73,8 +73,8 @@ reconnecting starts from 0. An item must stay stocked at one location at least.
 | `locations count` | `GET /locations/count` | |
 | `locations get` | `GET /locations/{location_id}` | |
 | `locations get-default` | `GET /locations/default` | the location `+stock` uses when `--location-id` is omitted |
-| `locations set-default` | `POST /locations/default` | `--location-id` (a **query param**) |
-| `locations deactivate` | `POST /locations/deactivate` | query params `location_id`, `target_location_id` (where remaining inventory goes) |
+| `locations set-default` | `POST /locations/default` | `location_id` in `--data`, as a number |
+| `locations deactivate` | `POST /locations/deactivate` | `location_id`, `target_location_id` (where remaining inventory goes) in `--data`, as numbers |
 | `locations edit-priority` | `POST /locations/priority` | see `schema products.locations.edit-priority` |
 | `locations inventory-levels` | `GET /locations/{location_id}/inventory_levels` | all levels at one location |
 

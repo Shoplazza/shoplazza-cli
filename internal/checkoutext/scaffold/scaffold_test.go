@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
@@ -124,5 +125,25 @@ func TestExtension_AddsIntoExistingProject(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "extensions", "second", "src", "index.js")); err != nil {
 		t.Errorf("second extension not scaffolded: %v", err)
+	}
+}
+
+// TestExtension_ScriptUsesPlainScriptTag: the checkout page only runs a plain
+// <script> in an extension's HTML; a <ljs-script> is mounted as inert markup.
+func TestExtension_ScriptUsesPlainScriptTag(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "my-proj")
+	if err := Project(dest, "my-proj", "my-ext"); err != nil {
+		t.Fatalf("Project: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dest, "extensions", "my-ext", "src", "script.html"))
+	if err != nil {
+		t.Fatalf("src/script.html missing: %v", err)
+	}
+	s := string(raw)
+	if strings.Contains(s, "ljs-script") {
+		t.Errorf("script.html must not use <ljs-script>, got:\n%s", s)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(s), "<script>") {
+		t.Errorf("script.html must start with a plain <script> tag, got:\n%s", s)
 	}
 }

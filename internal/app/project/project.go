@@ -212,6 +212,11 @@ func scopesFromArray(path string) (string, bool) {
 // in it. A missing file starts from empty. A map value merges one level deep
 // into an existing table; anything else replaces the key.
 func (p *Project) UpdateConfig(tomlName string, set map[string]any) error {
+	return p.UpdateConfigDropping(tomlName, set, nil)
+}
+
+// UpdateConfigDropping is UpdateConfig that also deletes dropDashboard keys from [dashboard].
+func (p *Project) UpdateConfigDropping(tomlName string, set map[string]any, dropDashboard []string) error {
 	if err := validateConfigName(tomlName); err != nil {
 		return err
 	}
@@ -230,6 +235,14 @@ func (p *Project) UpdateConfig(tomlName string, set map[string]any) error {
 			continue
 		}
 		raw[k] = v
+	}
+	if dash, ok := raw[DashboardKey].(map[string]any); ok && len(dropDashboard) > 0 {
+		for _, k := range dropDashboard {
+			delete(dash, k)
+		}
+		if len(dash) == 0 {
+			delete(raw, DashboardKey)
+		}
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(raw); err != nil {

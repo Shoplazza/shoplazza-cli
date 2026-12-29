@@ -17,12 +17,13 @@ shop markets preview --data '{"countries":["JP"],"except_market_id":"<id>"}'  # 
 
 - `create`: `name` (≤50 chars, unique) + `countries` (ISO 3166-1 alpha-2, UPPER case)
   required.
-- **`confirm` is destructive**: with `confirm:false` (default), claiming an occupied
-  country is rejected and the response lists the markets that would be deleted; resubmit
-  with `confirm:true` and those markets are **auto-deleted**. Never set `confirm:true`
+- **`confirm` is destructive**: with `confirm:false` (default), claiming a country of another market is
+  rejected (406), and the message names those markets and which of them would be deleted. With
+  `confirm:true` the countries move here, and a market left with none is **deleted**. Never set `confirm:true`
   silently — run `markets preview` / the rejected first call, restate what gets deleted,
   and get explicit consent.
 - `update` `countries` is a full replacement, not incremental.
+- The primary market's country cannot be claimed, not even with `confirm:true`.
 
 ## Primary market country (主市场国家)
 
@@ -31,7 +32,8 @@ shop markets list-primary-country                                    # → .data
 shop markets update-primary-country --data '{"country_code":"FR"}'   # FR must be in that list
 ```
 
-- `markets update` can't edit the primary market — switching its country is this pair.
+- `markets update` can't edit the primary market — switching its country is this pair. Besides the
+  country, only its tax setting and default language can change.
 - Candidates are the countries that use the **primary market's currency**; each item carries
   the market it belongs to now (`market_id` / `market_name` / `market_status`, all omitted
   when it's in no market) and `is_primary`. Only the country changes, never the currency.
@@ -75,13 +77,12 @@ shop markets update-default-language --market-id <id> --data '{"language_code":"
 shop markets list-product   --market-id <id> --keyword … --is-excluded false --page-size 10
 shop markets add-product    --market-id <id> --data '{"product_ids":["<pid>",…]}'
 shop markets delete-product --market-id <id> --data '{"product_ids":["<pid>",…]}'
-shop markets update-product-price --market-id <id> --data '{"products":[{"id":"<pid>","operation":"…","fixed_price":"19.99"}]}'
+shop markets update-product-price --market-id <id> --data '{"products":[{"id":"<pid>","operation":"update","fixed_price":"19.99"}]}'
 shop markets list-language  --market-id <id>
 ```
 
-`update-product-price` items require `id` + `operation` (its enum is not documented in
-the schema output — check `schema shop.markets.update-product-price` / docs, don't guess);
-`fixed_price` is a string.
+`update-product-price` items require `id` + `operation`: `update` sets `fixed_price` (a string, in the
+market's currency), `delete` removes it.
 
 ## Boundaries
 

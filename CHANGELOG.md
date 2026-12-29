@@ -13,6 +13,56 @@
 ### Removed
 - The environment variables `SHOPLAZZA_CLI_RELEASE_URL` and `SHOPLAZZA_CLI_SKIP_INSTALL`. To install without access to the public registry, use an npm mirror that carries the platform packages.
 
+## 2.4.3 - 2026-12-29
+
+### Added
+- `marketing plays list` / `get` / `create` / `update` / `batch-enable` / `batch-disable` / `batch-delete` manage the store's plays, promotions such as volume discounts.
+- `marketing selling-plans list` / `get-by-products` / `get` / `create` / `update` / `delete` / `list-products` / `update-products` manage selling plans, which let buyers subscribe to products. Plays and selling plans need the same scope as the discount commands, `price_rules`; `auth login --domain marketing` grants it.
+
+### Changed
+- The CLI calls API version 2027-01 instead of 2026-01: the API commands, the shortcuts, `themes` and the theme extension commands. `api rest` still sends the path it is given. Where 2027-01 differs from 2026-01:
+  - Orders: `tags` is an array of strings and `refund_status` is gone (`financial_status` carries it). `orders cancel` and `orders pay` return the full order, the same as `orders get`. Refund records carry `extra_info`. `orders create` and `orders update` take `tax_type`: `custom` uses the taxes you send, `avalara` has the store's Avalara calculate them; their responses can carry `warnings`.
+  - Products and variants no longer have `whole_prices`; use `wholesale_price`.
+  - Renamed response keys: `products inventory get` returns `stock` (was `Stock`), `products procurement create` / `cancel` return `procurement` (was `Procurement`), `products collections count` and `shop metafields-resource count` return `count` (was `Count` / `total_count`), and `shop blogs list` / `shop articles list` return `total` (was `count`).
+  - `shop blogs list` no longer takes `keyword`, `shop articles list` no longer takes `keyword` or `published`, and `products collections list` no longer takes `page` (page with `cursor`).
+  - `products locations deactivate` / `set-default` / `edit-priority` take their location ids in `--data` instead of `--params`, as numbers.
+  - No longer accepted: `discount_application.discount_code` on `orders create`, and `payment_lines` on `orders pay` (use `payment_line`). Now required: `market_ids` on `shop languages publish` (send `[]` to remove the language from every market) and `details` on `orders risks create`.
+  - Billing amounts are strings with at most two decimal places: `price` and `capped_amount` of recurring and usage charges (as one-time charges already were), and the amounts in charge transactions.
+- The CLI uses downloaded API metadata only when it describes the API version the CLI calls. Before, it used the newest download of any version, so the API commands could switch to another API version than the shortcuts. `shoplazza update` reports `meta_updated: false` when the published metadata is for another version.
+
+## 2.4.2 - 2026-12-28
+
+### Added
+- `app init --type extension-only` creates an app made of extensions alone (theme, checkout, post-purchase, function), with no server, App URL or Redirect URL. The wizard asks for the type when it creates an app. For such an app, `app dev` starts no server or tunnel: it pushes the dev extensions, installs the app on the dev store when needed, prints the result and exits. `config link` removes `app_url`, `redirect_url` and `embed` from the config, and `app info` shows the type.
+
+### Changed
+- When the store's 403 names the scopes the access token lacks, `error.required_scopes` lists exactly those, for any endpoint, and the hint gives the `auth login --scope` command that adds them, with `--profile` when the command ran under another profile. The CLI no longer guesses a read_/write_ pair from the request path, so a 403 with no reason has no `missing_scope` subtype; its hint says to log in with `--merge-scopes`, which keeps the scopes already granted.
+
+### Fixed
+- `themes` commands report `missing_scope` when the store names the scope the token lacks. Before, they asked to log in again, which does not add a scope, or reported a usage error when the upload task could not be read.
+- `auth login --merge-scopes` without `--store-domain` keeps every scope granted before. Such a login cleared the saved scope list, so the next one requested only the new scope and lost the rest. When an earlier version left the list empty, the scopes are taken from the saved store tokens, and the login warns if some may be missing. It also adds the new scopes to the profile in use when that profile is limited to a subset; before, it removed the limit of every such profile.
+- `profile add --scope` works right after an `auth login` without `--store-domain`. Before, it said the scope was not granted to the account.
+- A re-login that grants none of a profile's scopes keeps the profile's limit and prints a warning. Before, it removed the limit, so the profile got every scope the account had. When a profile's store token is refused, the hint gives the login that grants the profile's own scopes and keeps the rest of the grant.
+
+## 2.4.1 - 2026-12-25
+
+### Fixed
+- New checkout extensions scaffold `src/script.html` with a plain `<script>` tag instead of `<ljs-script>`. The checkout page mounts a `<ljs-script>` as plain markup, so the code in it never ran. Extensions created earlier need the same change in their own `src/script.html`.
+
+## 2.4.0 - 2026-12-25
+
+### Added
+- `app extension create --type checkout_post_purchase` scaffolds a post-purchase extension: a page shown between payment and the thank-you page. It has two entries: `src/index.js`, the page, and `src/should-redirect.js`, which exports `shouldRedirect` and runs on the server after payment to decide whether to show the page. `app dev` and `app deploy` build both entries and deploy them as one extension. When a store does not support post-purchase pages yet, the error says so.
+- `app dev`, `app deploy` and `app info` stop with a validation error when an app has more than one checkout_post_purchase extension, when a checkout_post_purchase entry is missing or `src/should-redirect.js` does not export `shouldRedirect`.
+- `app dev clean` undoes `app dev` on the store: checkout and checkout_post_purchase dev extensions are taken off (the store also stops redirecting to the post-purchase page), functions are unbound or rebound to the installed release, and theme extensions need nothing. The app stays installed. It prints one result per extension and is safe to run again. When any extension fails, it exits non-zero, stdout stays empty, and the error envelope lists every result in `error.extensions`.
+
+### Changed
+- `app dev` prints the warning the platform returns for the dev session to stderr (for example, why the post-purchase page was not enabled on the store) and keeps it in the result JSON.
+
+### Fixed
+- `app dev`, `app deploy` and `app dev clean` honor `--profile` and `SHOPLAZZA_CLI_PROFILE` when picking the store, as theme commands do. Before, they always used the current profile's store, so `app deploy --profile other` deployed from the current store. An unknown profile name fails instead of falling back, and the deploy confirmation names the store.
+- `app dev` and `app deploy` reject an extension directory named like another checkout_post_purchase extension's server bundle (`<dir>-should-redirect`). Before, the two built into the same files and one overwrote the other.
+
 ## 2.3.0 - 2026-12-15
 
 ### Added

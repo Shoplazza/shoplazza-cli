@@ -21,8 +21,8 @@ var refundShortcut = common.Shortcut{
 	ConfirmPrompt:     "Refund this order? Money is returned to the buyer and cannot be undone.",
 	ConfirmPhraseFlag: "order-id",
 	Long: "Refund an amount against an order's payment line; run --dry-run first to preview the request.\n\n" +
-		"An order paid through a custom payment channel (customize_payment) or the test channel (bogus) stays in progress after the refund; " +
-		"complete it with 'orders refunds finish', passing the post_sale_id and refund_record_id from the response.",
+		"An order paid through a custom payment channel (customize_payment) or the test channel (bogus) is not refunded automatically: " +
+		"pay the buyer back, then complete the refund with 'orders refunds finish', passing the post_sale_id and refund_record_id from the response.",
 	Example: `  # Preview a partial refund
   shoplazza orders +refund --order-id 12345 --amount 29.99 --dry-run
 

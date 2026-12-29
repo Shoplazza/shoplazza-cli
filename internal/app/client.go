@@ -57,6 +57,7 @@ type appWrap struct {
 		RedirectURL string   `json:"redirect_url"`
 		Embed       *bool    `json:"embed"`
 		Status      string   `json:"status"`
+		AppType     string   `json:"app_type"`
 	} `json:"app"`
 }
 
@@ -72,17 +73,21 @@ func appConfigFrom(w appWrap, partnerID string) AppConfig {
 		RedirectURL:  w.App.RedirectURL,
 		Embed:        w.App.Embed,
 		Status:       w.App.Status,
+		AppType:      w.App.AppType,
 	}
 }
 
-// 3 — v1 parity: createApp sends only app_name (no app_type).
-func (d *Dashboard) CreateApp(ctx context.Context, partnerID, appName string) (App, error) {
+// 3 — app_type is sent only for an extension-only app.
+func (d *Dashboard) CreateApp(ctx context.Context, partnerID, appName, appType string) (App, error) {
 	var w appWrap
 	body := map[string]any{"app_name": appName}
+	if IsExtensionOnly(appType) {
+		body["app_type"] = AppTypeExtensionOnly
+	}
 	if err := d.c.PostJSON(ctx, fmt.Sprintf("%s/partners/%s/apps", base, partnerID), body, &w); err != nil {
 		return App{}, err
 	}
-	return App{ClientID: w.App.ClientID, Name: w.App.Name, Scopes: w.App.Scopes}, nil
+	return App{ClientID: w.App.ClientID, Name: w.App.Name, Scopes: w.App.Scopes, AppType: w.App.AppType}, nil
 }
 
 // 4
@@ -126,6 +131,51 @@ func (d *Dashboard) ExtensionDev(ctx context.Context, partnerID, clientID, store
 	var out map[string]any
 	p := fmt.Sprintf("%s/partners/%s/apps/%s/dev", base, partnerID, clientID)
 	return out, d.c.PostJSON(ctx, p, deployBody(appPayload, storeID), &out)
+}
+
+// Results of `app dev clean`, one per extension.
+const (
+	DevCleanRemoved  = "removed"  // taken off the store
+	DevCleanRestored = "restored" // the store has a release installed; back to that release
+	DevCleanSkipped  = "skipped"  // nothing on this store to clean
+	DevCleanFailed   = "failed"
+)
+
+// DevCleanResp is what POST .../dev/clean returns.
+type DevCleanResp struct {
+	// Installed reports whether the store has a released version of the app
+	// installed; extensions in that release go back to it.
+	Installed  bool                `json:"installed"`
+	Extensions []DevCleanExtension `json:"extensions"`
+}
+
+type DevCleanExtension struct {
+	ExtensionID   string `json:"extension_id"`
+	ExtensionName string `json:"extension_name"`
+	ExtensionType string `json:"extension_type"`
+	Result        string `json:"result"`
+	Message       string `json:"message,omitempty"`
+}
+
+// Failed lists the extensions the backend could not clean.
+func (r DevCleanResp) Failed() []DevCleanExtension {
+	var out []DevCleanExtension
+	for _, e := range r.Extensions {
+		if e.Result == DevCleanFailed {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// DevClean undoes what `app dev` put on the store: the dev versions of the
+// app's extensions. It does not uninstall the app.
+func (d *Dashboard) DevClean(ctx context.Context, partnerID, clientID, storeID string) (DevCleanResp, error) {
+	var out DevCleanResp
+	p := fmt.Sprintf("%s/partners/%s/apps/%s/dev/clean", base, partnerID, clientID)
+	body := deployBody(nil, storeID)
+	delete(body, "app")
+	return out, d.c.PostJSON(ctx, p, body, &out)
 }
 
 // 9

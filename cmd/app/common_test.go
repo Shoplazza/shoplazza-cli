@@ -20,6 +20,7 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/keychain"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
+	"github.com/spf13/cobra"
 )
 
 func TestRequireLogin_NotLoggedIn(t *testing.T) {
@@ -61,7 +62,7 @@ func TestDashboardClient_DoesNotMutateAuthClient(t *testing.T) {
 		AuthClient: client.New("https://partners.example.com"),
 	}
 
-	_, err := dashboardClient(context.Background(), f)
+	_, err := dashboardClient(context.Background(), f, nil)
 	if err != nil {
 		t.Fatalf("dashboardClient returned error: %v", err)
 	}
@@ -211,7 +212,7 @@ func TestDashboardClient_WarnsOnUserIDFailure(t *testing.T) {
 		ConfigPath: filepath.Join(dir, "config.json"),
 		AuthClient: client.New(deadServerURL(t)), // Me + store-token exchange both die on the wire
 	}
-	d, err := dashboardClient(context.Background(), f)
+	d, err := dashboardClient(context.Background(), f, nil)
 	if err != nil || d == nil {
 		t.Fatalf("dashboardClient must stay best-effort, got err=%v", err)
 	}
@@ -570,5 +571,102 @@ func TestReconcileExtensionApps(t *testing.T) {
 	}, "app_xuxu")
 	if got[0].ExtensionID != "999" || buf.Len() != 0 {
 		t.Errorf("v2 ext should be untouched; id=%q warn=%q", got[0].ExtensionID, buf.String())
+	}
+}
+
+func profileCmd(t *testing.T, profile string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	cmd.Flags().String("profile", "", "")
+	if profile != "" {
+		if err := cmd.Flags().Set("profile", profile); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return cmd
+}
+
+// TestAppStoreDomain: app commands pick the store like theme commands do —
+// --profile, then SHOPLAZZA_CLI_PROFILE, then the current profile — and an
+// unknown name fails instead of falling back to the current store.
+func TestAppStoreDomain(t *testing.T) {
+	profiles := []core.ProfileConfig{
+		{Name: "a", StoreDomain: "a.myshoplazza.com"},
+		{Name: "b", StoreDomain: "b.myshoplazza.com"},
+	}
+	tests := []struct {
+		name    string
+		current string
+		flag    string
+		env     string
+		want    string
+		wantErr bool
+	}{
+		{name: "current profile", current: "a", want: "a.myshoplazza.com"},
+		{name: "flag beats current", current: "a", flag: "b", want: "b.myshoplazza.com"},
+		{name: "env beats current", current: "a", env: "b", want: "b.myshoplazza.com"},
+		{name: "flag beats env", current: "a", flag: "a", env: "b", want: "a.myshoplazza.com"},
+		{name: "flag without a current profile", flag: "b", want: "b.myshoplazza.com"},
+		{name: "unknown flag fails", current: "a", flag: "ghost", wantErr: true},
+		{name: "unknown env fails", current: "a", env: "ghost", wantErr: true},
+		{name: "nothing set: no store", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(profileEnv, tt.env)
+			f := &cmdutil.Factory{Config: core.CliConfig{CurrentProfile: tt.current, Profiles: profiles}}
+			got, err := appStoreDomain(f, profileCmd(t, tt.flag))
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("store = %q, want %q", got, tt.want)
+			}
+			if f.Config.CurrentProfile != tt.current {
+				t.Errorf("current profile changed to %q; the pick must not persist", f.Config.CurrentProfile)
+			}
+		})
+	}
+}
+
+func TestAppTargetStore(t *testing.T) {
+	t.Setenv(profileEnv, "")
+	f := &cmdutil.Factory{Config: core.CliConfig{
+		CurrentProfile: "a",
+		Profiles:       []core.ProfileConfig{{Name: "a", StoreDomain: "a.myshoplazza.com"}, {Name: "b", StoreDomain: "b.myshoplazza.com"}},
+	}}
+	if got, err := appTargetStore(f, profileCmd(t, "b")); err != nil || got != "b.myshoplazza.com" {
+		t.Fatalf("--profile b: got %q, %v", got, err)
+	}
+	var ee *output.ExitError
+	if _, err := appTargetStore(&cmdutil.Factory{}, profileCmd(t, "")); !errors.As(err, &ee) || ee.Detail.Type != output.TypeValidation {
+		t.Fatalf("no store: want a validation error, got %v", err)
+	}
+}
+
+// TestDashboardClient_UsesProfileFlagStore: the Dashboard client mints its
+// store token for the --profile store, not the current one.
+func TestDashboardClient_UsesProfileFlagStore(t *testing.T) {
+	t.Setenv(profileEnv, "")
+	dir := seedLoginKeychain(t)
+	var errBuf bytes.Buffer
+	f := &cmdutil.Factory{
+		IOStreams: cmdutil.IOStreams{ErrOut: &errBuf},
+		Config: core.CliConfig{
+			Accounts:       []core.AccountConfig{{Name: "alice@co.com"}},
+			CurrentProfile: "demo",
+			Profiles: []core.ProfileConfig{
+				{Name: "demo", Account: "alice@co.com", StoreDomain: "demo.myshoplazza.com"},
+				{Name: "other", Account: "alice@co.com", StoreDomain: "other.myshoplazza.com"},
+			},
+		},
+		ConfigPath: filepath.Join(dir, "config.json"),
+		AuthClient: client.New(deadServerURL(t)), // the store-token mint fails and names its store
+	}
+	if _, err := dashboardClient(context.Background(), f, profileCmd(t, "other")); err != nil {
+		t.Fatalf("dashboardClient: %v", err)
+	}
+	if w := errBuf.String(); !strings.Contains(w, "other.myshoplazza.com") || strings.Contains(w, "demo.myshoplazza.com") {
+		t.Errorf("store token should be for the --profile store, stderr=%q", w)
 	}
 }

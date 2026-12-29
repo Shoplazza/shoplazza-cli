@@ -12,10 +12,23 @@ function getDistPath() {
   return path.join(getRootPath(), 'dist');
 }
 
+// An entry outside the extension dir or an artifact name with a path in it
+// would read or clear files elsewhere in the project.
+function checkTarget(entryFile, out) {
+  if (path.isAbsolute(entryFile) || entryFile.split(/[\\/]/).includes('..')) {
+    throw new Error('entry must be a relative path inside the extension directory');
+  }
+  if (!/^[A-Za-z0-9._-]+$/.test(out) || out.startsWith('.')) throw new Error('invalid artifact name');
+}
+
 async function runBuild(req) {
-  const id = req.name;
-  if (!id) throw new Error('name is required');
-  const entry = { [id]: path.join(getRootPath(), 'extensions', id, 'src', 'index.js') };
+  const dir = req.name;
+  if (!dir) throw new Error('name is required');
+  // post_purchase builds two entries from one directory, each into its own artifact.
+  const entryFile = req.entry || path.join('src', 'index.js');
+  const id = req.output || dir;
+  checkTarget(entryFile, id);
+  const entry = { [id]: path.join(getRootPath(), 'extensions', dir, entryFile) };
   const distPath = getDistPath();
   if (!fs.existsSync(distPath)) fs.mkdirSync(distPath, { recursive: true });
   // Match only THIS id's artifacts ("foo" or "foo.<hash>.js") — a bare

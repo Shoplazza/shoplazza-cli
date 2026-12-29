@@ -3,7 +3,7 @@
     {
       "body": null,
       "method": "GET",
-      "path": "/openapi/2026-01/themes",
+      "path": "/openapi/2027-01/themes",
       "query": {
         "published": "1"
       }
@@ -11,13 +11,13 @@
     {
       "body": null,
       "method": "GET",
-      "path": "/openapi/2026-01/themes/\u003ctheme_id\u003e/doctree",
+      "path": "/openapi/2027-01/themes/\u003ctheme_id\u003e/doctree",
       "query": null
     },
     {
       "body": null,
       "method": "GET",
-      "path": "/openapi/2026-01/themes/edit-sessions/ose_x/files/\u003cdoc_id\u003e/sections",
+      "path": "/openapi/2027-01/themes/edit-sessions/ose_x/files/\u003cdoc_id\u003e/sections",
       "query": null
     },
     {
@@ -25,7 +25,7 @@
         "content": "{% schema %}{}{% endschema %}"
       },
       "method": "POST",
-      "path": "/openapi/2026-01/themes/edit-sessions/ose_x/gen-blocks",
+      "path": "/openapi/2027-01/themes/edit-sessions/ose_x/gen-blocks",
       "query": null
     },
     {
@@ -54,7 +54,7 @@
         ]
       },
       "method": "POST",
-      "path": "/openapi/2026-01/themes/edit-sessions/ose_x/files/\u003cdoc_id\u003e/operations",
+      "path": "/openapi/2027-01/themes/edit-sessions/ose_x/files/\u003cdoc_id\u003e/operations",
       "query": null
     }
   ]

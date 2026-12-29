@@ -59,7 +59,7 @@ var RootGroupOf = map[string]string{
 	// `api` is the raw-HTTP way to operate the store, so it belongs here too.
 	"orders": RootGroupBusiness, "products": RootGroupBusiness, "customers": RootGroupBusiness,
 	"discounts": RootGroupBusiness, "shop": RootGroupBusiness, "webhook": RootGroupBusiness,
-	"billing": RootGroupBusiness, "api": RootGroupBusiness,
+	"marketing": RootGroupBusiness, "billing": RootGroupBusiness, "api": RootGroupBusiness,
 	// Development — build on the platform.
 	"app": RootGroupDev, "themes": RootGroupDev, "theme-extension": RootGroupDev,
 	"checkout-extension": RootGroupDev,

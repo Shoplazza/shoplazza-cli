@@ -107,6 +107,7 @@ var domainDescriptions = map[string]string{
 	"products":  "products, variants, inventory, collections",
 	"customers": "customers and addresses",
 	"discounts": "discount campaigns and coupon codes",
+	"marketing": "volume discounts and selling plans",
 	"shop":      "shop info, files, metafields, blogs, pages",
 	"themes":    "storefront themes",
 	"webhook":   "webhook subscriptions",

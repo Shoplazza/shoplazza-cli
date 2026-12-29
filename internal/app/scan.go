@@ -87,6 +87,9 @@ func ScanLocalExtensions(root string) ([]LocalExt, *output.ExitError) {
 			AppID:       v1.AppID,
 		})
 	}
+	if ex := validatePostPurchase(root, out); ex != nil {
+		return nil, ex
+	}
 	return out, nil
 }
 

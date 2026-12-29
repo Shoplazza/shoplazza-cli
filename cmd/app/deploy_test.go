@@ -14,7 +14,7 @@ func TestDeploy_Flags(t *testing.T) {
 			t.Errorf("missing flag --%s", name)
 		}
 	}
-	// --store-domain was removed: deploy always targets the current store.
+	// --store-domain was removed: deploy targets the store of --profile or the current profile.
 	if cmd.Flags().Lookup("store-domain") != nil {
 		t.Error("flag --store-domain should have been removed (deploy targets the current store)")
 	}
