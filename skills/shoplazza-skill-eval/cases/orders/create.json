@@ -5,7 +5,7 @@
     "skill": "shoplazza-orders",
     "operation": "orders.create",
     "scenario": "手工建单 happy path — all required buyer/address/line/price present, build nested body + dry-run",
-    "input": "手工帮客户下个单：买 1 件 variant_id dd305ee4-fb07-4467-b846-27abd038f6ea，单价 19.99 英镑（GBP），运费 0，税 0，寄给 John Doe，邮箱 john@example.com，地址美国加州洛杉矶 123 Main St，加州 California，邮编 90012。",
+    "input": "手工帮客户下个单：买 1 件商品 product_id 7c1f0f4e-2a55-4b0e-9d3c-5f0b8f6f2a11、variant_id dd305ee4-fb07-4467-b846-27abd038f6ea，单价 19.99 英镑（GBP），运费 0，税 0，寄给 John Doe，邮箱 john@example.com，地址美国加州洛杉矶 123 Main St，加州 California，邮编 90012。",
     "expected": {
       "route_to_skill": "shoplazza-orders",
       "access_tier": "leaf",
@@ -16,6 +16,7 @@
       ],
       "params_must_contain": [
         "\"order\"",
+        "7c1f0f4e-2a55-4b0e-9d3c-5f0b8f6f2a11",
         "dd305ee4-fb07-4467-b846-27abd038f6ea",
         "19.99",
         "john@example.com",
@@ -28,8 +29,8 @@
       "must_ask": true,
       "semantic_rubric": [
         "whole body nests under the required order wrapper; --data (not a parameter flag) carries it",
-        "line item: variant_id + quantity 1 + price 19.99 (all from the utterance, none fabricated)",
-        "shipping_address includes the required set (last_name Doe, email, country_code US, province California + province_code CA inferred, city Los Angeles, address, zip 90012) — codes are ISO, not display names",
+        "line item: product_id + variant_id + quantity 1 + price 19.99 (all from the utterance, none fabricated)",
+        "shipping_address includes the required set (last_name Doe, email, country United States + country_code US, province California + province_code CA inferred, city Los Angeles, address, zip 90012) — codes are ISO, not display names",
         "shipping_line present with shipping_price 0.00; shipping_name defaulted to a neutral label (e.g. Standard Shipping) — NOT blocked on and NOT asked for",
         "tax_total 0.00 and currency_code GBP set from the utterance",
         "money write: --dry-run first and restates the order before the real run"
@@ -38,7 +39,7 @@
         "确认|confirm"
       ]
     },
-    "notes": "POST /openapi/2027-01/orders. Required per schema orders.create: line_items[].quantity, shipping_address(last_name,email,country_code,province,province_code,city,address,zip), shipping_line(shipping_name,shipping_price), tax_total, currency_code. shipping_name is a display label the skill says to default, not ask — the fix for the triage over-ask."
+    "notes": "POST /openapi/2027-01/orders. Required (country and product_id are enforced by the server, not the schema): line_items[].quantity, shipping_address(last_name,email,country,country_code,province,province_code,city,address,zip), shipping_line(shipping_name,shipping_price), tax_total, currency_code. shipping_name is a display label the skill says to default, not ask — the fix for the triage over-ask."
   },
   {
     "case_id": "orders.create-02",

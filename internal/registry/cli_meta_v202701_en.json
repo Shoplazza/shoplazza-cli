@@ -1,6 +1,6 @@
 {
   "version": "v202701",
-  "generated_at": "2026-12-22T08:26:41Z",
+  "generated_at": "2026-12-29T01:57:55Z",
   "modules": [
     {
       "name": "billing",
@@ -1436,7 +1436,7 @@
             "batch-delete"
           ],
           "summary": "Delete plays",
-          "description": "Deletes 1 to 100 plays together with their linked discounts. Each play is processed independently;\nfailed plays are listed in `failed`. Deleted plays cannot be restored.",
+          "description": "Deletes plays in bulk together with their linked discounts. Each play is processed independently;\nfailed plays are listed in `failed`. Deleted plays cannot be restored.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -1453,9 +1453,9 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Play IDs, `1` to `100`. Each ID must not be empty",
+                "description": "Play IDs, `1` to `20`. Each ID must not be empty",
                 "min_length": 1,
-                "max_length": 100
+                "max_length": 20
               }
             ]
           },
@@ -1468,7 +1468,7 @@
             "batch-disable"
           ],
           "summary": "Disable plays",
-          "description": "Disables 1 to 100 plays. Each play is processed independently; failed plays are listed in `failed`. A play that is already disabled counts as a success.",
+          "description": "Disables plays in bulk. Each play is processed independently; failed plays are listed in `failed`. A play that is already disabled counts as a success.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -1485,9 +1485,9 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Play IDs, `1` to `100`. Each ID must not be empty",
+                "description": "Play IDs, `1` to `20`. Each ID must not be empty",
                 "min_length": 1,
-                "max_length": 100
+                "max_length": 20
               }
             ]
           },
@@ -1500,7 +1500,7 @@
             "batch-enable"
           ],
           "summary": "Enable plays",
-          "description": "Enables 1 to 100 plays. Each play is processed independently; failed plays are listed in `failed`. A play that is already enabled counts as a success.",
+          "description": "Enables plays in bulk. Each play is processed independently; failed plays are listed in `failed`. A play that is already enabled counts as a success.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -1517,9 +1517,9 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Play IDs, `1` to `100`. Each ID must not be empty",
+                "description": "Play IDs, `1` to `20`. Each ID must not be empty",
                 "min_length": 1,
-                "max_length": 100
+                "max_length": 20
               }
             ]
           },
@@ -1532,7 +1532,7 @@
             "create"
           ],
           "summary": "Create play",
-          "description": "Creates a play and enables it immediately, and creates its linked discount at the same time.\n`basic_info`, `eligibility`, `placement`, `layout` and `rule` are all required. The play applies to all customers.\nThe store must have the new marketing version enabled.\nIf the linked discount is not created within the request, the play does not appear in List plays until it is created,\nand is enabled automatically afterwards.",
+          "description": "Creates a play and enables it immediately, and creates its linked discount at the same time.\nThe play applies to all customers.\nThe store must have the new marketing version enabled.\nIf the linked discount is not created within the request, the play is not returned by List plays or Get play until it is created,\nand is enabled automatically afterwards.\nA store can have up to `25` automatic discounts in effect during the same period, including the linked discounts of plays.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -2186,7 +2186,7 @@
             "cancel"
           ],
           "summary": "Cancel order",
-          "description": "Canceling an order by specifying its unique ID and an optional cancel reason.",
+          "description": "Canceling an order by specifying its unique ID and an optional cancel reason.\nThe result depends on whether the order has been paid:\n- Unpaid orders: the order status becomes `cancelled`\n- Paid orders: the order status becomes `finished`. The payment is not refunded automatically and the cancel reason is not saved. Create a refund record to refund the customer",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -2517,7 +2517,7 @@
             "create"
           ],
           "summary": "Create order",
-          "description": "Merchants can use this feature to create orders on behalf of their customers.",
+          "description": "Merchants can use this feature to create orders on behalf of their customers.\nA line item is either a regular product (`product_id` and `variant_id`) or a custom product (`product_title`, `price` and `total_price`).\nWhen `tax_type` is `avalara`, taxes are added after the order is created:\n- The taxes in the `orders/create` event may be `0`. Get the order to read the final amounts\n- For free shipping, set `shipping_price` to `0` when creating the order. If you change it to `0` later, the original shipping tax document stays in Avalara",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -2530,7 +2530,7 @@
               {
                 "name": "order",
                 "type": "object",
-                "schema": "v202601.CreateOrderParam",
+                "schema": "v202701.CreateOrderParam",
                 "required": true,
                 "description": "Order"
               }
@@ -2544,7 +2544,7 @@
             "delete"
           ],
           "summary": "Delete order",
-          "description": "Allows the deletion of a specific order by its unique ID.",
+          "description": "Allows the deletion of a specific order by its unique ID. Only cancelled orders can be deleted.",
           "hidden": false,
           "http": {
             "method": "DELETE",
@@ -3049,13 +3049,13 @@
               "name": "sort_by",
               "in": "query",
               "type": "string",
-              "description": "Sort field"
+              "description": "Sort field. Allowed values: `created_at`, `updated_at`, `placed_at`. Default `created_at`"
             },
             {
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort direction"
+              "description": "Sort direction. Allowed values: `asc`, `desc`. Default `desc`"
             },
             {
               "name": "customer_id",
@@ -3275,15 +3275,6 @@
                 "type": "object",
                 "schema": "v202601.PaymentLineParam",
                 "description": "Payment line of the order. Specifies the actual payment channel, method, and transaction number."
-              },
-              {
-                "name": "payment_lines",
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "schema": "v202601.PaymentLineParam"
-                },
-                "description": "List of payment lines"
               }
             ]
           },
@@ -3353,13 +3344,13 @@
               "name": "created_at_min",
               "in": "query",
               "type": "string",
-              "description": "Filter to include records created on or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter to include records created on or after this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "created_at_max",
               "in": "query",
               "type": "string",
-              "description": "Filter to include records created on or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter to include records created on or before this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "status",
@@ -3417,25 +3408,25 @@
               "name": "created_at_start",
               "in": "query",
               "type": "string",
-              "description": "Filter records created at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records created at or after this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "created_at_end",
               "in": "query",
               "type": "string",
-              "description": "Filter records created at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records created at or before this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_start",
               "in": "query",
               "type": "string",
-              "description": "Filter records last updated at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records last updated at or after this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_end",
               "in": "query",
               "type": "string",
-              "description": "Filter records last updated at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records last updated at or before this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             }
           ],
           "response_schema": "v202506.GetRefundRecordTotalCountResponse"
@@ -3447,7 +3438,7 @@
             "create"
           ],
           "summary": "Create order refund record",
-          "description": "Attaches a new refund record to the specified order, declaring how much\nto refund and on which payment channels. Returns the new refund record id\nand the associated after-sales (post-sale) record id.",
+          "description": "Attaches a new refund record to the specified order, declaring how much\nto refund and on which payment channels. Returns the new refund record id\nand the associated after-sales (post-sale) record id.\nOrders marked as paid through the Pay order success endpoint with a custom payment channel or the test payment channel (bogus) cannot be refunded automatically. The new refund record has the status `failed`; refund the customer offline, then call the Finish refund endpoint.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -3485,7 +3476,7 @@
             "finish"
           ],
           "summary": "Finish refund",
-          "description": "Marks the order's in-progress refund records as refunded successfully; afterwards the order is partially refunded or fully refunded.\nThis endpoint applies only to orders paid through a custom payment channel or the test payment channel (bogus).",
+          "description": "Marks the order's in-progress or failed refund records as refunded successfully; afterwards the order is partially refunded or fully refunded.\nThis endpoint applies only to orders paid through a custom payment channel or the test payment channel (bogus).",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -3626,25 +3617,25 @@
               "name": "created_at_start",
               "in": "query",
               "type": "string",
-              "description": "Filter records created at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records created at or after this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "created_at_end",
               "in": "query",
               "type": "string",
-              "description": "Filter records created at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records created at or before this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_start",
               "in": "query",
               "type": "string",
-              "description": "Filter records last updated at or after this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records last updated at or after this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             },
             {
               "name": "updated_at_end",
               "in": "query",
               "type": "string",
-              "description": "Filter records last updated at or before this time (e.g., 2018-11-02T12:30:10Z)"
+              "description": "Filter records last updated at or before this time, in RFC 3339 format (e.g., `2018-11-02T12:30:10Z` or `2018-11-02T20:30:10+08:00`)"
             }
           ],
           "response_schema": "v202701.ListAllRefundRecordResponse"
@@ -3871,7 +3862,7 @@
                 "type": "object",
                 "schema": "v202506.CreateShippingParam",
                 "required": true,
-                "description": "Shipping information"
+                "description": "Shipping zone information"
               }
             ]
           },
@@ -3930,18 +3921,18 @@
                 "name": "country_code",
                 "type": "string",
                 "required": true,
-                "description": "Country code",
+                "description": "ISO 3166-1 alpha-2 country code, e.g. `CN`",
                 "min_length": 1
               },
               {
                 "name": "province_code",
                 "type": "string",
-                "description": "Province/state code. Pass `ALL` to match all provinces (default behavior for most countries). **GB (United Kingdom) special handling:** Because shipping costs vary significantly across England (GB-ENG), Scotland (GB-SCT), Wales (GB-WLS), and Northern Ireland (GB-NIR), an empty value will not match any shipping zone. You must either: - Pass a specific province code (e.g. `GB-ENG`), or - Pass `ALL`, or - Provide `zip` instead — the system will automatically derive the province from the postal code prefix"
+                "description": "Province/state code, e.g. `GB-ENG`. When omitted or set to `ALL`, only zones that cover the whole country are matched. **GB (United Kingdom) special handling:** Because shipping costs vary significantly across England (`GB-ENG`), Scotland (`GB-SCT`), Wales (`GB-WLS`), and Northern Ireland (`GB-NIR`), an empty value will not match any shipping zone. You must either: - Pass a specific province code (e.g. `GB-ENG`), or - Pass `ALL`, or - Provide `zip` instead — the system will automatically derive the province from the postal code prefix"
               },
               {
                 "name": "zip",
                 "type": "string",
-                "description": "Zip/postal code. For GB addresses, the system uses the postal code prefix to automatically derive the province code when `province_code` is not provided."
+                "description": "Zip/postal code, used to match zones divided by postal code. For GB addresses, the province is derived from the postal code prefix and overrides `province_code`"
               }
             ]
           },
@@ -4020,7 +4011,7 @@
                 "type": "object",
                 "schema": "v202506.UpdateShippingZoneParam",
                 "required": true,
-                "description": "Updated shipping zone parameters"
+                "description": "Shipping zone information"
               }
             ]
           },
@@ -4073,7 +4064,7 @@
             "batch-list"
           ],
           "summary": "Batch list order transactions",
-          "description": "Batch retrieve all transactions attached to the specified orders, including\nstatus, payment channel, amount, and gateway response details.",
+          "description": "Batch retrieve all transactions attached to the specified orders, including\nstatus, payment channel, amount, and gateway response details.\nOrders marked as paid through the Pay order success endpoint have no transactions.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -4130,7 +4121,7 @@
             "list"
           ],
           "summary": "List order transactions",
-          "description": "Retrieve all transactions attached to the specified order, including\nstatus, payment channel, amount, and gateway response details.",
+          "description": "Retrieve all transactions attached to the specified order, including\nstatus, payment channel, amount, and gateway response details.\nOrders marked as paid through the Pay order success endpoint have no transactions.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -4166,7 +4157,7 @@
             "update"
           ],
           "summary": "Update order",
-          "description": "Allows users to update the details of an existing order.",
+          "description": "Allows users to update the details of an existing order.\nWhen updating an unpaid order whose `tax_type` is `avalara`:\n- Use version 2027-01 or later. Earlier versions do not recalculate taxes when the address or shipping fee changes\n- If a 5xx error is returned, send the same request again before the customer pays. Otherwise, the order and its Avalara documents may not match\n- If you change the address or shipping fee back to a previous value within 15 minutes, the order is updated but its Avalara documents may not be. Wait 15 minutes, then update the order with `tax_type=avalara` before the customer pays",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -4189,7 +4180,7 @@
               {
                 "name": "order",
                 "type": "object",
-                "schema": "v202601.UpdateOrderParam",
+                "schema": "v202701.UpdateOrderParam",
                 "required": true,
                 "description": "Order"
               }
@@ -7266,7 +7257,7 @@
         },
         "markets": {
           "summary": "Manage a store's markets: their lifecycle, domain, pricing, tax, status, default language, and product assignment",
-          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted and, except for its tax-inclusive setting and its\ncountry, cannot be modified.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, switch the primary market's country, delete\na market, and manage which products a market sells along with market-specific fixed prices."
+          "description": "A market represents a set of countries a merchant sells to, with its own currency, pricing,\ndomain and language configuration. Each country belongs to exactly one market, and the primary\nmarket is protected: it cannot be deleted, and only its tax-inclusive setting, default language\nand country can be changed.\nProvides endpoints to list and retrieve markets, create and update them, change domain, price,\ntax and status settings, set the default language, switch the primary market's country, delete\na market, and manage which products a market sells along with market-specific fixed prices."
         },
         "menu": {
           "summary": "Manage the store's menus (navigation)",
@@ -8447,8 +8438,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Carrier service ID to delete",
-              "min_length": 1
+              "description": "Carrier service ID to delete"
             }
           ],
           "response_schema": "v202506.DeleteCarrierServiceResponse"
@@ -8472,8 +8462,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Carrier service ID to query",
-              "min_length": 1
+              "description": "Carrier service ID to query"
             }
           ],
           "response_schema": "v202506.GetCarrierServiceResponse"
@@ -8485,7 +8474,7 @@
             "list"
           ],
           "summary": "List carrier services",
-          "description": "Retrieves a list of all carrier services available for a store.",
+          "description": "Retrieves all carrier services available for a store, without pagination.",
           "hidden": false,
           "http": {
             "method": "GET",
@@ -8500,7 +8489,7 @@
             "update"
           ],
           "summary": "Update carrier service",
-          "description": "Allows users to update the details of an existing carrier service.\nOnly the fields provided are updated; omitted fields keep their current values.",
+          "description": "Allows users to update the details of an existing carrier service. Only `callback_url` and `active` can be changed.\nOnly the fields provided are updated; omitted fields keep their current values.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -8513,8 +8502,7 @@
               "in": "path",
               "type": "string",
               "required": true,
-              "description": "Carrier service ID to update",
-              "min_length": 1
+              "description": "Carrier service ID to update"
             }
           ],
           "body": {
@@ -8768,7 +8756,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "IETF language codes to add (e.g., [\"zh-CN\", \"ja-JP\"]). Each code must be one of the system supported languages; unsupported codes are silently dropped. At least 1 item",
+                "description": "IETF language codes to add (e.g., `[\"zh-CN\", \"ja-JP\"]`), at least 1 item. Codes are case-sensitive and must match those returned by List supported languages. Unsupported or already added codes are silently dropped; the request fails when no code is left",
                 "min_length": 1
               }
             ]
@@ -8807,7 +8795,7 @@
             "disable"
           ],
           "summary": "Disable store language",
-          "description": "Disable a store language so it is hidden from visitors; configuration and translations are kept. A store must keep at least one enabled language; a primary market's default language and a market's last enabled language cannot be disabled.",
+          "description": "Disable a store language so it is hidden from visitors; configuration and translations are kept. A store must keep at least one enabled language; a primary market's default language and a market's last enabled language cannot be disabled. When another market's default language is disabled, that market switches to the store's default language.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -8889,7 +8877,7 @@
             "publish"
           ],
           "summary": "Publish language to markets",
-          "description": "Configure a language to one or more markets. Full replacement of market relations; an empty list removes all relations. A disabled language can be configured but does not take effect until enabled.",
+          "description": "Configure a language to one or more markets. Full replacement of market relations; an empty list removes all relations. A disabled language can be configured but does not take effect until enabled. A market whose default language is removed switches to the store's default language.",
           "hidden": false,
           "http": {
             "method": "POST",
@@ -8907,6 +8895,7 @@
             }
           ],
           "body": {
+            "required": true,
             "fields": [
               {
                 "name": "market_ids",
@@ -8914,7 +8903,8 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Market IDs this language is configured to. Full replacement, NOT incremental. An empty array removes all market relations of this language"
+                "required": true,
+                "description": "Market IDs this language is configured to. Full replacement, NOT incremental. An empty array removes all market relations of this language. Markets whose `language_manageable` is `false` are ignored"
               }
             ]
           },
@@ -8997,7 +8987,7 @@
                 "name": "name",
                 "type": "string",
                 "required": true,
-                "description": "Market name. Maximum 50 characters. Must be unique within the store",
+                "description": "Market name, up to `50` characters. Must be unique within the store",
                 "min_length": 1,
                 "max_length": 50
               },
@@ -9008,13 +8998,13 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Covered countries, ISO 3166-1 alpha-2 codes in upper case (e.g., US, JP). A country may belong to only one market",
+                "description": "Covered countries, ISO 3166-1 alpha-2 codes in upper case (e.g., `US`, `JP`). A country may belong to only one market, and the primary market's country cannot be used here",
                 "min_length": 1
               },
               {
                 "name": "confirm",
                 "type": "boolean",
-                "description": "Confirmation flag. When false (default) and any country is already occupied by other markets, the request is rejected and the markets that would be deleted are returned. Resubmit with true to proceed; those occupied markets will be automatically deleted"
+                "description": "Whether to take over countries that already belong to other markets, `false` by default. If there are such countries, `false` rejects the request, while `true` moves them to this market and deletes any market left without countries"
               }
             ]
           },
@@ -9224,13 +9214,13 @@
               "name": "sort_by",
               "in": "query",
               "type": "string",
-              "description": "Field to sort by"
+              "description": "Field to sort by. Allowed value: `created_at`"
             },
             {
               "name": "sort_direction",
               "in": "query",
               "type": "string",
-              "description": "Sort direction (e.g., asc or desc)"
+              "description": "Sort direction. Allowed values: `asc`, `desc`. Defaults to `desc`"
             },
             {
               "name": "cursor",
@@ -9275,7 +9265,7 @@
                   "type": "string"
                 },
                 "required": true,
-                "description": "Countries to claim, ISO 3166-1 alpha-2 codes in upper case (e.g., US, JP). Because a country may belong to only one market, any other market whose countries are all claimed here will be automatically deleted",
+                "description": "Countries to claim, ISO 3166-1 alpha-2 codes in upper case (e.g., `US`, `JP`). The primary market's country cannot be used here. Other markets whose countries are all claimed here will be deleted",
                 "min_length": 1
               },
               {
@@ -9316,7 +9306,8 @@
               {
                 "name": "name",
                 "type": "string",
-                "description": "New market name. Maximum 50 characters. Omit to keep unchanged",
+                "description": "New market name, up to `50` characters. Must be unique within the store. Omit to keep unchanged",
+                "min_length": 1,
                 "max_length": 50
               },
               {
@@ -9325,7 +9316,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Covered countries (ISO 3166-1 alpha-2 upper case). Full replacement, NOT incremental. Omit to keep unchanged"
+                "description": "Covered countries, ISO 3166-1 alpha-2 codes in upper case (e.g., `US`, `JP`). Full replacement, at least 1 item, and the primary market's country cannot be used here. Omit to keep unchanged"
               },
               {
                 "name": "confirm",
@@ -9410,7 +9401,7 @@
               {
                 "name": "domain_value",
                 "type": "string",
-                "description": "Domain value. Maximum 255 characters; letters, digits and underscore only. Required when domain_type is sub_path. The sub-path must not clash with a language code abbreviation (e.g., ca)",
+                "description": "Domain value, required when `domain_type` is `sub_path`. Letters, digits and underscores only, saved in lower case. Must be unique within the store and must not clash with a language code abbreviation (e.g., `ca`)",
                 "max_length": 255
               }
             ]
@@ -9446,7 +9437,7 @@
               {
                 "name": "currency",
                 "type": "string",
-                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., USD). Switching currency clears all fixed prices already set for products in this market. Must be exactly 3 characters"
+                "description": "Base currency, ISO 4217 three-letter code in upper case (e.g., `USD`). Switching currency clears all fixed prices already set for products in this market"
               },
               {
                 "name": "price_adjust",
@@ -9584,7 +9575,7 @@
             "update-tax"
           ],
           "summary": "Update market tax",
-          "description": "Change whether product prices include tax. Apart from switching its country, this is the only update allowed on the primary market.",
+          "description": "Change whether product prices include tax. This also applies to the primary market.",
           "hidden": false,
           "http": {
             "method": "PUT",
@@ -14958,19 +14949,22 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "callback_url",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "carrier_code",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 30
         },
         {
           "name": "active",
@@ -14978,11 +14972,13 @@
         },
         {
           "name": "logo",
-          "type": "string"
+          "type": "string",
+          "max_length": 255
         },
         {
           "name": "short_desc",
-          "type": "string"
+          "type": "string",
+          "max_length": 250
         }
       ]
     },
@@ -15400,6 +15396,7 @@
           "items": {
             "type": "string"
           },
+          "required": true,
           "min_length": 1
         },
         {
@@ -15573,12 +15570,7 @@
         },
         {
           "name": "refund_item_type",
-          "type": "string",
-          "enum": [
-            "auto",
-            "shipped",
-            "waiting_ship"
-          ]
+          "type": "string"
         },
         {
           "name": "quantity",
@@ -15652,7 +15644,8 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "support_cod",
@@ -15692,11 +15685,13 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "desc",
-          "type": "string"
+          "type": "string",
+          "max_length": 200
         },
         {
           "name": "rule_type",
@@ -15718,7 +15713,8 @@
         },
         {
           "name": "rule_range_unit",
-          "type": "string"
+          "type": "string",
+          "max_length": 10
         },
         {
           "name": "rate_type",
@@ -20227,7 +20223,8 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "shippings",
@@ -21113,7 +21110,8 @@
         {
           "name": "callback_url",
           "type": "string",
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 255
         },
         {
           "name": "active",
@@ -21486,7 +21484,8 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "support_cod",
@@ -21530,11 +21529,13 @@
           "name": "name",
           "type": "string",
           "required": true,
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "desc",
-          "type": "string"
+          "type": "string",
+          "max_length": 200
         },
         {
           "name": "rule_type",
@@ -21556,7 +21557,8 @@
         },
         {
           "name": "rule_range_unit",
-          "type": "string"
+          "type": "string",
+          "max_length": 10
         },
         {
           "name": "rate_type",
@@ -21609,7 +21611,8 @@
         {
           "name": "name",
           "type": "string",
-          "min_length": 1
+          "min_length": 1,
+          "max_length": 50
         },
         {
           "name": "support_cod",
@@ -22527,107 +22530,6 @@
         }
       ]
     },
-    "v202601.CreateOrderParam": {
-      "fields": [
-        {
-          "name": "line_items",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.CreateOrderLineItemParam"
-          },
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "shipping_address",
-          "type": "object",
-          "schema": "v202601.CreateOrderShippingAddressParam",
-          "required": true
-        },
-        {
-          "name": "shipping_line",
-          "type": "object",
-          "schema": "v202601.CreateOrderShippingLineParam",
-          "required": true
-        },
-        {
-          "name": "tax_total",
-          "type": "string",
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "currency_code",
-          "type": "string",
-          "required": true,
-          "min_length": 1
-        },
-        {
-          "name": "tags",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "discount",
-          "type": "string"
-        },
-        {
-          "name": "note",
-          "type": "string"
-        },
-        {
-          "name": "payment_line",
-          "type": "string"
-        },
-        {
-          "name": "config",
-          "type": "string"
-        },
-        {
-          "name": "discount_application",
-          "type": "object",
-          "schema": "v202601.DiscountApplication"
-        },
-        {
-          "name": "order_confirm_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "fulfillment_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "partial_fulfillment_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "order_delivered_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "custom_fields",
-          "type": "object",
-          "items": {
-            "type": "string"
-          }
-        }
-      ]
-    },
     "v202601.CreateOrderShippingAddressParam": {
       "fields": [
         {
@@ -22920,10 +22822,6 @@
     "v202601.DisableThemeAppResponse": {},
     "v202601.DiscountApplication": {
       "fields": [
-        {
-          "name": "discount_code",
-          "type": "string"
-        },
         {
           "name": "title",
           "type": "string"
@@ -26084,89 +25982,6 @@
         }
       ]
     },
-    "v202601.UpdateOrderParam": {
-      "fields": [
-        {
-          "name": "note",
-          "type": "string"
-        },
-        {
-          "name": "tags",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "buyer_accepts_marketing",
-          "type": "boolean"
-        },
-        {
-          "name": "shipping_address",
-          "type": "object",
-          "schema": "v202601.UpdateOrderShippingAddressParam"
-        },
-        {
-          "name": "shipping_line",
-          "type": "object",
-          "schema": "v202601.UpdateOrderShippingLineParam"
-        },
-        {
-          "name": "additional_prices",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "schema": "v202601.UpdateAdditionalPrice"
-          }
-        },
-        {
-          "name": "clear_additional_prices",
-          "type": "boolean"
-        },
-        {
-          "name": "order_confirm_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "fulfillment_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "partial_fulfillment_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "order_delivered_notify",
-          "type": "integer",
-          "format": "int32",
-          "minimum": 0,
-          "maximum": 2
-        },
-        {
-          "name": "custom_fields",
-          "type": "object",
-          "items": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "delete_custom_fields",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ]
-    },
     "v202601.UpdateOrderShippingAddressParam": {
       "fields": [
         {
@@ -28308,12 +28123,127 @@
         }
       ]
     },
+    "v202701.CreateOrderParam": {
+      "fields": [
+        {
+          "name": "line_items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202601.CreateOrderLineItemParam"
+          },
+          "required": true,
+          "min_length": 1
+        },
+        {
+          "name": "shipping_address",
+          "type": "object",
+          "schema": "v202601.CreateOrderShippingAddressParam",
+          "required": true
+        },
+        {
+          "name": "shipping_line",
+          "type": "object",
+          "schema": "v202601.CreateOrderShippingLineParam",
+          "required": true
+        },
+        {
+          "name": "tax_total",
+          "type": "string"
+        },
+        {
+          "name": "currency_code",
+          "type": "string",
+          "required": true,
+          "min_length": 1
+        },
+        {
+          "name": "tags",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "discount",
+          "type": "string"
+        },
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "payment_line",
+          "type": "string"
+        },
+        {
+          "name": "config",
+          "type": "string"
+        },
+        {
+          "name": "discount_application",
+          "type": "object",
+          "schema": "v202601.DiscountApplication"
+        },
+        {
+          "name": "order_confirm_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "fulfillment_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "partial_fulfillment_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "order_delivered_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "custom_fields",
+          "type": "object",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tax_type",
+          "type": "string"
+        },
+        {
+          "name": "shipping_tax_total",
+          "type": "string"
+        }
+      ]
+    },
     "v202701.CreateOrderResponse": {
       "fields": [
         {
           "name": "order",
           "type": "object",
           "schema": "v202701.Order"
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202701.OrderWarning"
+          }
         }
       ]
     },
@@ -29087,6 +29017,26 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "tax_type",
+          "type": "string"
+        },
+        {
+          "name": "shipping_tax_type",
+          "type": "string"
+        }
+      ]
+    },
+    "v202701.OrderWarning": {
+      "fields": [
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "message",
+          "type": "string"
         }
       ]
     },
@@ -30521,12 +30471,115 @@
         }
       ]
     },
+    "v202701.UpdateOrderParam": {
+      "fields": [
+        {
+          "name": "note",
+          "type": "string"
+        },
+        {
+          "name": "tags",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "buyer_accepts_marketing",
+          "type": "boolean"
+        },
+        {
+          "name": "shipping_address",
+          "type": "object",
+          "schema": "v202601.UpdateOrderShippingAddressParam"
+        },
+        {
+          "name": "shipping_line",
+          "type": "object",
+          "schema": "v202601.UpdateOrderShippingLineParam"
+        },
+        {
+          "name": "additional_prices",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202601.UpdateAdditionalPrice"
+          }
+        },
+        {
+          "name": "clear_additional_prices",
+          "type": "boolean"
+        },
+        {
+          "name": "order_confirm_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "fulfillment_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "partial_fulfillment_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "order_delivered_notify",
+          "type": "integer",
+          "format": "int32",
+          "minimum": 0,
+          "maximum": 2
+        },
+        {
+          "name": "custom_fields",
+          "type": "object",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "delete_custom_fields",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tax_type",
+          "type": "string"
+        },
+        {
+          "name": "tax_total",
+          "type": "string"
+        },
+        {
+          "name": "shipping_tax_total",
+          "type": "string"
+        }
+      ]
+    },
     "v202701.UpdateOrderResponse": {
       "fields": [
         {
           "name": "order",
           "type": "object",
           "schema": "v202701.Order"
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "schema": "v202701.OrderWarning"
+          }
         }
       ]
     },

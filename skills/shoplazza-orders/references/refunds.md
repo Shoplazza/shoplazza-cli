@@ -13,7 +13,7 @@ leaf only for split / itemized refunds the shortcut can't express.
 | Store-wide refund records | `orders refunds list --<param> <value> …` → `.data.records[]` (cursor; `page_size` 1-100, default 10) |
 | Count store-wide records | `orders refunds count --<param> <value> …` → `.data.count` |
 | Create a refund record (money → `--dry-run` first) | `orders refunds create --order-id <id> --data '{"refund":{…}}'` → `.data.refund_record_id` + `.data.post_sale_id` |
-| Finish an in-progress refund (write → `--dry-run` first) | `orders refunds finish --order-id <id> --data '{"post_sale_id":"<id>","refund_record_id":"<id>"}'` → `.data.refund_record` |
+| Finish an in-progress or failed refund (write → `--dry-run` first) | `orders refunds finish --order-id <id> --data '{"post_sale_id":"<id>","refund_record_id":"<id>"}'` → `.data.refund_record` |
 
 Store-wide `list` / `count` filters: `order_ids` (≤10) · `refund_order_ids` (≤20) ·
 `refund_statuses` (enum `pending` in progress / `finished` / `failed`) · `sort_by`
@@ -43,17 +43,21 @@ store-wide `list` is for cross-order dashboards.
 
 - Required: `refund_total`; per line item `line_item_id`; per payment `payment_line_id` +
   `refund_price`. Everything else optional.
-- `refund_item_type` enum: `auto` · `shipped` · `waiting_ship`.
+- `refund_total` covers at least the shipping, tip, additional and product amounts together, and equals
+  the sum of `refund_payments` when you send them.
+- `refund_item_type` enum: `auto` (default) · `shipped` · `waiting_ship`.
 - Payment line ids come from `orders get` → `.data.order.payment_lines[].id`.
 - Creating a refund also creates an after-sales record (`post_sale_id` in the response) —
   see [post-sales.md](post-sales.md).
 - Refund amounts are money: never fabricate; confirm with the user, `--dry-run` first.
 
-## `refunds finish` — mark an in-progress refund as refunded
+## `refunds finish` — mark a refund as refunded
 
-Marks the order's in-progress refund records as refunded successfully; the order then becomes
-partially or fully refunded. **Only for orders paid through a custom payment channel or the
-test channel (`bogus`)** — platform-settled channels finish on their own.
+**Only for orders paid through a custom payment channel or the test channel (`bogus`)** —
+platform-settled channels finish on their own. These orders are not refunded automatically: the refund
+record is `failed`, or stays `pending`. That is expected, so do not create another refund. The user pays
+the buyer back outside the platform; once they confirm it, `finish` marks the record as refunded, and
+the order becomes partially or fully refunded.
 
 - Required: path `order_id`; body `post_sale_id` + `refund_record_id` (both returned by
   `refunds create` / `+refund`; `refunds list-by-order` records carry only the refund record `id`).

@@ -16,14 +16,14 @@ All plays commands are spec leaves; there are no shortcuts.
 | Change some fields | `marketing plays update --play-id <play-id> --data '{"play":{…},"update_paths":[…]}'` |
 | Change the tiers | `marketing plays update` with the body built in [Changing the tiers](#changing-the-tiers) |
 | Add, change or turn off its subscription | `marketing plays update` with the body built in [Subscriptions](#subscriptions) |
-| Turn on / off | `marketing plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
-| Delete (with its linked discount, no undo → `--dry-run` first) | `marketing plays batch-delete --data '{"ids":["<play-id>"]}'` |
+| Turn on / off (20 ids at most) | `marketing plays batch-enable` / `batch-disable --data '{"ids":["<play-id>"]}'` |
+| Delete (20 ids at most; with its linked discount, no undo → `--dry-run` first) | `marketing plays batch-delete --data '{"ids":["<play-id>"]}'` |
 
 The writes return `ok: true` even when a play did not change. Before you report success, check:
 - `.data.failed[]` (batch commands): the ids that failed, with a `reason` (e.g. `PLAY_NOT_FOUND`).
 - `.data.sync[]`: plays whose linked discount or subscription was not changed right away. `state` is
   `retrying` or `queued` when the change is accepted and finishes in the background: do not send it
-  again, check with `plays get` later (a new play is missing from `plays list` until then). `rejected`
+  again, check with `plays get` later (until then, a new play is missing from `plays get` and `plays list`). `rejected`
   means it was refused, and `message` says why: nothing changed when the play is also in `failed`,
   otherwise only the subscription was refused and the rest took effect.
 
@@ -112,6 +112,9 @@ def addons: [
       (if .free_shipping == true then {enabled: false} else {enabled: true, amount: "\(.free_shipping)"} end)})]
   | to_entries | map({seq: (.key + 1)} + .value | del(.. | nulls));
 def is_subscription: any(.tiers[]; .application.target == "price_adjustment");
+def for_subscription: (if any(.tiers[]; .application.scope == "specific_items") then . else .renewal = true end)
+  | .tiers[] |= ((if .reward.type == "volume_price" then .reward.price_base = "base" else . end)
+    | .application.item_set[]? |= {match: {all: [{by, ids}, {not: {by: "purchase", ids: ["subscription"]}}]}} + del(.by, .ids));
 def title: if tier_offer[0] == "OM_NO_DISCOUNT" then "Buy {min_qty}" else "Buy {min_qty} save {total_discounted_percentage}" end;
 def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Add-on deal", upsell: {default_selected: false}},
   PK_FREE_SHIPPING: {title: "Free shipping", free_shipping: {}}}[.play_kind] + {seq, play_kind, show_only_when_layer_selected: false};
@@ -127,13 +130,13 @@ def addon_text: {PK_GIFT: {title: "Free gift", gift: {}}, PK_UPSELL: {title: "Ad
 | .layout.setting.activity_rule.layers as $old
 | ([.rule.typed_rules[].rule_value.activity_rule.layers[]? | {(.condition_value): .seq}] | add // {}) as $seq
 | [.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema.tier_groups[]? | select(is_subscription)] as $sub
-| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema) = {tier_groups: [
-    (group($t; {application: {scope: "all"}, reward: tier_offer[2]}) + (if $sub == [] then {} else {renewal: true} end)),
+| (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value.discount_rule.calculate_schema) = {tier_groups: ([
+    group($t; {application: {scope: "all"}, reward: tier_offer[2]}),
     (select(any($t[]; .free_shipping)) | group($t; select(.free_shipping) | {application: {scope: "shipping"}, reward:
       (if .free_shipping == true then {type: "percent_off", percent: 100} else {type: "amount_off", amount: .free_shipping} end)})),
     (select(any($t[]; .gift)) | group($t; select(.gift) | {application: (.gift | picked), reward: {type: "free_gift"}})),
-    (select(any($t[]; .upsell)) | group($t; select(.upsell) | {application: (.upsell | picked), reward: (.upsell | upsell_offer[2])})),
-    $sub[]]}
+    (select(any($t[]; .upsell)) | group($t; select(.upsell) | {application: (.upsell | picked), reward: (.upsell | upsell_offer[2])}))]
+    | if $sub == [] then . else map(for_subscription) + $sub end)}
 | (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.activity_rule.layers) = [$t | to_entries[]
     | .key as $k | .value | tier_offer as $o
     | {seq: ($k + 1), condition_value: "\(.qty)", obtain_type: $o[0], obtain_value: $o[1], plays: addons}]
@@ -270,14 +273,13 @@ Existing tiers keep their texts and style. A text without placeholders such as `
 ## Subscriptions
 
 A play can let buyers subscribe to its products at a chosen frequency. The subscription discount is
-taken off the unit price first, then the tier offer. Renewal orders keep both discounts, but not the
-add-ons. The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
+taken off the unit price first, then the tier offer; on a tier with a `price`, it comes off that price.
+Renewal orders keep both discounts and free shipping, but not gifts and upsells. The play owns this subscription plan: change it here, not with `marketing selling-plans`. It is
 deleted together with the play.
 
 Tell the user, when it applies:
 - Buyers see the subscription only when the store has a payment method that supports subscriptions. The
   CLI cannot check this.
-- On a tier with a `price`, subscribers pay that same price, so the subscription saves them nothing.
 - A product that is already in a selling plan (`marketing selling-plans get-by-products`) is accepted
   without an error, but while the play is active its page offers only the play's subscription.
 - Buyers who already subscribed keep renewing at the frequency and the discounts they bought with, also
@@ -307,6 +309,11 @@ def obj: if type == "string" then fromjson else . end;
 def only($allowed): (keys_unsorted - $allowed) as $k | if $k == [] then . else error("unknown keys: \($k)") end;
 def freq: "\(.interval):\(.interval_count)";
 def is_subscription: any(.tiers[]; .application.target == "price_adjustment");
+def for_subscription: (if any(.tiers[]; .application.scope == "specific_items") then . else .renewal = true end)
+  | .tiers[] |= ((if .reward.type == "volume_price" then .reward.price_base = "base" else . end)
+    | .application.item_set[]? |= {match: {all: [{by, ids}, {not: {by: "purchase", ids: ["subscription"]}}]}} + del(.by, .ids));
+def for_one_time: del(.renewal) | .tiers[] |= (del(.reward.price_base)
+  | .application.item_set[]? |= (if .match.all[0].by then .match.all[0] + del(.match) else . end));
 def subscription_tier: {
   interval: {type: "item_set", item_set: [{quantity: 1, match: {all: [{by: "purchase", ids: ["subscription:\(freq)"]},
     {not: {by: "properties", properties: [{key: "_subscription_source", value: "app"}]}}]}}]},
@@ -329,8 +336,7 @@ def option_text($off): "Delivered every {delivery_frequency} {delivery_interval}
 | (.rule.typed_rules[] | select(.rule_type == "RT_LINKED_DISCOUNT").rule_value) |= (
     .entitled_purchase.purchase_types = ["PUR_ONE_TIME"] + (if $on then ["PUR_SUBSCRIPTION"] else [] end)
     | (first(.discount_rule.calculate_schema.tier_groups[] | select(is_subscription).display_name) // "\(.discount_info.display_name) Subscription") as $name
-    | .discount_rule.calculate_schema.tier_groups |= (map(select(is_subscription | not)
-          | if all(.tiers[]; .application.scope == "all") then (if $on then .renewal = true else del(.renewal) end) else . end)
+    | .discount_rule.calculate_schema.tier_groups |= (map(select(is_subscription | not) | for_one_time | if $on then for_subscription else . end)
         + (if $on then [{display_name: $name, mode: "best_match", renewal: true, tiers: ($o | map(subscription_tier))}] else [] end)))
 | (.rule.typed_rules[] | select(.rule_type == "RT_VD_QUOTE").rule_value.subscription.enabled) = $on
 | .rule.typed_rules |= map(select(.rule_type != "RT_LINKED_SUBSCRIPTION_PLAN")) + [{rule_type: "RT_LINKED_SUBSCRIPTION_PLAN", rule_value:

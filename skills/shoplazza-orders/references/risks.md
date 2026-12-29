@@ -24,7 +24,8 @@ records a merchant (or app) attaches after manual review — e.g. "标记成高�
 ```
 
 - `level` — **required on create**; enum `low` · `medium` · `high` (高风险 → `high`).
-- `details` — string array; put the user's stated reasons here, verbatim.
+- `details` — **required on create**: string array; put the user's stated reasons here, verbatim. Ask when
+  they gave none.
 - `properties` — optional string→string custom map.
 - Everything nests under the required `risk` object.
 - Deleting/updating a record leaves the order and its other risk records untouched.
