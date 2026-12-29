@@ -52,10 +52,10 @@ Intent → command, highest-fit tier first. The authoritative flags/params live 
 | Get order by order NUMBER (#…) | `orders get-by-number --number <number>` |
 | List with filters `+search` lacks (ids, skus, tags, fuzzy search…) | `orders list --<param> <value> …` (see `schema orders.list`) |
 | Create an order on a customer's behalf (手工建单 / 代客下单) | `orders create --data '{"order":{…}}'` — heavy nested body → [references/orders-create.md](references/orders-create.md) |
-| Update order note / tags / shipping address | `orders update --order-id <id> --data '{"order":{…}}'` |
-| Cancel an order (destructive → `--dry-run` first) | `orders cancel --order-id <id> [--data '{"reason":"…"}']` |
+| Update order note / tags / shipping address / taxes | `orders update --order-id <id> --data '{"order":{…}}'` — `tags` replaces them all, so send the ones to keep too; shipping line and fees only while the order is `opened`; taxes → [references/orders-create.md](references/orders-create.md#taxes) |
+| Cancel an order (destructive → `--dry-run` first) | `orders cancel --order-id <id> [--data '{"reason":"…"}']` — an unpaid order becomes `cancelled`. **A paid one becomes `finished`: the buyer is not refunded and the reason is not saved.** Check `financial_status` first and tell the user; the refund is a separate `+refund` |
 | Mark an order paid | `orders pay --order-id <id> --data '{"payment_line":{"payment_channel":"<channel>","payment_method":"<method>","transaction_no":"<txn>"}}'` — **empty body = bogus TEST payment**; real channel/method/txn go in `payment_line`, custom display name in `gateway` (`schema orders.pay`) |
-| Delete an order (destructive → `--dry-run` first) | `orders delete --order-id <id>` |
+| Delete an order (only a `cancelled` one; destructive → `--dry-run` first) | `orders delete --order-id <id>` |
 | Fulfillment records CRUD / cancel / complete | `orders fulfillments …` → [references/fulfillments.md](references/fulfillments.md) |
 | Refund records (one order / store-wide / finish) | `orders refunds …` → [references/refunds.md](references/refunds.md) |
 | Fraud risk records (标记高风险) | `orders risks …` → [references/risks.md](references/risks.md) |
@@ -78,8 +78,9 @@ Intent → command, highest-fit tier first. The authoritative flags/params live 
 4. **All required present** → execute, with safety per shoplazza-common:
    - **`+refund` moves money — ALWAYS `--dry-run` first**, restate in plain language (which
      order, how much, note, inventory returned or not), wait for the user's go-ahead, then
-     run for real. An order paid through `customize_payment` or `bogus` stays in progress
-     until `orders refunds finish` → [references/refunds.md](references/refunds.md).
+     run for real. An order paid through `customize_payment` or `bogus` is not refunded
+     automatically: the user pays the buyer back, then `orders refunds finish` →
+     [references/refunds.md](references/refunds.md).
    - **Destructive leaves** (`orders cancel` / `orders delete` / `fulfillments cancel` /
      `risks delete` / `post-sales delete` / `shipping-schemas delete-zone` /
      `shipping-schemas save-general`) — `--dry-run`
@@ -107,7 +108,7 @@ Intent → command, highest-fit tier first. The authoritative flags/params live 
 | 退款 / 给买家退 X 元 / refund the buyer | `+refund` | amount → `--amount` verbatim; stated reason → `--note`; "库存退回去/restock" → `--return-items` |
 | 改运单号 / 运单号填错了 / fix the tracking number | `+update-tracking` | needs all three: `--order-id`, `--fulfillment-id`, `--tracking` |
 | 订单号 #… 的详情 / look up order by number | `get-by-number` (leaf) | `--number …`; a leading `#` is dropped by the CLI; internal IDs go to `get` instead |
-| 手工建单 / 代客下单 / create an order for a customer | `create` (leaf) | heavy nested body under `order` → [references/orders-create.md](references/orders-create.md); resolve `variant_id` via `products +search`; never fabricate buyer identity, address, or price |
+| 手工建单 / 代客下单 / create an order for a customer | `create` (leaf) | heavy nested body under `order` → [references/orders-create.md](references/orders-create.md); resolve `product_id` + `variant_id` via `products +search`; never fabricate buyer identity, address, or price |
 | 取消订单 / cancel order X | `cancel` (leaf) | id → `--order-id`; a stated reason → `--data '{"reason":"…"}'` (optional); **not** `fulfillments cancel` |
 | 取消发货记录 / cancel a fulfillment | `fulfillments cancel` (leaf) | both `--order-id` and `--fulfillment-id`; **not** `orders cancel` |
 | 标记高风险 / 像欺诈单 / flag as fraud | `risks create` (leaf) | 高/中/低 → `level` `high`/`medium`/`low`; stated reason → `details` array → [references/risks.md](references/risks.md) |
@@ -128,7 +129,7 @@ Only **no-default** flags are askable.
 | `+update-tracking` | whichever of `--order-id` / `--fulfillment-id` / `--tracking` is missing | `--company`, `--tracking-url` only if the user gave them | `--company-code`, `--notify` (set only on explicit re-notify wording) |
 | `+search` / `+count` | *(nothing — all filters optional; never ask)* | filters from wording via the enum table | `--page-limit`; time bounds only from the user's own time words |
 | `cancel` (leaf) | order id if absent | `reason` body only if the user stated one | `reason` (optional — omit if not given) |
-| `create` (leaf) | any missing required buyer/address sub-field (`last_name`, `email`, `country_code`, `province`, `province_code`, `city`, `address`, `zip`) and the line item(s) — **never fabricate identity, address, or price**; ask or look up `variant_id` via `products +search` | `currency_code` from the store (`shop info get --jq '.data.currency'`); a neutral `shipping_name` label ("Standard Shipping"); an omitted catalog `price` (the variant prices it) | notify flags, `tags`, `note`, `discount_application`, `payment_line` (record payment via `orders pay`) |
+| `create` (leaf) | any missing required buyer/address sub-field (`last_name`, `email`, `country`, `country_code`, `province`, `province_code`, `city`, `address`, `zip`) and the line item(s) — **never fabricate identity, address, or price**; ask or look up `product_id` + `variant_id` via `products +search` | `currency_code` from the store (`shop info get --jq '.data.currency'`); a neutral `shipping_name` label ("Standard Shipping"); an omitted catalog `price` (the variant prices it) | notify flags, `tags`, `note`, `discount_application`, `payment_line` (record payment via `orders pay`) |
 
 ### Never-ask list
 
@@ -150,7 +151,7 @@ user's own time words — never invent a time range).
 | "找最近 7 天还没发货的订单" | SEARCH — `+search --fulfillment-status waiting --since <today-7d>`; no `--until` |
 | "取消订单 777，原因是买家申请" | CANCEL — `orders cancel --order-id 777 --data '{"reason":"买家申请"}'`; `--dry-run` first + restate |
 | "订单 888 像欺诈单，标成高风险" | RISK — `orders risks create --order-id 888 --data '{"risk":{"level":"high","details":["…"]}}'`; restate before writing |
-| "手工帮客户下个单：1 件 variant V123，单价 29.9，寄给 John Doe (john@x.com)，美国加州洛杉矶 123 Main St 90012" | CREATE — build the nested `order` body (line_items `variant_id`+`quantity`+`price`, full `shipping_address` incl. `province_code`, `shipping_line`, `tax_total`, `currency_code`), restate + `--dry-run` first → [references/orders-create.md](references/orders-create.md) |
+| "手工帮客户下个单：1 件 variant V123，单价 29.9，寄给 John Doe (john@x.com)，美国加州洛杉矶 123 Main St 90012" | CREATE — build the nested `order` body (line_items `product_id`+`variant_id`+`quantity`+`price`, full `shipping_address` incl. `country` and `province_code`, `shipping_line`, `tax_total`, `currency_code`), restate + `--dry-run` first → [references/orders-create.md](references/orders-create.md) |
 | "帮客户下个单" (no items / buyer given) | ASK — which variant(s) & quantity, and the buyer's shipping details (name, email, address); **never fabricate** them. `shipping_price`/`tax_total` are money — use stated amounts, or `"0.00"` only when the user implies no charge and restate that |
 
 ## Status enums (memorize these three)
@@ -256,8 +257,8 @@ shoplazza-common).
 | A search "for one buyer" returns the whole store | The filter was dropped, or the page just looks small | Cross-check with `orders +count` filtered vs unfiltered before answering — see shoplazza-common → "Reading a filtered list" |
 | `keyword_scope_fields=["email"]` or `["order_no"]` returns 0 hits | Those are the schema **description's** example strings, not the accepted vocabulary | Use the `fuzzy_fields` field names (`shipping_email`, `number`, `name`, …) — see "Searching orders precisely" |
 | `unknown flag: --fields` | No orders command has `--fields` | Project with `--jq` |
-| `orders create` rejected for missing fields | Whole body nests under an `order` wrapper; `line_items[].quantity`, `shipping_address` (last_name, email, country_code, province, province_code, city, address, zip), `shipping_line` (shipping_name, shipping_price), `tax_total`, `currency_code` are ALL required | Build the full nested body → [references/orders-create.md](references/orders-create.md) (verified against `schema orders.create --view request`) |
-| `orders create` order fails despite `country`/`province` set | `country_code` / `province_code` (ISO: `US`, `CA`) are the required keys — the display-name `country` / `province` are optional | Send both codes; see [references/orders-create.md](references/orders-create.md) |
+| `orders create` rejected for missing fields | Whole body nests under an `order` wrapper; `line_items[].quantity`, `shipping_address` (last_name, email, country, country_code, province, province_code, city, address, zip), `shipping_line` (shipping_name, shipping_price), `tax_total`, `currency_code` are ALL required, and a catalog line needs `product_id` with `variant_id` | Build the full nested body → [references/orders-create.md](references/orders-create.md) |
+| `orders create` fails on the address | It needs the names (`country`, `province`) and the ISO codes (`country_code`, `province_code`: `US`, `CA`); the schema shows `country` as optional | Send all four; see [references/orders-create.md](references/orders-create.md) |
 | Copied the `orders pay` `payment_line` object into `orders create` | In `orders create` the schema types `payment_line` as a **string** (registry flattening), unlike `orders pay` where it is an object | Omit `payment_line` on create; record payment afterward with `orders pay` |
 | `orders pay` with no body "succeeded" unexpectedly | Empty body = bogus **test** payment | Pass `payment_line` (payment_channel, payment_method, transaction_no) for a real channel, or `gateway` for a custom method |
 

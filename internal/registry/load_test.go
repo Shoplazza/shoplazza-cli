@@ -14,7 +14,7 @@ func resetLoadSpec() {
 	activeSpec = nil
 	specSource = ""
 	embeddedRevOnce = sync.Once{}
-	embeddedRev = ""
+	embeddedHeader = specHeader{}
 }
 
 func TestLoadSpec_EmbeddedSpec(t *testing.T) {

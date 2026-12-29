@@ -23,7 +23,7 @@ func waitUploadTask(ctx context.Context, c *client.Client, taskID string) (map[s
 	waitStart := time.Now()
 	consecutive := 0
 	fetch := func(ctx context.Context) (asynctask.Status, error) {
-		resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/task/" + taskID})
+		resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/task/" + taskID})
 		if err != nil {
 			if ctx.Err() != nil || !transientPollError(err) {
 				return asynctask.Status{}, err

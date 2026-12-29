@@ -16,7 +16,7 @@ import (
 
 func TestDiscountsList_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts" {
+		if r.URL.Path != "/openapi/2027-01/discounts" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -80,7 +80,7 @@ func TestDiscountsList_WithFilters(t *testing.T) {
 
 func TestDiscountsGet_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/d001" {
+		if r.URL.Path != "/openapi/2027-01/discounts/d001" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -111,7 +111,7 @@ func TestDiscountsGet_MockServer(t *testing.T) {
 
 func TestDiscountsGetByCode_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/by-code/CLI-ABC123" {
+		if r.URL.Path != "/openapi/2027-01/discounts/by-code/CLI-ABC123" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -139,7 +139,7 @@ func TestDiscountsGetByCode_MockServer(t *testing.T) {
 func TestDiscountsCancel_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/cancel" {
+		if r.URL.Path != "/openapi/2027-01/discounts/cancel" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -166,7 +166,7 @@ func TestDiscountsCancel_MockServer(t *testing.T) {
 func TestDiscountsRestart_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/restart" {
+		if r.URL.Path != "/openapi/2027-01/discounts/restart" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -194,7 +194,7 @@ func TestDiscountsDelete_NormalizesEmptyBody(t *testing.T) {
 		if r.Method != http.MethodDelete {
 			t.Errorf("method = %s, want DELETE", r.Method)
 		}
-		if r.URL.Path != "/openapi/2026-01/discounts/d001" {
+		if r.URL.Path != "/openapi/2027-01/discounts/d001" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusOK)
@@ -220,7 +220,7 @@ func TestDiscountsDelete_NormalizesEmptyBody(t *testing.T) {
 func TestDiscountsCombine_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/combine" {
+		if r.URL.Path != "/openapi/2027-01/discounts/combine" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -286,7 +286,7 @@ func TestShortcut_Search(t *testing.T) {
 func TestShortcut_Rebate_OrderTarget_Defaults(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/automatic" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -809,7 +809,7 @@ func TestShortcut_Flashsale_StockMustBePositive(t *testing.T) {
 func TestShortcut_MnDiscount_Defaults(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/automatic" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -1015,7 +1015,7 @@ func TestShortcut_MnDiscount_InvalidCombines(t *testing.T) {
 func TestShortcut_PercentCode_OrderTarget_AutoCode(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/non-automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/non-automatic" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)

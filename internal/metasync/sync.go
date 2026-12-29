@@ -123,6 +123,10 @@ func doRefresh(ctx context.Context, currentVersion string) (Result, error) {
 	if spec.GeneratedAt != m.Revision {
 		return res, errors.New("metasync: spec generated_at does not match manifest revision")
 	}
+	if !registry.SameAPIVersion(spec.Version) {
+		markChecked(origin)
+		return res, nil
+	}
 	path, err := registry.CachedSpecPath()
 	if err != nil {
 		return res, err

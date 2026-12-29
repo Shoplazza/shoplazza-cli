@@ -24,13 +24,13 @@ func TestResolvePreviewPath_BoundCustomTemplate(t *testing.T) {
 				map[string]any{"suffix": "bound", "type": typ, "obj_id": "obj-9"},
 				map[string]any{"suffix": "unbound", "type": typ, "obj_id": nil},
 			}}})
-		case p == "/openapi/2026-01/collections/obj-9":
+		case p == "/openapi/2027-01/collections/obj-9":
 			_ = json.NewEncoder(w).Encode(map[string]any{"collection": map[string]any{"id": "obj-9", "handle": "new-arrivals"}})
-		case p == "/openapi/2026-01/pages/obj-9":
+		case p == "/openapi/2027-01/pages/obj-9":
 			_ = json.NewEncoder(w).Encode(map[string]any{"page": map[string]any{"id": "obj-9", "url": "/pages/about-us"}})
-		case p == "/openapi/2026-01/collections":
+		case p == "/openapi/2027-01/collections":
 			_ = json.NewEncoder(w).Encode(map[string]any{"collections": []any{map[string]any{"handle": "first-one"}}})
-		case p == "/openapi/2026-01/pages":
+		case p == "/openapi/2027-01/pages":
 			_ = json.NewEncoder(w).Encode(map[string]any{"pages": []any{map[string]any{"url": "/pages/first-page"}}})
 		default:
 			t.Errorf("unexpected request %s", p)
@@ -57,7 +57,7 @@ func TestResolvePreviewPath_BoundCustomTemplate(t *testing.T) {
 // singular /blog/<handle>, not the plural blog listing.
 func TestResolvePreviewPath_ArticleTemplate(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/articles" {
+		if r.URL.Path != "/openapi/2027-01/articles" {
 			t.Errorf("unexpected request %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 			return
