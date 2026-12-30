@@ -39,14 +39,14 @@ func derivePkgRoot(exePath string) string {
 	return filepath.Dir(filepath.Dir(exePath))
 }
 
-// BuildEntryPath returns <pkgRoot>/scripts/jsbuild/index.js.
-func BuildEntryPath(pkgRoot string) string {
-	return filepath.Join(pkgRoot, "scripts", "jsbuild", "index.js")
+// BuildEntryPath returns the build entry in the directory EnsureToolchain returned.
+func BuildEntryPath(entries string) string {
+	return filepath.Join(entries, "index.js")
 }
 
-// DevEntryPath returns <pkgRoot>/scripts/jsbuild/dev/index.js.
-func DevEntryPath(pkgRoot string) string {
-	return filepath.Join(pkgRoot, "scripts", "jsbuild", "dev", "index.js")
+// DevEntryPath returns the dev server entry in the directory EnsureToolchain returned.
+func DevEntryPath(entries string) string {
+	return filepath.Join(entries, "dev", "index.js")
 }
 
 // NodePath returns the absolute path to the `node` binary, or a type=validation

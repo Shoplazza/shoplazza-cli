@@ -57,8 +57,8 @@ func decodeBuildResult(stdout []byte) (*BuildResult, *output.ExitError) {
 
 // RunBuild spawns the Node build entry, writes req on its stdin, and returns the
 // decoded result. The subprocess inherits the user's cwd (cmd.Dir) so its path
-// logic matches process.cwd(). require('vite') resolves through EnsureToolchain,
-// independent of cwd.
+// logic matches process.cwd(). require('vite') resolves from the entry file
+// location, independent of cwd.
 func RunBuild(ctx context.Context, req BuildRequest, userCwd string) (*BuildResult, *output.ExitError) {
 	pkgRoot, err := PkgRoot()
 	if err != nil {
@@ -71,15 +71,14 @@ func RunBuild(ctx context.Context, req BuildRequest, userCwd string) (*BuildResu
 	if exitErr := EnsureProjectDeps(ctx, userCwd); exitErr != nil { // first-build auto `npm install`
 		return nil, exitErr
 	}
-	env, exitErr := EnsureToolchain(ctx, pkgRoot)
+	entries, exitErr := EnsureToolchain(ctx, pkgRoot)
 	if exitErr != nil {
 		return nil, exitErr
 	}
 
 	payload, _ := json.Marshal(req)
-	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(pkgRoot))
+	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(entries))
 	cmd.Dir = userCwd
-	cmd.Env = env
 	cmd.Stdin = bytes.NewReader(append(payload, '\n'))
 	cmd.Stderr = os.Stderr // pass Node's verbose/debug logs straight through
 	stdout, runErr := cmd.Output()

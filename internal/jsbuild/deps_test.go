@@ -143,7 +143,7 @@ func TestEnsureProjectDeps_InstallFailure_IsValidationWithHint(t *testing.T) {
 	}
 }
 
-// newToolchainPkg creates a package root holding the build tool manifest, and
+// newToolchainPkg creates a package root holding scripts/jsbuild, and
 // points the user cache dir at a temp dir.
 func newToolchainPkg(t *testing.T, lock string) string {
 	t.Helper()
@@ -151,11 +151,11 @@ func newToolchainPkg(t *testing.T, lock string) string {
 	t.Setenv("XDG_CACHE_HOME", "")
 	root := t.TempDir()
 	dir := filepath.Join(root, "scripts", "jsbuild")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "dev"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"package.json": `{"name":"t"}`, "package-lock.json": lock} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+	for name, body := range map[string]string{"package.json": `{"name":"t"}`, "package-lock.json": lock, "dev/index.js": "entry"} {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -174,22 +174,13 @@ func mkVite() string {
 	return mkViteUnix
 }
 
-func nodePathOf(env []string) string {
-	for i := len(env) - 1; i >= 0; i-- {
-		if v, ok := strings.CutPrefix(env[i], "NODE_PATH="); ok {
-			return v
-		}
-	}
-	return ""
-}
-
-func TestEnsureToolchain_InstallsOncePerLock(t *testing.T) {
+func TestEnsureToolchain_InstallsOncePerVersion(t *testing.T) {
 	root := newToolchainPkg(t, "lock-1")
-	t.Setenv("NODE_PATH", "")
+	src := filepath.Join(root, "scripts", "jsbuild")
 	log := filepath.Join(t.TempDir(), "npm.log")
 	fakeNpm(t, log, mkVite())
 
-	env, exitErr := EnsureToolchain(context.Background(), root)
+	first, exitErr := EnsureToolchain(context.Background(), root)
 	if exitErr != nil {
 		t.Fatalf("unexpected error: %v", exitErr)
 	}
@@ -197,26 +188,30 @@ func TestEnsureToolchain_InstallsOncePerLock(t *testing.T) {
 	if !strings.Contains(string(rec), "ci") || !strings.Contains(string(rec), "--ignore-scripts") {
 		t.Errorf("npm args %q should be a locked install without scripts", rec)
 	}
-	first := nodePathOf(env)
-	if st, err := os.Stat(filepath.Join(first, "vite")); err != nil || !st.IsDir() {
-		t.Fatalf("NODE_PATH %q should hold the installed tools", first)
+	if !isDir(filepath.Join(first, "node_modules", "vite")) {
+		t.Errorf("%s should hold the installed tools", first)
+	}
+	if got, _ := os.ReadFile(DevEntryPath(first)); string(got) != "entry" {
+		t.Errorf("the entries should be next to the tools, got %q", got)
 	}
 
 	_ = os.Remove(log)
-	env, exitErr = EnsureToolchain(context.Background(), root)
-	if exitErr != nil || nodePathOf(env) != first {
-		t.Fatalf("second call: NODE_PATH %q err %v, want %q", nodePathOf(env), exitErr, first)
+	if again, exitErr := EnsureToolchain(context.Background(), root); exitErr != nil || again != first {
+		t.Fatalf("second call: %q err %v, want %q", again, exitErr, first)
 	}
 	if _, err := os.Stat(log); !os.IsNotExist(err) {
-		t.Error("npm must not run again for the same lock")
+		t.Error("npm must not run again for the same files")
 	}
 
-	if err := os.WriteFile(filepath.Join(root, "scripts", "jsbuild", "package-lock.json"), []byte("lock-2"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	env, exitErr = EnsureToolchain(context.Background(), root)
-	if exitErr != nil || nodePathOf(env) == first {
-		t.Errorf("a changed lock must install into another directory, got %q err %v", nodePathOf(env), exitErr)
+	for _, name := range []string{"package-lock.json", "dev/index.js"} {
+		if err := os.WriteFile(filepath.Join(src, filepath.FromSlash(name)), []byte("changed"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		next, exitErr := EnsureToolchain(context.Background(), root)
+		if exitErr != nil || next == first {
+			t.Errorf("a changed %s must install into another directory, got %q err %v", name, next, exitErr)
+		}
+		first = next
 	}
 }
 
@@ -228,8 +223,9 @@ func TestEnsureToolchain_UsesToolsInTheCheckout(t *testing.T) {
 		}
 		log := filepath.Join(t.TempDir(), "npm.log")
 		fakeNpm(t, log, "")
-		if _, exitErr := EnsureToolchain(context.Background(), root); exitErr != nil {
-			t.Fatalf("%s: unexpected error: %v", dir, exitErr)
+		got, exitErr := EnsureToolchain(context.Background(), root)
+		if want := filepath.Join(root, "scripts", "jsbuild"); exitErr != nil || got != want {
+			t.Fatalf("%s: got %q err %v, want %q", dir, got, exitErr, want)
 		}
 		if _, err := os.Stat(log); !os.IsNotExist(err) {
 			t.Errorf("%s: npm must not run when the tools are already there", dir)

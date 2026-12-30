@@ -7,7 +7,7 @@
 - `shoplazza update` fails with an error when the command still runs the old version, or no longer runs, after npm reports success.
 
 ### Changed
-- The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, which needs access to the npm registry once.
+- The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, and so does the first one after an update that changes them. That needs access to the npm registry.
 - `shoplazza update` refreshes the installed Agent Skills itself. `npm install -g shoplazza-cli` no longer does, nor does `shoplazza update` run from 2.4.3 or earlier; run `shoplazza update` once after either.
 
 ### Removed

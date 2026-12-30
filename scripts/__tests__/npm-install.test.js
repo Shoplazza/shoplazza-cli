@@ -93,6 +93,10 @@ test('the first extension build installs the build tools, the second reuses them
   const project = path.join(tmp, 'project');
   fs.cpSync(path.join(ROOT, 'scripts', 'jsbuild', '__tests__', 'fixtures', 'basic'), project, { recursive: true });
   const opts = { cwd: project, env: { ...env, npm_config_omit: 'optional' } };
+  // A vite of the user's own, installed globally next to the CLI.
+  const globalVite = path.join(runJs, '..', '..', '..', 'vite');
+  fs.mkdirSync(globalVite);
+  fs.writeFileSync(path.join(globalVite, 'index.js'), "throw new Error('loaded the global vite');");
   const build = () => must(cli(['checkout-extension', 'build', '--name', 'demo', '--format', 'json'], opts), 'build');
   const first = build();
   assert.equal(JSON.parse(first.stdout).ok, true);
