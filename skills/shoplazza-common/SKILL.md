@@ -365,10 +365,12 @@ A relative path is rejected with a `validation` error (exit 2) on every command 
 
 ## Updating the CLI and the skills
 
-Run this when the user asks to update the CLI or the skills. Also offer it when a json success
-envelope carries `_notice.update` (`current` / `latest` / `message`; on a terminal, a
-`⚡ shoplazza-cli X is available …` line on stderr): do not ignore it, but finish the user's current
-request first and wait for a yes. (`SHOPLAZZA_CLI_NO_UPDATE_CHECK` turns the check off.)
+Run this when the user asks to update the CLI or the skills. Also offer it when a command reports a
+newer version: `_notice.update` (`current` / `latest` / `message`) in a json envelope (success, error
+or `--dry-run`), or a `⚡ shoplazza-cli X is available …` line on stderr when the output has no
+envelope (`--jq`, `--format ndjson` / `table`). Every command repeats it until the update, and it is
+not an error. Do not ignore it: finish the user's current request, then offer the update once per
+conversation and wait for a yes. (`SHOPLAZZA_CLI_NO_UPDATE_CHECK` turns the check off.)
 
 The CLI and the skills are installed separately, so update both unless the user named only one.
 

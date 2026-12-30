@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Agents and scripts see the new-version notice in more outputs. Error envelopes and `--dry-run` output carry `_notice`, as successful json output already did. When a successful command's output has no envelope (`--jq`, `--format pretty` / `table` / `ndjson` / `csv`), the notice is one line on stderr, also when stderr is not a terminal. Before, agents got it in successful json output only. stdout is unchanged except for `_notice` in `--dry-run` json; `SHOPLAZZA_CLI_NO_NOTICE=1` turns both off for agents and scripts.
+
 ### Fixed
 - `checkout-extension dev` pushes the bundle it just built on every save. After a few edits it could push an older one, and a save made during a build could be lost. It also removes the bundle each build replaces from `dist/`.
 - `checkout-extension dev` keeps running when a save does not build, for example on a syntax error: it prints the error, and the page keeps the last bundle until a save builds. Before, the dev server exited.
