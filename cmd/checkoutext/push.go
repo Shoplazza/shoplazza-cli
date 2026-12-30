@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -64,7 +63,7 @@ a new version on the server. The version is NOT activated — use
 			if len(res.Artifacts) == 0 {
 				return output.ErrInternal("build produced no artifacts for '%s'", localID)
 			}
-			artifactRel, aErr := selectJSArtifact(localID, res.Artifacts)
+			artifactRel, aErr := jsbuild.SelectJSArtifact(localID, res.Artifacts)
 			if aErr != nil {
 				return aErr
 			}
@@ -85,19 +84,6 @@ a new version on the server. The version is NOT activated — use
 	// hide the shared flag so the help text stops advertising it.
 	_ = cmd.Flags().MarkHidden("dry-run")
 	return cmd
-}
-
-// selectJSArtifact picks the JS bundle from the build output. The upload
-// target is the .js entry — not source maps or extracted CSS, which the build
-// can emit alongside it.
-func selectJSArtifact(name string, artifacts []string) (string, *output.ExitError) {
-	for _, a := range artifacts {
-		if strings.HasSuffix(a, ".js") {
-			return a, nil
-		}
-	}
-	return "", output.ErrValidation("build for '%s' produced no .js artifact (got: %s)",
-		name, strings.Join(artifacts, ", "))
 }
 
 // runPush uploads the built artifact, creates/commits the extension, writes back

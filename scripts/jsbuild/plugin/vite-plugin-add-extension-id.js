@@ -1,10 +1,17 @@
 const path = require('path');
-const parseExtension = (str, name) => {
-  const data = str.split(/(?:import\s*(?:.*?)\s*from\s*(?:.*?)\s*;)/g);
-  const main = data[data.length - 1];
-  const id = JSON.stringify(name);
-  const importString = str.match(/(?:import\s*(?:.*?)\s*from\s*(?:.*?)\s*;)/g)?.join(' ') || '';
-  return `${importString}(function(){const __EXTENSION_ID__=${id};${main}})()`;
+const acorn = require('acorn');
+const MagicString = require('magic-string');
+
+const parseExtension = (code, name) => {
+  const { body } = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+  const main = new MagicString(code);
+  let importString = '';
+  for (const { type, start, end } of body) {
+    if (type !== 'ImportDeclaration') continue;
+    importString += code.slice(start, end).replace(/;?$/, ';');
+    main.update(start, end, ';');
+  }
+  return `${importString}(function(){const __EXTENSION_ID__=${JSON.stringify(name)};${main}\n})()`;
 };
 module.exports = {
   vitePluginAddExtensionId: function () {
@@ -14,7 +21,7 @@ module.exports = {
       apply: 'build',
       transform: (code, _id) => {
         const normId = _id.split(path.sep).join('/'); // cross-platform: match on forward slashes
-        if (/\/extensions\/.*\/src\/index\.js/.test(normId)) {
+        if (/\/extensions\/.*\/src\/index\.js$/.test(normId)) {
           return parseExtension(code, normId.match(/extensions\/(\S*)\/src\/index\./)[1]);
         }
         return code;

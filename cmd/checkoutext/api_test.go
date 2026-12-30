@@ -51,22 +51,6 @@ func currentStoreConfig(domain string) core.CliConfig {
 	}
 }
 
-// ── selectJSArtifact ─────────────────────────────────────────────────────────
-
-func TestSelectJSArtifact_PicksFirstJS(t *testing.T) {
-	got, exitErr := selectJSArtifact("demo", []string{"dist/demo.abc.css", "dist/demo.abc.js", "dist/demo.abc.js.map"})
-	if exitErr != nil || got != "dist/demo.abc.js" {
-		t.Fatalf("got %q err %v, want dist/demo.abc.js", got, exitErr)
-	}
-}
-
-func TestSelectJSArtifact_NoJSIsValidation(t *testing.T) {
-	_, exitErr := selectJSArtifact("demo", []string{"dist/demo.abc.css", "dist/demo.abc.js.map"})
-	if exitErr == nil || exitErr.Detail.Type != output.TypeValidation {
-		t.Fatalf("no .js artifact must be type=validation, got %v", exitErr)
-	}
-}
-
 // ── asString ─────────────────────────────────────────────────────────────────
 
 func TestAsString_HandlesJSONNumber(t *testing.T) {
