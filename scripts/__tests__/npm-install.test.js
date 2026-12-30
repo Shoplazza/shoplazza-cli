@@ -7,11 +7,12 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { stage } = require('../npm-release.js');
+const { stage, PLATFORMS } = require('../npm-release.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const WINDOWS = process.platform === 'win32';
 const HOST = `${process.platform}-${process.arch}`;
+const HOST_PKG = `shoplazza-cli-${HOST.replace('win32', 'windows')}`;
 const VERSION = require('../../package.json').version;
 
 let tmp, env, prefix, installLog, runJs;
@@ -48,7 +49,7 @@ function release(version) {
   // The platform package is not in the registry yet: point the main one at the tarball.
   const manifest = path.join(main, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-  pkg.optionalDependencies[`shoplazza-cli-${HOST}`] = `file:${pack(platforms[HOST])}`;
+  pkg.optionalDependencies[HOST_PKG] = `file:${pack(platforms[HOST])}`;
   fs.writeFileSync(manifest, JSON.stringify(pkg));
   return pack(main);
 }
@@ -83,6 +84,27 @@ test('install warns about no install scripts', () => {
 test('the installed command runs this version', () => {
   const r = must(cli(['--version']), 'shoplazza --version');
   assert.match(r.stdout, new RegExp(`shoplazza version ${VERSION.replace(/\./g, '\\.')}`));
+});
+
+// The fake programs are shell scripts.
+test('every platform runs the program of its own package', { skip: WINDOWS }, () => {
+  const fake = path.join(tmp, 'fake');
+  fs.writeFileSync(fake, '#!/bin/sh\necho "$0"\n');
+  const out = path.join(tmp, 'all', 'node_modules');
+  const { main } = stage({ version: VERSION, binaries: Object.fromEntries(Object.keys(PLATFORMS).map((key) => [key, fake])), out });
+
+  const names = Object.keys(JSON.parse(fs.readFileSync(path.join(main, 'package.json'), 'utf8')).optionalDependencies);
+  assert.deepEqual(names, ['windows-x64', 'windows-arm64', 'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64']
+    .map((suffix) => `shoplazza-cli-${suffix}`));
+  Object.keys(PLATFORMS).forEach((key, i) => {
+    const [platform, arch] = key.split('-');
+    const { os: oses, cpu } = JSON.parse(fs.readFileSync(path.join(out, names[i], 'package.json'), 'utf8'));
+    assert.deepEqual([oses, cpu], [[platform], [arch]]);
+    const script = `for (const [k, value] of Object.entries({ platform: '${platform}', arch: '${arch}' })) Object.defineProperty(process, k, { value });
+      require(${JSON.stringify(path.join(main, 'scripts', 'run.js'))});`;
+    const r = must(run(process.execPath, ['-e', script]), key);
+    assert.equal(path.dirname(r.stdout.trim()), path.join(out, names[i], 'bin'));
+  });
 });
 
 test('a non-zero exit code reaches the caller', () => {
@@ -138,7 +160,7 @@ test('shoplazza update replaces the running program', () => {
 
 // The release script runs on macOS and Linux only.
 test('publishing skips a version on npm only when it is the same package', { skip: WINDOWS }, () => {
-  const ours = path.join(tmp, 'stage', `shoplazza-cli-${HOST}`);
+  const ours = path.join(tmp, 'stage', HOST_PKG);
   const { version } = JSON.parse(fs.readFileSync(path.join(ours, 'package.json'), 'utf8'));
   const theirs = path.join(tmp, 'theirs');
   fs.cpSync(ours, theirs, { recursive: true });
@@ -175,10 +197,10 @@ test('publishing skips a version on npm only when it is the same package', { ski
 test('a missing platform package is explained', () => {
   const dir = path.dirname(path.dirname(runJs));
   for (const d of [path.join(dir, 'node_modules'), path.dirname(dir)]) {
-    fs.rmSync(path.join(d, `shoplazza-cli-${HOST}`), { recursive: true, force: true });
+    fs.rmSync(path.join(d, HOST_PKG), { recursive: true, force: true });
   }
   const r = cli(['--version']);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, new RegExp(`shoplazza-cli-${HOST}`));
+  assert.match(r.stderr, new RegExp(HOST_PKG));
   assert.match(r.stderr, /--include=optional/);
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.5 - 2026-12-30
+
+2.4.4 was not published to npm, so an update from 2.4.3 also brings the changes listed under 2.4.4.
+
+### Changed
+- The npm packages with the Windows program are named `shoplazza-cli-windows-x64` and `shoplazza-cli-windows-arm64`. npm refused `shoplazza-cli-win32-x64`. The install command stays `npm install -g shoplazza-cli`.
+
 ## 2.4.4 - 2026-12-30
 
 ### Fixed
