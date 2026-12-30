@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
@@ -54,7 +56,7 @@ func EnsureToolchain(ctx context.Context, pkgRoot string) (string, *output.ExitE
 	}
 	root := filepath.Join(cache, "shoplazza-cli", "jsbuild")
 	dir := filepath.Join(root, fmt.Sprintf("%s-%s-%s", runtime.GOOS, runtime.GOARCH, hex.EncodeToString(sum.Sum(nil)[:6])))
-	if !hasTools(dir) {
+	if !complete(dir) {
 		if exitErr := installToolchain(ctx, files, root, dir); exitErr != nil {
 			return "", exitErr
 		}
@@ -82,8 +84,7 @@ func entryFiles(src string) ([]entryFile, error) {
 	return files, err
 }
 
-// installToolchain installs into a temp dir and renames it to dir, replacing a
-// dir that has lost its tools.
+// installToolchain installs into a temp dir and moves it to dir.
 func installToolchain(ctx context.Context, files []entryFile, root, dir string) *output.ExitError {
 	npmPath, err := exec.LookPath("npm")
 	if err != nil {
@@ -116,7 +117,7 @@ func installToolchain(ctx context.Context, files []entryFile, root, dir string) 
 	cmd.Stdout = os.Stderr // keep stdout clean for the build's JSON protocol
 	cmd.Stderr = os.Stderr
 	err = cmd.Run()
-	if err == nil && !hasTools(tmp) {
+	if err == nil && !isDir(filepath.Join(tmp, "node_modules", "vite")) {
 		err = errors.New("npm reported success but did not install them")
 	}
 	if err != nil {
@@ -124,18 +125,75 @@ func installToolchain(ctx context.Context, files []entryFile, root, dir string) 
 			fmt.Sprintf("installing the build tools failed: %s", err.Error()),
 			"check the network and the npm registry in use (npm config get registry), then retry")
 	}
-	if !hasTools(dir) {
-		_ = os.RemoveAll(dir)
+	if err := recordFiles(tmp); err != nil {
+		return output.ErrInternal("cannot list the build tools in %s: %s", tmp, err.Error())
 	}
-	if err := os.Rename(tmp, dir); err != nil && !hasTools(dir) { // a parallel build may have finished first
+	if err := moveTools(tmp, dir); err != nil {
 		return output.ErrInternal("cannot move the build tools to %s: %s", dir, err.Error())
 	}
 	return nil
 }
 
-func hasTools(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, "node_modules", "vite", "package.json"))
-	return err == nil
+// moveTools renames from to to, replacing incomplete tools there. It retries for
+// two seconds: on Windows a virus scan of the new files blocks the rename.
+func moveTools(from, to string) error {
+	for i := 0; ; i++ {
+		err := os.Rename(from, to)
+		if err == nil || complete(to) { // a parallel build may have finished first
+			return nil
+		}
+		if i == 20 {
+			return err
+		}
+		_ = os.RemoveAll(to)
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// sizesFile maps each file of the installed tools to its size.
+const sizesFile = ".sizes.json"
+
+func recordFiles(dir string) error {
+	sizes := map[string]int64{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		sizes[rel] = info.Size()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(sizes)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, sizesFile), data, 0o644)
+}
+
+// complete reports whether every recorded file is still in dir at its full size.
+func complete(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, sizesFile))
+	if err != nil {
+		return false
+	}
+	var sizes map[string]int64
+	if json.Unmarshal(data, &sizes) != nil || len(sizes) == 0 {
+		return false
+	}
+	for rel, size := range sizes {
+		info, err := os.Lstat(filepath.Join(dir, rel))
+		if err != nil || info.Size() != size {
+			return false
+		}
+	}
+	return true
 }
 
 func isDir(path string) bool {

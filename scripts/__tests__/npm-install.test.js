@@ -104,6 +104,11 @@ test('the first extension build installs the build tools, the second reuses them
   const second = build();
   assert.doesNotMatch(second.stderr, /Installing the build tools/);
   assert.deepEqual(JSON.parse(second.stdout).artifacts, JSON.parse(first.stdout).artifacts);
+
+  // A virus scanner or a cleaner took a tool away.
+  const tool = fs.readdirSync(env.HOME, { recursive: true }).find((p) => p.endsWith(path.join('node_modules', '@esbuild')));
+  fs.rmSync(path.join(env.HOME, tool), { recursive: true });
+  assert.match(build().stderr, /Installing the build tools/);
 });
 
 test('shoplazza update replaces the running program', () => {
@@ -129,6 +134,42 @@ test('shoplazza update replaces the running program', () => {
   const r = must(cli(['update', '--format', 'json'], { env: updateEnv }), 'shoplazza update');
   assert.equal(JSON.parse(r.stdout).updated, true);
   assert.match(must(cli(['--version']), 'shoplazza --version').stdout, /shoplazza version 99\.0\.0/);
+});
+
+// The release script runs on macOS and Linux only.
+test('publishing skips a version on npm only when it is the same package', { skip: WINDOWS }, () => {
+  const ours = path.join(tmp, 'stage', `shoplazza-cli-${HOST}`);
+  const { version } = JSON.parse(fs.readFileSync(path.join(ours, 'package.json'), 'utf8'));
+  const theirs = path.join(tmp, 'theirs');
+  fs.cpSync(ours, theirs, { recursive: true });
+  fs.appendFileSync(path.join(theirs, 'bin', 'shoplazza'), 'x');
+  const bin = path.join(tmp, 'registry');
+  const log = path.join(tmp, 'published.log');
+  fs.mkdirSync(bin);
+  // An npm whose registry serves the package in $ON_NPM, if set.
+  fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh
+    export PATH="$REAL_PATH"
+    case "$1 $2" in
+      view*) [ -z "$ON_NPM" ] && exit 1; echo '${version}' ;;
+      publish*) echo "$2" >> '${log}' ;;
+      "pack shoplazza-cli-"*) shift 2; exec npm pack "$ON_NPM" "$@" ;;
+      *) exec npm "$@" ;;
+    esac\n`, { mode: 0o755 });
+  const publish = (onNpm) => {
+    fs.rmSync(log, { force: true });
+    const r = run(process.execPath, ['-e', 'require(process.argv[1]).publish(process.argv[2])', path.join(ROOT, 'scripts', 'npm-release.js'), ours],
+      { env: { ...env, PATH: bin + path.delimiter + env.PATH, REAL_PATH: env.PATH, ON_NPM: onNpm } });
+    return { ...r, published: fs.existsSync(log) };
+  };
+
+  const missing = must(publish(''), 'publish');
+  assert.equal(missing.published, true);
+  const same = must(publish(ours), 'publish again');
+  assert.equal(same.published, false);
+  const other = publish(theirs);
+  assert.notEqual(other.status, 0);
+  assert.equal(other.published, false);
+  assert.match(other.stderr, /differs from this release/);
 });
 
 test('a missing platform package is explained', () => {

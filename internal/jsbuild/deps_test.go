@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
@@ -163,22 +164,24 @@ func newToolchainPkg(t *testing.T, lock string) string {
 }
 
 const (
-	mkViteUnix    = "/bin/mkdir -p node_modules/vite && echo {} > node_modules/vite/package.json"
-	mkViteWindows = "mkdir node_modules\\vite && echo {} > node_modules\\vite\\package.json"
+	mkToolsUnix = "/bin/mkdir -p node_modules/vite node_modules/esbuild && echo {} > node_modules/vite/package.json" +
+		" && echo binary > node_modules/esbuild/esbuild"
+	mkToolsWindows = "mkdir node_modules\\vite node_modules\\esbuild && echo {} > node_modules\\vite\\package.json" +
+		" && echo binary > node_modules\\esbuild\\esbuild"
 )
 
-func mkVite() string {
+func mkTools() string {
 	if runtime.GOOS == "windows" {
-		return mkViteWindows
+		return mkToolsWindows
 	}
-	return mkViteUnix
+	return mkToolsUnix
 }
 
 func TestEnsureToolchain_InstallsOncePerVersion(t *testing.T) {
 	root := newToolchainPkg(t, "lock-1")
 	src := filepath.Join(root, "scripts", "jsbuild")
 	log := filepath.Join(t.TempDir(), "npm.log")
-	fakeNpm(t, log, mkVite())
+	fakeNpm(t, log, mkTools())
 
 	first, exitErr := EnsureToolchain(context.Background(), root)
 	if exitErr != nil {
@@ -204,11 +207,24 @@ func TestEnsureToolchain_InstallsOncePerVersion(t *testing.T) {
 		t.Error("npm must not run again for the same files")
 	}
 
-	if err := os.Remove(filepath.Join(first, "node_modules", "vite", "package.json")); err != nil {
-		t.Fatal(err)
+	damage := map[string]func(string) error{
+		"removed":   os.Remove,
+		"truncated": func(p string) error { return os.Truncate(p, 0) },
 	}
-	if again, exitErr := EnsureToolchain(context.Background(), root); exitErr != nil || again != first || !hasTools(first) {
-		t.Fatalf("damaged tools: got %q err %v, want them installed again in %q", again, exitErr, first)
+	for how, do := range damage {
+		for _, name := range []string{"node_modules/vite/package.json", "node_modules/esbuild/esbuild", "dev/index.js"} {
+			file := filepath.Join(first, filepath.FromSlash(name))
+			if err := do(file); err != nil {
+				t.Fatal(err)
+			}
+			again, exitErr := EnsureToolchain(context.Background(), root)
+			if exitErr != nil || again != first {
+				t.Fatalf("%s %s: got %q err %v, want %q", name, how, again, exitErr, first)
+			}
+			if st, err := os.Stat(file); err != nil || st.Size() == 0 {
+				t.Errorf("%s %s: the tools were not installed again", name, how)
+			}
+		}
 	}
 
 	for _, name := range []string{"package-lock.json", "dev/index.js"} {
@@ -238,6 +254,38 @@ func TestEnsureToolchain_UsesToolsInTheCheckout(t *testing.T) {
 		if _, err := os.Stat(log); !os.IsNotExist(err) {
 			t.Errorf("%s: npm must not run when the tools are already there", dir)
 		}
+	}
+}
+
+func TestMoveTools_WaitsForABlockedRename(t *testing.T) {
+	root := t.TempDir()
+	from, to := filepath.Join(root, "from"), filepath.Join(root, "to")
+	if err := os.Mkdir(from, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(from, "esbuild.exe"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An open file blocks the rename on Windows, a read-only parent elsewhere.
+	release := f.Close
+	if runtime.GOOS != "windows" {
+		_ = f.Close()
+		if err := os.Chmod(root, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		release = func() error { return os.Chmod(root, 0o755) }
+	}
+	if os.Rename(from, to) == nil {
+		_ = release()
+		t.Skip("nothing blocks a rename here (running as root?)")
+	}
+	time.AfterFunc(300*time.Millisecond, func() { _ = release() })
+	if err := moveTools(from, to); err != nil {
+		t.Fatalf("moveTools: %v", err)
+	}
+	if !isDir(to) {
+		t.Error("the tools were not moved")
 	}
 }
 

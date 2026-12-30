@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { isDeepStrictEqual } = require('util');
 
 const ROOT = path.join(__dirname, '..');
 const REGISTRY = 'https://registry.npmjs.org/';
@@ -104,9 +105,28 @@ function published(name, version) {
   return r.status === 0 && r.stdout.trim() === version;
 }
 
+/** Lists the files of an npm package, a directory or name@version, with their hashes. */
+function packedFiles(spec) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shoplazza-pack-'));
+  try {
+    execFileSync('npm', ['pack', spec, '--pack-destination', tmp, '--prefer-online', '--registry', REGISTRY],
+      { stdio: ['ignore', 'ignore', 'inherit'] });
+    const tgz = path.join(tmp, fs.readdirSync(tmp)[0]);
+    const tar = (...args) => execFileSync('tar', [args[0], tgz, ...args.slice(1)], { maxBuffer: Infinity });
+    return tar('-tzf').toString().trim().split('\n').sort()
+      .map((file) => [file, crypto.createHash('sha256').update(tar('-xOzf', file)).digest('hex')]);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 function publish(dir) {
   const { name, version } = readJSON(path.join(dir, 'package.json'));
   if (published(name, version)) {
+    // The name may belong to someone else.
+    if (!isDeepStrictEqual(packedFiles(dir), packedFiles(`${name}@${version}`))) {
+      throw new Error(`${name}@${version} on npm differs from this release; check who published it: npm owner ls ${name}`);
+    }
     console.log(`${name}@${version} is already published`);
     return;
   }
@@ -158,4 +178,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { stage, PLATFORMS };
+module.exports = { stage, publish, PLATFORMS };
