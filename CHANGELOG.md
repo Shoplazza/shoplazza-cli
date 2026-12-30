@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.4 - 2026-12-30
 
 ### Fixed
 - `npm install -g shoplazza-cli` works with npm 12 and pnpm, which do not run install scripts. The install used to succeed there without the program, and an update removed a working one. The program now comes in a package for each platform (`shoplazza-cli-darwin-arm64` and so on) that npm picks by itself, so installing prints no `install-scripts` warning and downloads nothing from GitHub.
