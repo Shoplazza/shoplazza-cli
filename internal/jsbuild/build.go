@@ -84,9 +84,13 @@ func RunBuild(ctx context.Context, req BuildRequest, userCwd string) (*BuildResu
 	if exitErr := EnsureProjectDeps(ctx, userCwd); exitErr != nil { // first-build auto `npm install`
 		return nil, exitErr
 	}
+	entries, exitErr := EnsureToolchain(ctx, pkgRoot)
+	if exitErr != nil {
+		return nil, exitErr
+	}
 
 	payload, _ := json.Marshal(req)
-	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(pkgRoot))
+	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(entries))
 	cmd.Dir = userCwd
 	cmd.Stdin = bytes.NewReader(append(payload, '\n'))
 	cmd.Stderr = os.Stderr // pass Node's verbose/debug logs straight through

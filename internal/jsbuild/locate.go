@@ -1,5 +1,5 @@
-// Package jsbuild locates and drives the Node/Vite toolchain shipped inside the
-// shoplazza-cli npm package (scripts/jsbuild/ + node_modules/).
+// Package jsbuild drives the Node entries shipped in the shoplazza-cli npm
+// package (scripts/jsbuild/) and installs the build tools they need.
 package jsbuild
 
 import (
@@ -11,11 +11,10 @@ import (
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 )
 
-// PkgRoot resolves the npm package root containing scripts/jsbuild/ and node_modules/.
-// Order: ① $SHOPLAZZA_CLI_PKG_ROOT (dev/test override) ② build.DevPkgRoot
+// PkgRoot resolves the npm package root containing scripts/jsbuild/.
+// Order: ① $SHOPLAZZA_CLI_PKG_ROOT (set by scripts/run.js) ② build.DevPkgRoot
 // (repo path baked in by `make build`, honored only while scripts/jsbuild still
-// exists there) ③ derived from the running executable, whose npm layout is
-// <pkgRoot>/bin/shoplazza.
+// exists there) ③ derived from an executable at <pkgRoot>/bin/shoplazza.
 func PkgRoot() (string, error) {
 	if env := os.Getenv("SHOPLAZZA_CLI_PKG_ROOT"); env != "" {
 		return env, nil
@@ -40,14 +39,14 @@ func derivePkgRoot(exePath string) string {
 	return filepath.Dir(filepath.Dir(exePath))
 }
 
-// BuildEntryPath returns <pkgRoot>/scripts/jsbuild/index.js.
-func BuildEntryPath(pkgRoot string) string {
-	return filepath.Join(pkgRoot, "scripts", "jsbuild", "index.js")
+// BuildEntryPath returns the build entry in the directory EnsureToolchain returned.
+func BuildEntryPath(entries string) string {
+	return filepath.Join(entries, "index.js")
 }
 
-// DevEntryPath returns <pkgRoot>/scripts/jsbuild/dev/index.js.
-func DevEntryPath(pkgRoot string) string {
-	return filepath.Join(pkgRoot, "scripts", "jsbuild", "dev", "index.js")
+// DevEntryPath returns the dev server entry in the directory EnsureToolchain returned.
+func DevEntryPath(entries string) string {
+	return filepath.Join(entries, "dev", "index.js")
 }
 
 // NodePath returns the absolute path to the `node` binary, or a type=validation

@@ -28,6 +28,9 @@ type npmOps struct {
 	lookPath func() (string, error)
 	latest   func(ctx context.Context, npmPath string) (string, error)
 	install  func(ctx context.Context, npmPath string, out io.Writer) error
+	// running reports the version of the program at exe; "" when npm does not
+	// manage that path.
+	running func(ctx context.Context, exe string) (string, error)
 }
 
 func realNpmOps() npmOps {
@@ -46,7 +49,27 @@ func realNpmOps() npmOps {
 			c.Stderr = out
 			return c.Run()
 		},
+		running: func(ctx context.Context, exe string) (string, error) {
+			if !managedByNpm(exe) {
+				return "", nil
+			}
+			out, err := exec.CommandContext(ctx, exe, "--version").Output()
+			if err != nil {
+				return "", err
+			}
+			// "shoplazza version 2.3.0 (2026-12-22)"
+			fields := strings.Fields(string(out))
+			if len(fields) < 3 {
+				return "", fmt.Errorf("unexpected --version output %q", out)
+			}
+			return fields[2], nil
+		},
 	}
+}
+
+// managedByNpm reports whether exe is in the npm package or one of its platform packages.
+func managedByNpm(exe string) bool {
+	return strings.Contains(filepath.ToSlash(exe), "node_modules/"+npmPackage)
 }
 
 // NewCmdUpdate creates the `update` command, which self-updates via `npm install -g shoplazza-cli@latest`.
@@ -136,8 +159,7 @@ func (o skillOutcome) mergeInto(body map[string]any) {
 	body["skill_installed"] = o.installed
 }
 
-// refreshSkills re-pulls the installed Agent Skills: the half npm's postinstall
-// hook does, which the already-up-to-date path never triggers. Never fatal.
+// refreshSkills re-pulls the installed Agent Skills. Never fatal.
 func refreshSkills(ctx context.Context, errW io.Writer) skillOutcome {
 	if os.Getenv(skillsync.EnvSkip) == "1" {
 		return skillOutcome{}
@@ -168,8 +190,8 @@ func refreshSkills(ctx context.Context, errW io.Writer) skillOutcome {
 	return skillOutcome{installed: res.Installed, ran: true}
 }
 
-// reportSkills fills in the skill half without refreshing: the install path's
-// postinstall hook already did, and --check must not touch anything.
+// reportSkills fills in the skill half without refreshing: --check must not
+// touch anything.
 func reportSkills(errW io.Writer) skillOutcome {
 	if os.Getenv(skillsync.EnvSkip) == "1" {
 		return skillOutcome{}
@@ -226,9 +248,12 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 		return output.PrintBody(out, body, format, "")
 	}
 
+	// Resolved before the install: npm moves the running program away, and on
+	// Linux os.Executable follows it.
+	exe, exeErr := os.Executable()
+
 	// A non-npm binary would be shadowed by the separate npm-managed copy on PATH.
-	if exe, exeErr := os.Executable(); exeErr == nil &&
-		!strings.Contains(filepath.ToSlash(exe), "node_modules/"+npmPackage) {
+	if exeErr == nil && !managedByNpm(exe) {
 		fmt.Fprintf(errW,
 			"warning: this binary doesn't look like an npm install (%s).\n"+
 				"  'npm install -g %s@latest' will install a separate npm-managed copy.\n",
@@ -251,14 +276,25 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 			"run it manually: npm install -g "+npmPackage+"@latest",
 		)
 	}
-	step.Done()
-
 	newVersion := latest
 	if newVersion == "" {
 		if v, vErr := ops.latest(ctx, npmPath); vErr == nil {
 			newVersion = v
 		}
 	}
+	// npm exits 0 even when it left the program out or installed it elsewhere.
+	if v, runErr := ops.running(ctx, exe); runErr != nil || (v != "" && newVersion != "" && v != newVersion) {
+		step.Fail()
+		msg := fmt.Sprintf("npm installed %s, but this command is still %s", newVersion, v)
+		if runErr != nil {
+			msg = fmt.Sprintf("npm installed %s, but this command no longer runs: %s", newVersion, runErr.Error())
+		}
+		refreshMetadata(ctx, current)
+		return output.ErrWithHint(output.ExitInternal, output.TypeInternal, msg,
+			"reinstall it with the package manager and Node.js version it was installed with, e.g. npm install -g "+npmPackage+"@latest")
+	}
+	step.Done()
+
 	// npm installed something but neither lookup said what. Fall back to the
 	// version we came from, since the notice and the metadata probe both need
 	// one; the body keeps "" to report the lookup as unknown.
@@ -271,9 +307,7 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 	body := map[string]any{
 		"ok": true, "package": npmPackage, "previous": current, "latest": newVersion, "updated": true,
 	}
-	// npm's postinstall hook already refreshed the skills, so only report here —
-	// refreshing again would be a second pull of the same content.
-	reportSkills(errW).mergeInto(body)
+	refreshSkills(ctx, errW).mergeInto(body)
 	meta := refreshMetadata(ctx, installed)
 	meta.mergeInto(body)
 	return output.PrintBody(out, body, format, "")

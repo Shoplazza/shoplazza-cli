@@ -171,7 +171,7 @@ func TestBuildArtifactFor_Checkout_PicksJS(t *testing.T) {
 	}
 	pkgRoot := t.TempDir()
 	entry := filepath.Join(pkgRoot, "scripts", "jsbuild", "index.js")
-	if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(entry), "node_modules", "vite"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	reply := `console.log('{"ok":true,"artifacts":["dist/index.0a.css","dist/index.1b.js"]}')`
