@@ -163,8 +163,8 @@ func newToolchainPkg(t *testing.T, lock string) string {
 }
 
 const (
-	mkViteUnix    = "/bin/mkdir -p node_modules/vite"
-	mkViteWindows = "mkdir node_modules\\vite"
+	mkViteUnix    = "/bin/mkdir -p node_modules/vite && echo {} > node_modules/vite/package.json"
+	mkViteWindows = "mkdir node_modules\\vite && echo {} > node_modules\\vite\\package.json"
 )
 
 func mkVite() string {
@@ -185,8 +185,9 @@ func TestEnsureToolchain_InstallsOncePerVersion(t *testing.T) {
 		t.Fatalf("unexpected error: %v", exitErr)
 	}
 	rec, _ := os.ReadFile(log)
-	if !strings.Contains(string(rec), "ci") || !strings.Contains(string(rec), "--ignore-scripts") {
-		t.Errorf("npm args %q should be a locked install without scripts", rec)
+	if !strings.Contains(string(rec), "ci") || !strings.Contains(string(rec), "--ignore-scripts") ||
+		!strings.Contains(string(rec), "--no-dry-run") {
+		t.Errorf("npm args %q should be a locked install without scripts that is no dry run", rec)
 	}
 	if !isDir(filepath.Join(first, "node_modules", "vite")) {
 		t.Errorf("%s should hold the installed tools", first)
@@ -201,6 +202,13 @@ func TestEnsureToolchain_InstallsOncePerVersion(t *testing.T) {
 	}
 	if _, err := os.Stat(log); !os.IsNotExist(err) {
 		t.Error("npm must not run again for the same files")
+	}
+
+	if err := os.Remove(filepath.Join(first, "node_modules", "vite", "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	if again, exitErr := EnsureToolchain(context.Background(), root); exitErr != nil || again != first || !hasTools(first) {
+		t.Fatalf("damaged tools: got %q err %v, want them installed again in %q", again, exitErr, first)
 	}
 
 	for _, name := range []string{"package-lock.json", "dev/index.js"} {
@@ -240,6 +248,7 @@ func TestEnsureToolchain_Failures(t *testing.T) {
 		hint  string
 	}{
 		{"install fails", func(t *testing.T, _ string) { fakeNpm(t, filepath.Join(t.TempDir(), "l"), "exit 1") }, "registry"},
+		{"npm installs nothing", func(t *testing.T, _ string) { fakeNpm(t, filepath.Join(t.TempDir(), "l"), "") }, "registry"},
 		{"npm missing", func(t *testing.T, _ string) { t.Setenv("PATH", t.TempDir()) }, "Node.js"},
 		{"no manifest", func(t *testing.T, root string) {
 			fakeNpm(t, filepath.Join(t.TempDir(), "l"), "")

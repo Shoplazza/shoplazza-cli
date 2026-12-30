@@ -289,6 +289,7 @@ func runUpdate(ctx context.Context, out, errW io.Writer, format, current string,
 		if runErr != nil {
 			msg = fmt.Sprintf("npm installed %s, but this command no longer runs: %s", newVersion, runErr.Error())
 		}
+		refreshMetadata(ctx, current)
 		return output.ErrWithHint(output.ExitInternal, output.TypeInternal, msg,
 			"reinstall it with the package manager and Node.js version it was installed with, e.g. npm install -g "+npmPackage+"@latest")
 	}

@@ -54,7 +54,7 @@ func EnsureToolchain(ctx context.Context, pkgRoot string) (string, *output.ExitE
 	}
 	root := filepath.Join(cache, "shoplazza-cli", "jsbuild")
 	dir := filepath.Join(root, fmt.Sprintf("%s-%s-%s", runtime.GOOS, runtime.GOARCH, hex.EncodeToString(sum.Sum(nil)[:6])))
-	if !isDir(dir) {
+	if !hasTools(dir) {
 		if exitErr := installToolchain(ctx, files, root, dir); exitErr != nil {
 			return "", exitErr
 		}
@@ -82,8 +82,8 @@ func entryFiles(src string) ([]entryFile, error) {
 	return files, err
 }
 
-// installToolchain installs into a temp dir and renames it to dir, so dir only
-// ever exists complete.
+// installToolchain installs into a temp dir and renames it to dir, replacing a
+// dir that has lost its tools.
 func installToolchain(ctx context.Context, files []entryFile, root, dir string) *output.ExitError {
 	npmPath, err := exec.LookPath("npm")
 	if err != nil {
@@ -111,19 +111,31 @@ func installToolchain(ctx context.Context, files []entryFile, root, dir string) 
 	}
 
 	fmt.Fprintln(os.Stderr, "Installing the build tools for checkout extensions (once, then reused) ...")
-	cmd := exec.CommandContext(ctx, npmPath, "ci", "--ignore-scripts", "--include=optional", "--no-audit", "--no-fund")
+	cmd := exec.CommandContext(ctx, npmPath, "ci", "--no-dry-run", "--ignore-scripts", "--include=optional", "--no-audit", "--no-fund")
 	cmd.Dir = tmp
 	cmd.Stdout = os.Stderr // keep stdout clean for the build's JSON protocol
 	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	err = cmd.Run()
+	if err == nil && !hasTools(tmp) {
+		err = errors.New("npm reported success but did not install them")
+	}
+	if err != nil {
 		return output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			fmt.Sprintf("installing the build tools failed: %s", err.Error()),
 			"check the network and the npm registry in use (npm config get registry), then retry")
 	}
-	if err := os.Rename(tmp, dir); err != nil && !isDir(dir) { // a parallel build may have finished first
+	if !hasTools(dir) {
+		_ = os.RemoveAll(dir)
+	}
+	if err := os.Rename(tmp, dir); err != nil && !hasTools(dir) { // a parallel build may have finished first
 		return output.ErrInternal("cannot move the build tools to %s: %s", dir, err.Error())
 	}
 	return nil
+}
+
+func hasTools(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "node_modules", "vite", "package.json"))
+	return err == nil
 }
 
 func isDir(path string) bool {

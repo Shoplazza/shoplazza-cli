@@ -461,8 +461,15 @@ func TestRunUpdate_InstallThatDidNotTakeEffect(t *testing.T) {
 		{"still the old version", fakeOps{latestVer: "2.0.2", running: "2.0.1"}, "still 2.0.1"},
 		{"binary gone", fakeOps{latestVer: "2.0.2", runningErr: errors.New("no such file")}, "no such file"},
 	}
+	saved := metaRefresh
+	t.Cleanup(func() { metaRefresh = saved })
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			var refreshed string
+			metaRefresh = func(_ context.Context, version string) (metasync.Result, error) {
+				refreshed = version
+				return metasync.Result{}, nil
+			}
 			var out, errW bytes.Buffer
 			err := runUpdate(context.Background(), &out, &errW, "json", "2.0.1", false, tc.ops.build())
 			var ee *output.ExitError
@@ -474,6 +481,9 @@ func TestRunUpdate_InstallThatDidNotTakeEffect(t *testing.T) {
 			}
 			if out.Len() != 0 {
 				t.Errorf("stdout must stay empty, got %s", out.String())
+			}
+			if refreshed != "2.0.1" {
+				t.Errorf("metadata refreshed for version %q, want 2.0.1", refreshed)
 			}
 		})
 	}
