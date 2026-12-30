@@ -433,7 +433,7 @@ shoplazza doctor check      # 诊断 CLI 健康状况
 | `SHOPLAZZA_CLI_NO_INTERACTIVE` | 关闭交互式提问（会分配伪终端的 Agent harness 需设置；或用 `--no-input`） |
 | `SHOPLAZZA_CLI_NO_UPDATE_CHECK` | 关闭后台新版本检测 |
 | `SHOPLAZZA_CLI_NO_META_UPDATE` | 关闭后台 API 元数据刷新 |
-| `SHOPLAZZA_CLI_NO_NOTICE` | 去掉 json 输出里的 `_notice` 块（CLI / skill 过期提示） |
+| `SHOPLAZZA_CLI_NO_NOTICE` | 去掉 json 输出里的 `_notice` 块（CLI / skill 过期提示），以及 stderr 不是终端时的新版本提示行 |
 | `SHOPLAZZA_CLI_SKIP_SKILLS` | `shoplazza update` 后不刷新已安装的 Agent Skills |
 | `NO_COLOR` | 关闭彩色输出 |
 | `SHOPLAZZA_CLI_AUTH_BASE_URL` | 覆盖认证服务基础 URL（默认：`https://partners.shoplazza.com`） |

@@ -1,20 +1,22 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/skillsync"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/updatecheck"
 )
 
-// EnvNoNotice disables the agent-facing _notice envelope block when set to "1".
+// EnvNoNotice disables the agent-facing notice when set to "1".
 const EnvNoNotice = "SHOPLAZZA_CLI_NO_NOTICE"
 
-// buildNotice assembles the "_notice" block for json success envelopes: an
+// buildNotice assembles the "_notice" block for json envelopes: an
 // "update" entry when a newer CLI is available (from the already-computed
 // cache, so it costs nothing), and a "skills" entry when the Agent Skills are
 // not installed. Returns nil when there is nothing to say or the user opted out.
@@ -42,6 +44,22 @@ func buildNotice(update *updatecheck.Info) map[string]any {
 		return nil
 	}
 	return n
+}
+
+// updateLine returns the stderr notice printed after a command: always on a
+// terminal, otherwise only after a success whose output carried no _notice.
+func updateLine(update *updatecheck.Info, err error, stderrTTY bool) string {
+	var exitErr *output.ExitError
+	if update == nil || (errors.As(err, &exitErr) && exitErr.Code == output.ExitCanceled) {
+		return ""
+	}
+	if stderrTTY {
+		return "\n" + update.Message() + "\n"
+	}
+	if err != nil || output.NoticeShown() || os.Getenv(EnvNoNotice) == "1" {
+		return ""
+	}
+	return update.Message() + "\n"
 }
 
 // updateCheckSkippedCommands lists TOP-LEVEL commands that suppress the update
