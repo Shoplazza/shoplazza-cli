@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `theme-extension create` and the `theme-extension` help list the steps in the order that works: `te serve` or `te build` first, then `te connect`. Before, they put `te connect` first, which fails with `no extension_id for this te project`.
+
 ## 2.4.5 - 2026-12-30
 
 2.4.4 was not published to npm, so an update from 2.4.3 also brings the changes listed under 2.4.4.

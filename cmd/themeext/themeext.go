@@ -22,9 +22,9 @@ Prerequisite:
 
 Typical workflow:
   shoplazza theme-extension create        1. scaffold a project (basic | embed)
-  shoplazza theme-extension connect       2. link it to an app
-  shoplazza theme-extension serve         3. dev: push a build, then sync each saved file
-  shoplazza theme-extension build         4. build a new version
+  shoplazza theme-extension serve         2. dev: push a build, then sync each saved file
+  shoplazza theme-extension build         3. build a new version
+  shoplazza theme-extension connect       4. link it to an app
   shoplazza theme-extension release       5a. publish the version in the bound app
   shoplazza theme-extension deploy        5b. enable the version in the current store
 
