@@ -56,7 +56,18 @@ func PrintBody(w io.Writer, body any, format, jq string) error {
 	if s, ok := body.(string); ok {
 		return PrintText(w, s)
 	}
+	if m, ok := body.(map[string]any); ok && m["dry_run"] == true && format == FormatJSON {
+		return printEnvelope(w, m)
+	}
 	return PrintFormatted(w, body, format)
+}
+
+func printEnvelope(w io.Writer, envelope map[string]any) error {
+	if err := PrintJSON(w, withNotice(envelope)); err != nil {
+		return err
+	}
+	noticeShown = pendingNotice != nil
+	return nil
 }
 
 // PrintAPISuccess writes an HTTP response body wrapped in the success envelope
@@ -77,22 +88,17 @@ func PrintAPISuccess(w io.Writer, body any, format, jq string) error {
 		body = map[string]any{}
 	}
 	envelope := map[string]any{"ok": true, "data": body}
-	// Agents parse "_notice" to learn the CLI or its skills are stale, without
-	// it ever touching stdout data or the pretty/table/ndjson paths above.
-	if len(pendingNotice) > 0 {
-		envelope["_notice"] = pendingNotice
-	}
 	if jq != "" {
-		failure, err := filterJQ(w, envelope, jq)
+		failure, err := filterJQ(w, withNotice(envelope), jq)
 		if err != nil || failure == "" {
 			return err
 		}
-		if err := PrintJSON(w, envelope); err != nil {
+		if err := printEnvelope(w, envelope); err != nil {
 			return err
 		}
 		return ErrValidation("%s", failure).WithSubtype(SubtypeJQAfterRequest)
 	}
-	return PrintFormatted(w, envelope, format)
+	return printEnvelope(w, envelope)
 }
 
 // applyJQ evaluates expr against v (after normalising v through encoding/json

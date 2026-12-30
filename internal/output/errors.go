@@ -364,7 +364,7 @@ func WriteErrorEnvelope(w io.Writer, err *ExitError) {
 	if err == nil || err.Detail == nil {
 		return
 	}
-	env := &ErrorEnvelope{OK: false, Error: err.Detail}
+	env := &ErrorEnvelope{OK: false, Error: err.Detail, Notice: pendingNotice}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -376,4 +376,5 @@ func WriteErrorEnvelope(w io.Writer, err *ExitError) {
 		return
 	}
 	_, _ = buf.WriteTo(w)
+	noticeShown = pendingNotice != nil
 }

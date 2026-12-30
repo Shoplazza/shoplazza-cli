@@ -295,8 +295,8 @@ func Execute() (exitCode int) {
 		// deliberate — no command pays latency for a cache it isn't using.
 		go updatecheck.RefreshCache(build.Version)
 		go metasync.Refresh(ctx, build.Version)
-		// Surface staleness to agents inside the json success envelope's
-		// "_notice" block (opt out with SHOPLAZZA_CLI_NO_NOTICE=1).
+		// Surface staleness to agents inside the json envelopes' "_notice"
+		// block (opt out with SHOPLAZZA_CLI_NO_NOTICE=1).
 		output.SetNotice(buildNotice(pendingUpdate))
 	}
 
@@ -317,13 +317,7 @@ func Execute() (exitCode int) {
 	var exitErr *output.ExitError
 	isExitErr := errors.As(execErr, &exitErr)
 
-	// After the command output, print a one-line notice to stderr for interactive use
-	// (printed on both success and failure paths — never touches stdout).
-	// Skipped on cancel (ExitCanceled): Ctrl-C must leave both streams empty.
-	canceled := isExitErr && exitErr.Code == output.ExitCanceled
-	if pendingUpdate != nil && !canceled && output.IsTerminal(os.Stderr) {
-		fmt.Fprintln(os.Stderr, "\n"+pendingUpdate.Message())
-	}
+	fmt.Fprint(os.Stderr, updateLine(pendingUpdate, execErr, output.IsTerminal(os.Stderr)))
 
 	if execErr != nil {
 		// Errors follow the same audience split as stdout data: a human at a
