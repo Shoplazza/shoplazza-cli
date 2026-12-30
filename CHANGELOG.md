@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `checkout-extension dev` pushes the bundle it just built on every save. After a few edits it could push an older one, and a save made during a build could be lost. It also removes the bundle each build replaces from `dist/`.
+- `checkout-extension dev` keeps running when a save does not build, for example on a syntax error: it prints the error, and the page keeps the last bundle until a save builds. Before, the dev server exited.
+
 ## 2.4.3 - 2026-12-29
 
 ### Added
