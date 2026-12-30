@@ -55,6 +55,19 @@ func decodeBuildResult(stdout []byte) (*BuildResult, *output.ExitError) {
 	return &r, nil
 }
 
+// SelectJSArtifact picks the JS bundle from the build output. The upload
+// target is the .js entry — not source maps or extracted CSS, which the build
+// can emit alongside it.
+func SelectJSArtifact(name string, artifacts []string) (string, *output.ExitError) {
+	for _, a := range artifacts {
+		if strings.HasSuffix(a, ".js") {
+			return a, nil
+		}
+	}
+	return "", output.ErrValidation("build for '%s' produced no .js artifact (got: %s)",
+		name, strings.Join(artifacts, ", "))
+}
+
 // RunBuild spawns the Node build entry, writes req on its stdin, and returns the
 // decoded result. The subprocess inherits the user's cwd (cmd.Dir) so its path
 // logic matches process.cwd(). require('vite') resolves from the entry file
@@ -71,9 +84,13 @@ func RunBuild(ctx context.Context, req BuildRequest, userCwd string) (*BuildResu
 	if exitErr := EnsureProjectDeps(ctx, userCwd); exitErr != nil { // first-build auto `npm install`
 		return nil, exitErr
 	}
+	entries, exitErr := EnsureToolchain(ctx, pkgRoot)
+	if exitErr != nil {
+		return nil, exitErr
+	}
 
 	payload, _ := json.Marshal(req)
-	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(pkgRoot))
+	cmd := exec.CommandContext(ctx, nodePath, BuildEntryPath(entries))
 	cmd.Dir = userCwd
 	cmd.Stdin = bytes.NewReader(append(payload, '\n'))
 	cmd.Stderr = os.Stderr // pass Node's verbose/debug logs straight through

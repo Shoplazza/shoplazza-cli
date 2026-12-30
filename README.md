@@ -441,7 +441,7 @@ shoplazza doctor check      # diagnose CLI health
 | `SHOPLAZZA_CLI_NO_INTERACTIVE` | Disable interactive prompts (set it in Agent harnesses that allocate a pty; or pass `--no-input`) |
 | `SHOPLAZZA_CLI_NO_UPDATE_CHECK` | Disable the background new-version check |
 | `SHOPLAZZA_CLI_NO_META_UPDATE` | Disable background API-metadata refreshes |
-| `SHOPLAZZA_CLI_NO_NOTICE` | Drop the `_notice` block (stale CLI / skills) from json output |
+| `SHOPLAZZA_CLI_NO_NOTICE` | Drop the `_notice` block (stale CLI / skills) from json output, and the new-version line on stderr when stderr is not a terminal |
 | `SHOPLAZZA_CLI_SKIP_SKILLS` | Skip refreshing installed Agent Skills after `shoplazza update` |
 | `NO_COLOR` | Disable colored output |
 | `SHOPLAZZA_CLI_AUTH_BASE_URL` | Override auth base URL (default: `https://partners.shoplazza.com`) |

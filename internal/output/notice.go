@@ -1,17 +1,32 @@
 package output
 
-// pendingNotice is the agent-facing "_notice" block merged into the top level
-// of json success envelopes (never pretty/table/ndjson — those aren't the
-// machine envelope). It is set once, before command execution, and read-only
-// thereafter, so no locking is needed.
-var pendingNotice map[string]any
+import "maps"
 
-// SetNotice registers the _notice block emitted in json success envelopes.
-// A nil or empty map clears it. Call once, before command execution.
+// pendingNotice is the agent-facing "_notice" block merged into the top level
+// of json success, error and dry-run envelopes (never pretty/table/ndjson —
+// those aren't the machine envelope).
+var (
+	pendingNotice map[string]any
+	noticeShown   bool
+)
+
+// SetNotice registers the _notice block. A nil or empty map clears it. Call
+// once, before command execution.
 func SetNotice(n map[string]any) {
 	if len(n) == 0 {
-		pendingNotice = nil
-		return
+		n = nil
 	}
-	pendingNotice = n
+	pendingNotice, noticeShown = n, false
+}
+
+// NoticeShown reports whether an envelope has carried the notice.
+func NoticeShown() bool { return noticeShown }
+
+func withNotice(envelope map[string]any) map[string]any {
+	if pendingNotice == nil {
+		return envelope
+	}
+	envelope = maps.Clone(envelope)
+	envelope["_notice"] = pendingNotice
+	return envelope
 }

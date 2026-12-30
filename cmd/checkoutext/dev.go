@@ -74,7 +74,11 @@ func newCmdDev(f *cmdutil.Factory) *cobra.Command {
 			if dErr := jsbuild.EnsureProjectDeps(cmd.Context(), cwd); dErr != nil { // first-run auto `npm install` (same as build)
 				return dErr
 			}
-			args := append([]string{jsbuild.DevEntryPath(pkgRoot)}, selected...) // --all → no ids appended
+			entries, tErr := jsbuild.EnsureToolchain(cmd.Context(), pkgRoot)
+			if tErr != nil {
+				return tErr
+			}
+			args := append([]string{jsbuild.DevEntryPath(entries)}, selected...) // --all → no ids appended
 			c := exec.CommandContext(cmd.Context(), nodePath, args...)
 			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // inherit stdio
 			// The root signal context cancels cmd.Context() on Ctrl-C; the default
