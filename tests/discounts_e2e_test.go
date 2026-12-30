@@ -16,7 +16,7 @@ import (
 
 func TestDiscountsList_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts" {
+		if r.URL.Path != "/openapi/2027-01/discounts" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -80,7 +80,7 @@ func TestDiscountsList_WithFilters(t *testing.T) {
 
 func TestDiscountsGet_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/d001" {
+		if r.URL.Path != "/openapi/2027-01/discounts/d001" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -111,7 +111,7 @@ func TestDiscountsGet_MockServer(t *testing.T) {
 
 func TestDiscountsGetByCode_MockServer(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/by-code/CLI-ABC123" {
+		if r.URL.Path != "/openapi/2027-01/discounts/by-code/CLI-ABC123" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -139,7 +139,7 @@ func TestDiscountsGetByCode_MockServer(t *testing.T) {
 func TestDiscountsCancel_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/cancel" {
+		if r.URL.Path != "/openapi/2027-01/discounts/cancel" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -166,7 +166,7 @@ func TestDiscountsCancel_MockServer(t *testing.T) {
 func TestDiscountsRestart_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/restart" {
+		if r.URL.Path != "/openapi/2027-01/discounts/restart" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -194,7 +194,7 @@ func TestDiscountsDelete_NormalizesEmptyBody(t *testing.T) {
 		if r.Method != http.MethodDelete {
 			t.Errorf("method = %s, want DELETE", r.Method)
 		}
-		if r.URL.Path != "/openapi/2026-01/discounts/d001" {
+		if r.URL.Path != "/openapi/2027-01/discounts/d001" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusOK)
@@ -220,7 +220,7 @@ func TestDiscountsDelete_NormalizesEmptyBody(t *testing.T) {
 func TestDiscountsCombine_MockServer(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/combine" {
+		if r.URL.Path != "/openapi/2027-01/discounts/combine" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -286,7 +286,7 @@ func TestShortcut_Search(t *testing.T) {
 func TestShortcut_Rebate_OrderTarget_Defaults(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/automatic" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -809,7 +809,7 @@ func TestShortcut_Flashsale_StockMustBePositive(t *testing.T) {
 func TestShortcut_MnDiscount_Defaults(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/automatic" {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -1015,7 +1015,7 @@ func TestShortcut_MnDiscount_InvalidCombines(t *testing.T) {
 func TestShortcut_PercentCode_OrderTarget_AutoCode(t *testing.T) {
 	var receivedBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/openapi/2026-01/discounts/non-automatic" {
+		if r.URL.Path != "/openapi/2027-01/discounts/non-automatic" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
 		json.NewDecoder(r.Body).Decode(&receivedBody)
@@ -1344,10 +1344,9 @@ func TestDiscounts_HTTPErrorEnvelope(t *testing.T) {
 	}{
 		{"500", 500, `{"error":"internal server error"}`, []string{"discounts", "list"}, 1, "", ""},
 		{"400 Unauthorized", 400, `"Unauthorized"`, []string{"discounts", "list"}, 3, "invalid_token", ""},
-		{"403 {} on a read", 403, `{}`, []string{"discounts", "list"}, 3, "missing_scope", "read_price_rules,write_price_rules"},
-		{"403 {} on a write", 403, `{}`, []string{"discounts", "cancel", "--data", `{"ids":["d1"]}`}, 3, "missing_scope", "read_price_rules,write_price_rules"},
-		{"403 {} on a read sent as POST", 403, `{}`, []string{"shop", "redirects", "search", "--data", `{"from_url":"/a"}`}, 3, "missing_scope", "read_shop_navigation,write_shop_navigation"},
-		{"403 {} on an unmapped path", 403, `{}`, []string{"api", "rest", "GET", "/openapi/2025-06/script_tags"}, 3, "missing_scope", ""},
+		{"403 with no reason", 403, `{}`, []string{"discounts", "list"}, 3, "", ""},
+		{"403 naming the scope", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_price_rules"}`, []string{"discounts", "cancel", "--data", `{"ids":["d1"]}`}, 3, "missing_scope", "write_price_rules"},
+		{"403 naming the scope on a path with no command", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: read_script_tags"}`, []string{"api", "rest", "GET", "/openapi/2025-06/script_tags"}, 3, "missing_scope", "read_script_tags"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

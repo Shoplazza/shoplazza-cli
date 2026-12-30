@@ -40,9 +40,9 @@ import (
 
 // NewRootCmd assembles and returns the full root command tree without
 // executing it. Used by Execute and by tests that enumerate commands.
-func NewRootCmd() *cobra.Command {
-	factory := cmdutil.NewDefaultFactory()
+func NewRootCmd() *cobra.Command { return newRootCmd(cmdutil.NewDefaultFactory()) }
 
+func newRootCmd(factory *cmdutil.Factory) *cobra.Command {
 	spec := registry.LoadSpec()
 
 	rootCmd := &cobra.Command{
@@ -263,7 +263,8 @@ func Execute() (exitCode int) {
 		return exitErr.Code
 	}
 
-	rootCmd := NewRootCmd()
+	factory := cmdutil.NewDefaultFactory()
+	rootCmd := newRootCmd(factory)
 
 	// --no-input forces non-interactive mode by funneling into the existing
 	// interactivity gate's env escape hatch, before any command runs. This gives
@@ -331,7 +332,7 @@ func Execute() (exitCode int) {
 		// agents still parse stderr as JSON. WriteError enforces both conditions.
 		format := cmdutil.GetFormat(rootCmd)
 		if isExitErr {
-			nameMissingScope(exitErr)
+			nameMissingScope(factory, exitErr)
 			output.WriteError(os.Stderr, exitErr, format)
 			return exitErr.Code
 		}
@@ -347,23 +348,15 @@ func Execute() (exitCode int) {
 	return output.ExitOK
 }
 
-func nameMissingScope(e *output.ExitError) {
-	d := e.Detail
-	if d == nil || d.Subtype != output.SubtypeMissingScope || d.Detail == nil {
+// nameMissingScope puts the scopes the store named into the hint.
+func nameMissingScope(f *cmdutil.Factory, e *output.ExitError) {
+	scopes := e.RequiredScopes()
+	if scopes == nil {
 		return
 	}
-	_, injected := os.LookupEnv(cmdutil.EnvAccessToken)
-	scopes := internalauth.RequestScopes(d.Detail.Method, d.Detail.Path)
-	if len(scopes) != 2 {
-		if injected {
-			d.Hint = "the token in " + cmdutil.EnvAccessToken + " lacks it: use a token granted the scope this endpoint needs"
-		}
-		return
+	if _, injected := os.LookupEnv(cmdutil.EnvAccessToken); injected {
+		e.Detail.Hint = fmt.Sprintf("set %s to a token granted %s, then retry", cmdutil.EnvAccessToken, strings.Join(scopes, ", "))
+	} else if internalauth.ValidateScopes(scopes) == nil {
+		e.Detail.Hint = "run '" + cmdutil.LoginCommand(f, "--scope "+strings.Join(scopes, ",")) + "', then retry"
 	}
-	d.Message = fmt.Sprintf("the access token lacks %s or %s", scopes[0], scopes[1])
-	d.Hint = fmt.Sprintf("run 'shoplazza auth login --scope %s --merge-scopes' to add them", strings.Join(scopes, ","))
-	if injected {
-		d.Hint = fmt.Sprintf("the token in %s lacks them: use a token granted %s and %s", cmdutil.EnvAccessToken, scopes[0], scopes[1])
-	}
-	e.WithField("required_scopes", scopes)
 }

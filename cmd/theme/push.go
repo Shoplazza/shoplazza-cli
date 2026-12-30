@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	themeBaseV202601 = "/openapi/2026-01/themes"
-	themeBaseV1      = "/openapi/2020-07/themes"
+	themeBase   = client.APIPrefix + "/themes"
+	themeBaseV1 = "/openapi/2020-07/themes"
 )
 
 // pushPollOpts controls the upload-task polling cadence (3s interval, 10-minute cap).
@@ -112,7 +112,7 @@ func newCmdPush(f *cmdutil.Factory) *cobra.Command {
 func pushTheme(ctx context.Context, prog *output.Progress, errW io.Writer, c *client.Client, themeID, taskID string) (map[string]any, error) {
 	// detail GET confirms the theme exists — no point packaging a zip that can't
 	// be delivered.
-	if _, derr := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID}); derr != nil {
+	if _, derr := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/" + themeID}); derr != nil {
 		return nil, classifyHTTPErr(derr, themeID)
 	}
 	if taskID == "" {
@@ -165,7 +165,7 @@ func resolveThemeID(ctx context.Context, f *cmdutil.Factory, rs resolvedStore, f
 
 // themeOptions lists the store's themes for the picker (value = id, label = name·role).
 func themeOptions(ctx context.Context, c *client.Client) ([]interact.Option, error) {
-	resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601})
+	resp, err := c.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase})
 	if err != nil {
 		return nil, err
 	}

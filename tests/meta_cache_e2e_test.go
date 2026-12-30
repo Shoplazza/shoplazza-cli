@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/registry"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 )
 
@@ -62,13 +63,9 @@ func doctorMetadataMessage(t *testing.T, bin string, env []string) string {
 	return ""
 }
 
-// A newer cached spec must add its module to the command tree and be reported
-// by doctor as the active source.
-func TestMetaCache_NewerCacheAddsCommands(t *testing.T) {
-	bin := buildBinary(t)
-	env := metaEnv(t)
-	seedMetaCache(t, `{
-		"version": "vE2E",
+func probeSpec(version string) string {
+	return `{
+		"version": "` + version + `",
 		"generated_at": "9999-01-01T00:00:00Z",
 		"modules": [{
 			"name": "zz-e2e-probe",
@@ -79,8 +76,25 @@ func TestMetaCache_NewerCacheAddsCommands(t *testing.T) {
 				"http": {"method": "GET", "path": "/openapi/2026-01/zz_e2e_probe"}
 			}]
 		}]
-	}`)
+	}`
+}
 
+// A newer cached spec of the embedded API version must add its module to the
+// command tree and be reported by doctor as the active source; one of another
+// API version must be ignored.
+func TestMetaCache_NewerCacheAddsCommands(t *testing.T) {
+	bin := buildBinary(t)
+	env := metaEnv(t)
+
+	seedMetaCache(t, probeSpec("v202601"))
+	if _, _, code := runCLI(t, bin, env, "zz-e2e-probe", "--help"); code == 0 {
+		t.Fatal("a cache of another API version must not register modules")
+	}
+	if msg := doctorMetadataMessage(t, bin, env); !strings.Contains(msg, "source=embedded") {
+		t.Fatalf("doctor should report the embedded spec, got %q", msg)
+	}
+
+	seedMetaCache(t, probeSpec(registry.EmbeddedVersion()))
 	stdout, stderr, code := runCLI(t, bin, env, "zz-e2e-probe", "--help")
 	if code != 0 {
 		t.Fatalf("probe module missing, exit=%d stderr=%s", code, stderr)

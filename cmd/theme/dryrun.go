@@ -97,7 +97,7 @@ func pushDryRun(cmd *cobra.Command, f *cmdutil.Factory, themeIDFlag string) erro
 	}
 	store, themeID := dryRunTarget(f, cmd, themeIDFlag)
 	return printDryRun(cmd, []map[string]any{
-		{"method": "GET", "path": themeBaseV202601 + "/" + themeID},
+		{"method": "GET", "path": themeBase + "/" + themeID},
 		{"method": "POST", "path": themeBaseV1 + "/upload", "params": map[string]any{
 			"name": name, "version": version, "merchant_theme_id": "", "theme_id": themeID,
 		}, "body": "multipart: " + theme.ZipName(name, version)},
@@ -148,7 +148,7 @@ func pullDryRun(cmd *cobra.Command, f *cmdutil.Factory, themeIDFlag string) erro
 	}
 	store, themeID := dryRunTarget(f, cmd, themeIDFlag)
 	return printDryRun(cmd, []map[string]any{
-		{"method": "GET", "path": themeBaseV202601 + "/" + themeID},
+		{"method": "GET", "path": themeBase + "/" + themeID},
 		{"method": "GET", "path": themeBaseV1 + "/" + themeID + "/download"},
 	}, map[string]any{
 		"store":  store,

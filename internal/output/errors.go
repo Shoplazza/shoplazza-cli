@@ -257,31 +257,42 @@ func ErrAPI(statusCode int, body, requestID string) *ExitError {
 			ex.Detail.Hint = forbiddenAccessHint
 		}
 		return ex
-	case statusCode == 403 && b.Message == "":
-		return withExtension(&ExitError{
-			Code: ExitAuth,
-			Detail: &ErrDetail{
-				Type:    TypeAuth,
-				Subtype: SubtypeMissingScope,
-				Code:    b.Code,
-				Message: "the access token lacks a scope this endpoint needs",
-				Hint:    "run 'shoplazza auth scopes' to see the granted scopes, then add the missing one with 'shoplazza auth login --scope <scope> --merge-scopes'",
-				Detail:  newErrorContext(statusCode, requestID),
-			},
-		}, b.Extension)
 	case statusCode == 403:
-		return withExtension(&ExitError{
+		msg := b.Message
+		if msg == "" {
+			msg = fmt.Sprintf("request failed with status %d", statusCode)
+		}
+		e := &ExitError{
 			Code: ExitAuth,
 			Detail: &ErrDetail{
 				Type:    TypeAuth,
 				Code:    b.Code,
-				Message: b.Message,
-				Hint:    "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission.",
+				Message: msg,
+				Hint:    "Run 'shoplazza auth login --scope <scope> --merge-scopes' to re-authenticate with the needed permission; --merge-scopes keeps the scopes already granted.",
 				Detail:  newErrorContext(statusCode, requestID),
 			},
-		}, b.Extension)
+		}
+		if scopes, ok := strings.CutPrefix(msg, missingScopePrefix); ok && scopes != "" {
+			e.Detail.Subtype = SubtypeMissingScope
+			e.WithField(requiredScopesField, strings.Split(scopes, ", "))
+		}
+		return withExtension(e, b.Extension)
 	}
 	return ErrHTTP(statusCode, body, requestID)
+}
+
+// missingScopePrefix precedes the missing scopes in the store's 403 message.
+const missingScopePrefix = "access token is missing required scope: "
+
+const requiredScopesField = "required_scopes"
+
+// RequiredScopes returns the missing scopes the store named, or nil.
+func (e *ExitError) RequiredScopes() []string {
+	if e == nil || e.Detail == nil {
+		return nil
+	}
+	scopes, _ := e.Detail.Extra[requiredScopesField].([]string)
+	return scopes
 }
 
 // ErrHTTP creates an api-class ExitError from a non-2xx response of a service

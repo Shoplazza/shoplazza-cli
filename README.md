@@ -27,6 +27,7 @@ The official [Shoplazza Open Platform](https://www.shoplazza.dev/) CLI tool — 
 |--------|-------------|
 | 🛍️ Products | Catalog, variants, inventory, collections, images, gift cards, reviews, locations, suppliers & procurement |
 | 🏷️ Discounts | Automatic and code discounts, flash sales |
+| 📣 Marketing | Volume discounts (plays), selling plans (subscriptions) |
 | 📦 Orders | Orders, fulfillment, refunds, transactions, risk, post-sales, shipping zones, tracking carriers |
 | 👤 Customers | Customer profiles, addresses, marketing subscription |
 | 🏪 Shop | Shop info, blogs & articles, pages, menus, files, metafields, markets, languages, redirects, carrier services, analytics |
@@ -149,6 +150,7 @@ The CLI covers the full app lifecycle: create, configure, develop, and deploy.
 ```bash
 # 1. Create a new app project (creates a sub-directory; add --partner <id> if your account has several partners)
 shoplazza app init --name "My App"
+shoplazza app init --name "My App" --type extension-only   # Extension-only app: no server; app dev pushes extensions and exits
 
 # 2. Add extensions (theme / checkout / function / checkout_post_purchase)
 cd my-app
@@ -290,7 +292,7 @@ shoplazza products create --data @product.json
 shoplazza discounts list
 shoplazza discounts create-non-automatic --data @discount.json
 
-# All domains: products, discounts, orders, customers, billing, shop, themes, webhook
+# All domains: products, discounts, marketing, orders, customers, billing, shop, themes, webhook
 shoplazza orders list
 shoplazza customers list
 ```
@@ -300,8 +302,8 @@ shoplazza customers list
 Call any Shoplazza Open Platform endpoint directly for full coverage.
 
 ```bash
-shoplazza api rest GET /openapi/2026-01/products
-shoplazza api rest POST /openapi/2026-01/products \
+shoplazza api rest GET /openapi/2027-01/products
+shoplazza api rest POST /openapi/2027-01/products \
   --data '{"product": {"title": "New Product", "status": "active"}}'
 ```
 
@@ -426,7 +428,7 @@ it is online and needs no login:
 
 ```bash
 shoplazza docs search --query "webhook hmac verify"            # best-matching passages, each with its page's url
-shoplazza docs search --query "product-create" --api-version 2026-01 --limit 10
+shoplazza docs search --query "product-create" --api-version 2027-01 --limit 10
 shoplazza docs get --url /docs/app/best-practices/security     # one page as Markdown (--output <file> for the whole page)
 ```
 

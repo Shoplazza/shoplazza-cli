@@ -9,9 +9,9 @@ import (
 // DevResult is the printable outcome of a dev session: the install URL plus the
 // tunnel-derived OAuth URIs (mirrors v1's "Your App/Redirect/Install URL").
 type DevResult struct {
-	InstallURL  string        `json:"install_url"`
-	AppURL      string        `json:"app_url"`
-	RedirectURL string        `json:"redirect_url"`
+	InstallURL  string        `json:"install_url,omitempty"`
+	AppURL      string        `json:"app_url,omitempty"`
+	RedirectURL string        `json:"redirect_url,omitempty"`
 	Version     string        `json:"version"`
 	Extensions  []DeployedExt `json:"extensions"`
 	// Warning is the platform's note on something it could not set up for this
@@ -24,6 +24,26 @@ type DevResult struct {
 // URIs, and return the install URL. publicURL is the tunnel base; appPath and
 // callbackPath are the OAuth routes (e.g. "/auth", "/auth/callback").
 func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbackPath string) (DevResult, *output.ExitError) {
+	appURL := publicURL + appPath
+	redirectURL := publicURL + callbackPath
+	res, ex := devPush(ctx, deps, map[string]any{
+		"dev_app_uri":      appURL,
+		"dev_redirect_uri": redirectURL,
+	})
+	if ex != nil {
+		return DevResult{}, ex
+	}
+	res.AppURL, res.RedirectURL = appURL, redirectURL
+	return res, nil
+}
+
+// DevExtensionOnly is DevReport without the app URIs.
+func DevExtensionOnly(ctx context.Context, deps DeployDeps) (DevResult, *output.ExitError) {
+	return devPush(ctx, deps, nil)
+}
+
+// devPush pushes the locals as dev versions; extra is merged into the /dev app payload.
+func devPush(ctx context.Context, deps DeployDeps, extra map[string]any) (DevResult, *output.ExitError) {
 	deps.IsDev = true // dev always lists/builds against is_dev extension_versions.
 
 	// buildUploadUpsert runs the generateVersion-first flow (is_dev) and returns
@@ -33,9 +53,6 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 	if ex != nil {
 		return DevResult{}, ex
 	}
-
-	appURL := publicURL + appPath
-	redirectURL := publicURL + callbackPath
 
 	// extension_version and extension_version_id now populated from upsert results
 	// (v1 parity: completeExtensions includes these fields in the /dev body).
@@ -49,10 +66,11 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 		})
 	}
 	appPayload := map[string]any{
-		"version":          appVersion,
-		"extensions":       exts,
-		"dev_app_uri":      appURL,
-		"dev_redirect_uri": redirectURL,
+		"version":    appVersion,
+		"extensions": exts,
+	}
+	for k, v := range extra {
+		appPayload[k] = v
 	}
 	devStep := deps.Progress.Begin("Reporting dev session")
 	m, err := deps.Dashboard.ExtensionDev(ctx, deps.PartnerID, deps.ClientID, deps.StoreID, appPayload)
@@ -65,11 +83,9 @@ func DevReport(ctx context.Context, deps DeployDeps, publicURL, appPath, callbac
 	warning, _ := m["warning"].(string)
 
 	return DevResult{
-		InstallURL:  installURL,
-		AppURL:      appURL,
-		RedirectURL: redirectURL,
-		Version:     appVersion,
-		Extensions:  deployed,
-		Warning:     warning,
+		InstallURL: installURL,
+		Version:    appVersion,
+		Extensions: deployed,
+		Warning:    warning,
 	}, nil
 }

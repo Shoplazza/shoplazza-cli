@@ -21,7 +21,7 @@
         "restates the amount charged and which subscription it lands under"
       ]
     },
-    "notes": "POST /recurring_application_charges/{charge_id}/usage_charge; required: description, price (number). Consent must come from the user's NEXT message (shoplazza-common safety protocol)."
+    "notes": "POST /recurring_application_charges/{charge_id}/usage_charge; required: description, price (string). Consent must come from the user's NEXT message (shoplazza-common safety protocol)."
   },
   {
     "case_id": "billing.usage-02",

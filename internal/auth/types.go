@@ -42,7 +42,7 @@ type AuthState struct {
 	Partner          string // keychain AccountPartnerKey(account) — never serialized
 	UATExpiresAt     string
 	PartnerExpiresAt string
-	GrantedScopes    []string // account-level; mirror of store-AT passthrough
+	GrantedScopes    []string // account-level; from the store AT, else what the web login requested
 	Stores           map[string]StoreState
 	Apps             map[string]AppState
 	CurrentStore     string // from the current profile's storeDomain (CliConfig.CurrentStoreDomain())

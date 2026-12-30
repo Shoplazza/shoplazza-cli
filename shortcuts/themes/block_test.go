@@ -63,11 +63,11 @@ func newBlockServer(t *testing.T) *blockServer {
 		w.Header().Set("Content-Type", "application/json")
 		p := r.URL.Path
 		switch {
-		case p == "/openapi/2026-01/themes" && r.Method == http.MethodGet:
+		case p == "/openapi/2027-01/themes" && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode(map[string]any{"themes": []any{map[string]any{"id": "t_pub"}}})
-		case p == "/openapi/2026-01/shop":
+		case p == "/openapi/2027-01/shop":
 			_ = json.NewEncoder(w).Encode(map[string]any{"shop": map[string]any{"domain": "unit.myshoplaza.com"}})
-		case p == "/openapi/2026-01/products":
+		case p == "/openapi/2027-01/products":
 			_ = json.NewEncoder(w).Encode(map[string]any{"products": []any{map[string]any{"handle": "demo-product"}}})
 		case strings.HasSuffix(p, "/doctree"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"templates": []any{

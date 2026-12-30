@@ -224,7 +224,7 @@ func TestBuildLeaf_EmbeddedSpec(t *testing.T) {
 	wantID := map[string]int{
 		"article-id": 3, "blog-id": 3, "collect-id": 2, "collection-id": 5, "discount-id": 4,
 		"gift-card-id": 3, "market-id": 13, "menu-id": 2, "metafield-definition-id": 3, "metafield-id": 6,
-		"page-id": 3, "redirect-id": 3, "risk-id": 3, "shipping-zone-id": 2, "supplier-id": 2, "task-id": 1, "webhook-id": 3,
+		"page-id": 3, "play-id": 2, "redirect-id": 3, "risk-id": 3, "shipping-zone-id": 2, "supplier-id": 2, "task-id": 1, "webhook-id": 3,
 	}
 	gotID := map[string]int{}
 	for _, mod := range spec.Modules {

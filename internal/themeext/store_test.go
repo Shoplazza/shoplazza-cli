@@ -543,3 +543,16 @@ func contains(s []string, target string) bool {
 	}
 	return false
 }
+
+func TestListThemes(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_, _ = w.Write([]byte(`{"data":{"themes":[{"id":"th_1"}]}}`))
+	}))
+	defer srv.Close()
+	got, err := ListThemes(context.Background(), client.New(srv.URL))
+	if err != nil || path != "/openapi/2027-01/themes" || len(got) != 1 || got[0]["id"] != "th_1" {
+		t.Errorf("path %q, themes %v, err %v", path, got, err)
+	}
+}

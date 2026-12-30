@@ -6,7 +6,7 @@
 // +preview) that need multi-step orchestration or compress parameters.
 //
 // API version mix:
-//   - v2 spec endpoints — `/openapi/2026-01/themes/...` (including task polling)
+//   - v2 spec endpoints — `/openapi/2027-01/themes/...` (including task polling)
 //   - v1 path endpoints (spec missing) — `/openapi/2020-07/themes/{upload,download}`
 //   - share keeps the entire v1 path tree for byte-exact parity with the v1 CLI.
 package themes
@@ -16,23 +16,23 @@ import (
 )
 
 const (
-	themeBaseV202601 = common.APIPrefix + "/themes"
-	themeBaseV1      = "/openapi/2020-07/themes"
-	shopV202601      = common.APIPrefix + "/shop"
-	shopV1           = "/openapi/2020-07/shop"
+	themeBase   = common.APIPrefix + "/themes"
+	themeBaseV1 = "/openapi/2020-07/themes"
+	shopBase    = common.APIPrefix + "/shop"
+	shopV1      = "/openapi/2020-07/shop"
 )
 
 // ─────────── v2 spec endpoints (dynamic engine already registers these) ───────────
 
 // PlanDetail describes GET /themes/{id}.
 func PlanDetail(themeID string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID}
+	return common.PlannedRequest{Method: "GET", Path: themeBase + "/" + themeID}
 }
 
 // PlanPublish describes PATCH /themes/{id}/publish (set as merchant default).
 // A non-empty body ({funnel_id} / {doc_ids}) narrows it; empty publishes the whole theme.
 func PlanPublish(themeID string, body map[string]any) common.PlannedRequest {
-	p := common.PlannedRequest{Method: "PATCH", Path: themeBaseV202601 + "/" + themeID + "/publish"}
+	p := common.PlannedRequest{Method: "PATCH", Path: themeBase + "/" + themeID + "/publish"}
 	if len(body) > 0 {
 		p.Body = body
 	}
@@ -41,50 +41,50 @@ func PlanPublish(themeID string, body map[string]any) common.PlannedRequest {
 
 // PlanDelete describes DELETE /themes/{id}.
 func PlanDelete(themeID string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "DELETE", Path: themeBaseV202601 + "/" + themeID}
+	return common.PlannedRequest{Method: "DELETE", Path: themeBase + "/" + themeID}
 }
 
 // PlanRename describes PATCH /themes/{id}/name (set the theme display name).
 func PlanRename(themeID, name string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "PATCH", Path: themeBaseV202601 + "/" + themeID + "/name", Body: map[string]any{"name": name}}
+	return common.PlannedRequest{Method: "PATCH", Path: themeBase + "/" + themeID + "/name", Body: map[string]any{"name": name}}
 }
 
 // PlanTaskDetail describes GET /themes/task/{taskID} (async task polling).
 // This is v2 spec — the dynamic `themes task` command maps to the same path.
 func PlanTaskDetail(taskID string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601 + "/task/" + taskID}
+	return common.PlannedRequest{Method: "GET", Path: themeBase + "/task/" + taskID}
 }
 
 // PlanDocTree describes GET /themes/{id}/doctree (full file tree snapshot).
 func PlanDocTree(themeID string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID + "/doctree"}
+	return common.PlannedRequest{Method: "GET", Path: themeBase + "/" + themeID + "/doctree"}
 }
 
 // PlanDocCreate describes POST /themes/{id}/doc (add or replace a single file).
 // The server requires the file fields under a "doc" wrapper.
 func PlanDocCreate(themeID string, body map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "POST", Path: themeBaseV202601 + "/" + themeID + "/doc", Body: map[string]any{"doc": body}}
+	return common.PlannedRequest{Method: "POST", Path: themeBase + "/" + themeID + "/doc", Body: map[string]any{"doc": body}}
 }
 
 // PlanDocPatch describes PATCH /themes/{id}/doc (in-place edit a single file).
 // Like create, the server's UpdateThemeFileRequest requires a "doc" wrapper.
 func PlanDocPatch(themeID string, body map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "PATCH", Path: themeBaseV202601 + "/" + themeID + "/doc", Body: map[string]any{"doc": body}}
+	return common.PlannedRequest{Method: "PATCH", Path: themeBase + "/" + themeID + "/doc", Body: map[string]any{"doc": body}}
 }
 
 // PlanDocDelete describes DELETE /themes/{id}/doc?type=...&location=... (remove a file).
 func PlanDocDelete(themeID string, query map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "DELETE", Path: themeBaseV202601 + "/" + themeID + "/doc", Query: query}
+	return common.PlannedRequest{Method: "DELETE", Path: themeBase + "/" + themeID + "/doc", Query: query}
 }
 
 // PlanDocGet describes GET /themes/{id}/doc?type=...&location=... (read one theme file).
 func PlanDocGet(themeID string, query map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID + "/doc", Query: query}
+	return common.PlannedRequest{Method: "GET", Path: themeBase + "/" + themeID + "/doc", Query: query}
 }
 
 // PlanShop describes GET /shop (the merchant identity check used by non-share workflows).
 func PlanShop() common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: shopV202601}
+	return common.PlannedRequest{Method: "GET", Path: shopBase}
 }
 
 // ─────────── v1 path endpoints (spec missing or share parity) ───────────
@@ -155,24 +155,24 @@ func PlanShareUpload(themeID, name, version string) common.PlannedRequest {
 // Each maps 1:1 to a dynamic registry command, named in the comment.
 
 func editSessionBase(oseid string) string {
-	return themeBaseV202601 + "/edit-sessions/" + oseid
+	return themeBase + "/edit-sessions/" + oseid
 }
 
 // PlanThemesList describes GET /themes (themes list). +page/+edit resolve the
 // published theme through it when --theme-id is omitted.
 func PlanThemesList(query map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601, Query: query}
+	return common.PlannedRequest{Method: "GET", Path: themeBase, Query: query}
 }
 
 // PlanListTemplates describes GET /themes/{id}/theme-templates (themes template list).
 func PlanListTemplates(themeID string, query map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID + "/theme-templates", Query: query}
+	return common.PlannedRequest{Method: "GET", Path: themeBase + "/" + themeID + "/theme-templates", Query: query}
 }
 
 // PlanCreateSession describes POST /themes/{id}/edit-sessions (themes session create).
 // NOT idempotent: every call creates a fresh edit draft copied from the theme draft.
 func PlanCreateSession(themeID string) common.PlannedRequest {
-	return common.PlannedRequest{Method: "POST", Path: themeBaseV202601 + "/" + themeID + "/edit-sessions"}
+	return common.PlannedRequest{Method: "POST", Path: themeBase + "/" + themeID + "/edit-sessions"}
 }
 
 // PlanSchemasList describes GET /themes/edit-sessions/{oseid}/files/{doc}/sections
@@ -194,7 +194,7 @@ func PlanSchemasGet(oseid, docID, sectionID string) common.PlannedRequest {
 func PlanPbSummary(templateID, scope string) common.PlannedRequest {
 	return common.PlannedRequest{
 		Method: "POST",
-		Path:   themeBaseV202601 + "/page-builder/summary",
+		Path:   themeBase + "/page-builder/summary",
 		Body:   map[string]any{"id": templateID, "type": scope},
 	}
 }
@@ -205,7 +205,7 @@ func PlanPbSummary(templateID, scope string) common.PlannedRequest {
 func PlanPbSingleBlocks(sourceID string) common.PlannedRequest {
 	return common.PlannedRequest{
 		Method: "GET",
-		Path:   themeBaseV202601 + "/page-builder/blocks",
+		Path:   themeBase + "/page-builder/blocks",
 		Query:  map[string]any{"event_type": "page-builder", "source_ids": sourceID},
 	}
 }
@@ -213,7 +213,7 @@ func PlanPbSingleBlocks(sourceID string) common.PlannedRequest {
 // PlanPbBlockSave describes POST /themes/page-builder/blocks (themes pb save-block).
 // The 7 required body fields are backfilled by the CLI, never by the model.
 func PlanPbBlockSave(body map[string]any) common.PlannedRequest {
-	return common.PlannedRequest{Method: "POST", Path: themeBaseV202601 + "/page-builder/blocks", Body: body}
+	return common.PlannedRequest{Method: "POST", Path: themeBase + "/page-builder/blocks", Body: body}
 }
 
 // PlanBatchOps describes POST .../files/{doc}/operations (themes session

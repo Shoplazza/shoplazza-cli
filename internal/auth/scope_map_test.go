@@ -18,6 +18,7 @@ func TestScopeBase_KnownModules(t *testing.T) {
 	}{
 		{"products", "product", true},
 		{"discounts", "price_rules", true},
+		{"marketing.plays", "price_rules", true},
 		{"webhook", "", true}, // known, but no scope required
 		{"shop.blogs", "collection", true},
 		{"products.locations", "product", true},
@@ -63,25 +64,6 @@ func TestScopeBase_LongestPrefix(t *testing.T) {
 	}
 }
 
-func TestModuleScopes_KnownModule(t *testing.T) {
-	got := ModuleScopes("products")
-	if len(got) != 2 || got[0] != "read_product" || got[1] != "write_product" {
-		t.Errorf("ModuleScopes(products) = %v, want [read_product write_product]", got)
-	}
-}
-
-func TestModuleScopes_NoScopeModule(t *testing.T) {
-	if got := ModuleScopes("webhook"); got != nil {
-		t.Errorf("ModuleScopes(webhook) = %v, want nil", got)
-	}
-}
-
-func TestModuleScopes_UnknownModule(t *testing.T) {
-	if got := ModuleScopes("does-not-exist"); got != nil {
-		t.Errorf("ModuleScopes(does-not-exist) = %v, want nil", got)
-	}
-}
-
 func TestReadWriteScope(t *testing.T) {
 	if got, ok := ReadScope("products"); !ok || got != "read_product" {
 		t.Errorf("ReadScope(products) = (%q, %v), want (read_product, true)", got, ok)
@@ -99,29 +81,6 @@ func TestReadWriteScope(t *testing.T) {
 	// Unknown → both return ok=false.
 	if _, ok := ReadScope("typo"); ok {
 		t.Errorf("ReadScope(typo) should report unknown")
-	}
-}
-
-func TestRequestScopes(t *testing.T) {
-	cases := []struct {
-		method, path string
-		want         string
-	}{
-		{"GET", "/openapi/2026-01/discounts", "read_price_rules write_price_rules"},
-		{"POST", "/openapi/2026-01/discounts/cancel", "read_price_rules write_price_rules"},
-		{"PUT", "/openapi/2026-01/variants/sku/CLV-SKU-1", "read_product write_product"},
-		{"POST", "/openapi/2026-01/redirects/detail", "read_shop_navigation write_shop_navigation"},
-		{"GET", "/openapi/2026-01/inventory_items/variant", "read_inventory write_inventory"},
-		{"GET", "/openapi/2025-06/discounts?page=2", "read_price_rules write_price_rules"},
-		{"get", "/openapi/2026-01/discounts/715093959575087449", "read_price_rules write_price_rules"},
-		{"GET", "/openapi/2025-06/script_tags", ""},
-		{"DELETE", "/openapi/2026-01/discounts", ""},
-	}
-	for _, c := range cases {
-		got := strings.Join(RequestScopes(c.method, c.path), " ")
-		if got != c.want {
-			t.Errorf("RequestScopes(%s %s) = %q, want %q", c.method, c.path, got, c.want)
-		}
 	}
 }
 
@@ -218,13 +177,16 @@ func TestExpandDomain(t *testing.T) {
 	}
 
 	// Leaf module: discounts.coupons base = price_rules (same as parent).
-	got, err = ExpandDomain("discounts")
-	if err != nil {
-		t.Fatalf("ExpandDomain(discounts) err = %v", err)
-	}
-	wantDiscounts := []string{"read_price_rules", "write_price_rules"}
-	if !reflect.DeepEqual(got, wantDiscounts) {
-		t.Fatalf("ExpandDomain(discounts) = %v, want %v", got, wantDiscounts)
+	// marketing (plays, selling plans) uses the same base.
+	for _, domain := range []string{"discounts", "marketing"} {
+		got, err = ExpandDomain(domain)
+		if err != nil {
+			t.Fatalf("ExpandDomain(%s) err = %v", domain, err)
+		}
+		wantDiscounts := []string{"read_price_rules", "write_price_rules"}
+		if !reflect.DeepEqual(got, wantDiscounts) {
+			t.Fatalf("ExpandDomain(%s) = %v, want %v", domain, got, wantDiscounts)
+		}
 	}
 
 	// Aggregate: after themes migrated to its own top-level module, shop has

@@ -76,12 +76,15 @@ func TestLogin_PureAccount_WritesUATandPartner(t *testing.T) {
 	defer srv.Close()
 	mgr := newTestManager(t, srv)
 
-	res, err := mgr.Login(context.Background(), "", nil, "", 5*time.Second, time.Millisecond, nil)
+	res, err := mgr.Login(context.Background(), "", []string{"read_product"}, "", 5*time.Second, time.Millisecond, nil)
 	if err != nil {
 		t.Fatalf("Login: %v", err)
 	}
 	if res.Flow != "web" || !res.Status.LoggedIn {
 		t.Errorf("res = %+v", res)
+	}
+	if got := strings.Join(res.Status.GrantedScopes, " "); got != "read_product" {
+		t.Errorf("granted scopes = %q, want the requested ones", got)
 	}
 	if res.Status.CurrentStore != "" {
 		t.Errorf("pure-account login must not set current store, got %q", res.Status.CurrentStore)

@@ -415,3 +415,41 @@ func TestAnnotateDashboard_HeaderAtStart(t *testing.T) {
 		t.Fatalf("no header must be a no-op, got %q", got)
 	}
 }
+
+func TestUpdateConfigDropping_RemovesDashboardKeys(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "shoplazza.app.toml"),
+		"client_id = \"old\"\ncustom_key = \"keep\"\n\n[dashboard]\n  name = \"Old\"\n  app_url = \"https://old.dev\"\n  redirect_url = \"https://old.dev/cb\"\n  embed = true\n")
+	p, _ := Open(root)
+	err := p.UpdateConfigDropping("shoplazza.app.toml",
+		map[string]any{"client_id": "new", DashboardKey: map[string]any{"name": "New"}},
+		[]string{"app_url", "redirect_url", "embed"})
+	if err != nil {
+		t.Fatalf("UpdateConfigDropping: %v", err)
+	}
+	cfg, _ := p.ReadConfig("shoplazza.app.toml")
+	if cfg.Dashboard.AppURL != "" || cfg.Dashboard.RedirectURL != "" || cfg.Dashboard.Embed != nil {
+		t.Errorf("dropped keys survived: %+v", cfg.Dashboard)
+	}
+	if cfg.ClientID != "new" || cfg.Dashboard.Name != "New" {
+		t.Errorf("set keys not applied: %+v", cfg)
+	}
+	raw, _ := os.ReadFile(filepath.Join(root, "shoplazza.app.toml"))
+	if !strings.Contains(string(raw), "custom_key = \"keep\"") {
+		t.Errorf("unrelated key lost, file:\n%s", raw)
+	}
+}
+
+func TestUpdateConfigDropping_RemovesEmptiedTable(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "shoplazza.app.toml"),
+		"client_id = \"cid\"\n\n[dashboard]\n  app_url = \"https://old.dev\"\n")
+	p, _ := Open(root)
+	if err := p.UpdateConfigDropping("shoplazza.app.toml", map[string]any{"client_id": "cid"}, []string{"app_url"}); err != nil {
+		t.Fatalf("UpdateConfigDropping: %v", err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(root, "shoplazza.app.toml"))
+	if strings.Contains(string(raw), "["+DashboardKey+"]") {
+		t.Errorf("empty [dashboard] left behind, file:\n%s", raw)
+	}
+}

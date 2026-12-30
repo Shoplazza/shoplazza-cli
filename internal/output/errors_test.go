@@ -257,7 +257,6 @@ func TestWithStatus(t *testing.T) {
 }
 
 func TestErrAPI_Classes(t *testing.T) {
-	const missingScope = "the access token lacks a scope this endpoint needs"
 	cases := []struct {
 		name        string
 		status      int
@@ -269,9 +268,10 @@ func TestErrAPI_Classes(t *testing.T) {
 	}{
 		{"400 Unauthorized", 400, `"Unauthorized"`, output.ExitAuth, "invalid_token", "Unauthorized", "shoplazza auth login"},
 		{"400 other message", 400, `{"message":"bad input"}`, output.ExitAPI, "", "bad input", ""},
-		{"403 empty object", 403, `{}`, output.ExitAuth, "missing_scope", missingScope, "--merge-scopes"},
-		{"403 empty body", 403, ``, output.ExitAuth, "missing_scope", missingScope, "--merge-scopes"},
-		{"403 with reason", 403, `{"code":"PermissionDenied","message":"oauth error by Cli-Partner-Token"}`, output.ExitAuth, "", "oauth error by Cli-Partner-Token", "shoplazza auth login"},
+		{"403 empty object", 403, `{}`, output.ExitAuth, "", "request failed with status 403", "--merge-scopes"},
+		{"403 empty body", 403, ``, output.ExitAuth, "", "request failed with status 403", "--merge-scopes"},
+		{"403 with reason", 403, `{"code":"PermissionDenied","message":"oauth error by Cli-Partner-Token"}`, output.ExitAuth, "", "oauth error by Cli-Partner-Token", "--merge-scopes"},
+		{"403 naming the scope", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_product"}`, output.ExitAuth, "missing_scope", "access token is missing required scope: write_product", "shoplazza auth login"},
 		{"404 empty body", 404, ``, output.ExitAPI, "", "request failed with status 404", ""},
 	}
 	for _, c := range cases {
@@ -285,6 +285,31 @@ func TestErrAPI_Classes(t *testing.T) {
 			}
 			if ctx := err.Detail.Detail; ctx == nil || ctx.StatusCode != c.status || ctx.RequestID != "req-1" {
 				t.Errorf("context = %+v", ctx)
+			}
+		})
+	}
+}
+
+func TestErrAPI_RequiredScopes(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"one scope", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_product"}`, "write_product"},
+		{"several scopes", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: read_finance, write_order"}`, "read_finance write_order"},
+		{"no scope after the prefix", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: "}`, ""},
+		{"another reason", 403, `{"code":"PermissionDenied","message":"check if a store is a new marketing store"}`, ""},
+		{"no reason", 403, `{}`, ""},
+		{"not a 403", 400, `{"code":"PermissionDenied","message":"access token is missing required scope: write_product"}`, ""},
+		{"extension named", 403, `{"code":"PermissionDenied","message":"access token is missing required scope: write_product","extension":{"handle":"x"}}`, "write_product"},
+		{"business 403 code", 403, `{"code":"PermissionDenied.ExtensionNotOwned","message":"access token is missing required scope: write_product"}`, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := strings.Join(output.ErrAPI(c.status, c.body, "").RequiredScopes(), " "); got != c.want {
+				t.Errorf("RequiredScopes() = %q, want %q", got, c.want)
 			}
 		})
 	}
@@ -352,7 +377,7 @@ func TestErrInternal_ExitCodeAndMessage(t *testing.T) {
 // refusal shown as an api error with the server's own hint, else a hint to
 // check the app's access.
 func TestErrAPI_403Classification(t *testing.T) {
-	const reLogin = "Run 'shoplazza auth login' to re-authenticate. Use --domain or --scope to request the needed permission."
+	const reLogin = "Run 'shoplazza auth login --scope <scope> --merge-scopes' to re-authenticate with the needed permission; --merge-scopes keeps the scopes already granted."
 	const accessHint = "Check that the app is authorized for this store and the token has the required scope; " +
 		"run 'shoplazza auth status' to see the granted scopes."
 	cases := []struct {
@@ -363,8 +388,7 @@ func TestErrAPI_403Classification(t *testing.T) {
 		wantHint string
 	}{
 		{"no code", `{"message":"forbidden"}`, output.ExitAuth, output.TypeAuth, reLogin},
-		{"empty body names the scope commands", ``, output.ExitAuth, output.TypeAuth,
-			"run 'shoplazza auth scopes' to see the granted scopes, then add the missing one with 'shoplazza auth login --scope <scope> --merge-scopes'"},
+		{"empty body", ``, output.ExitAuth, output.TypeAuth, reLogin},
 		{"generic PermissionDenied", `{"code":"PermissionDenied","message":"forbidden"}`, output.ExitAuth, output.TypeAuth, reLogin},
 		{"scope not granted", `{"code":"PermissionDenied.ScopeNotGranted","message":"missing scope"}`, output.ExitAuth, output.TypeAuth, reLogin},
 		{"unauthorized class", `{"code":"Unauthorized.InvalidToken","message":"bad token"}`, output.ExitAuth, output.TypeAuth, reLogin},

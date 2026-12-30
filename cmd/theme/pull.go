@@ -113,7 +113,7 @@ func runPull(cmd *cobra.Command, f *cmdutil.Factory, themeID string) error {
 // bestEffortThemeName labels the progress header; a detail-endpoint blip must
 // not abort the pull (the download gives the authoritative answer).
 func bestEffortThemeName(ctx context.Context, rs resolvedStore, themeID string) string {
-	resp, err := rs.Client.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBaseV202601 + "/" + themeID})
+	resp, err := rs.Client.DoRaw(ctx, client.RawRequest{Method: "GET", Path: themeBase + "/" + themeID})
 	if err != nil {
 		return ""
 	}
@@ -323,7 +323,7 @@ func classifyPullDownloadErr(err error, themeID string) error {
 		switch he.StatusCode {
 		case http.StatusNotFound:
 			return theme.ErrValidation("theme not found: %s (run `shoplazza themes list` to see available IDs)", themeID)
-		case http.StatusUnauthorized, http.StatusForbidden:
+		case http.StatusUnauthorized:
 			return theme.ErrAuthExpired(err)
 		default:
 			// status / request id / endpoint ride along for triage.

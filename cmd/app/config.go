@@ -105,7 +105,7 @@ type linkOpts struct {
 }
 
 func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o linkOpts, w io.Writer, format, jq string) error {
-	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner)
+	ref, err := resolveAppRef(ctx, d, o.ClientID, o.Create, o.Name, o.Partner, "")
 	if err != nil {
 		return err
 	}
@@ -114,17 +114,22 @@ func runConfigLink(ctx context.Context, d *app.Dashboard, p *project.Project, o 
 	// Merge semantics (same as init): relinking must not blank out hand-filled
 	// scopes when the dashboard has none configured.
 	set := map[string]any{"client_id": ref.ClientID, "partner_id": ref.PartnerID}
+	extensionOnly := app.IsExtensionOnly(ref.AppType)
 	if len(ref.Scopes) > 0 {
 		set["scopes"] = strings.Join(ref.Scopes, " ")
-	} else if existing, _ := p.ReadConfig(configName); existing.Scopes == "" {
+	} else if existing, _ := p.ReadConfig(configName); existing.Scopes == "" && !extensionOnly {
 		// No scopes from the dashboard or the target config: write the template default.
 		set["scopes"] = project.DefaultScopes
 	}
 	// Merged into [dashboard]; other local keys survive.
-	if dash := dashboardSet(ref); dash != nil {
+	if dash := projectDashboard(ref); dash != nil {
 		set[project.DashboardKey] = dash
 	}
-	if err := p.UpdateConfig(configName, set); err != nil {
+	var drop []string
+	if extensionOnly {
+		drop = serverOnlyDashboardKeys
+	}
+	if err := p.UpdateConfigDropping(configName, set, drop); err != nil {
 		// An invalid --config name surfaces as the validation error it is;
 		// anything else (encode/write) is an internal fault.
 		var ee *output.ExitError
