@@ -61,23 +61,34 @@ async function openPage() {
     })).then((served) => ({ event, ...Object.fromEntries(served) })));
   });
   await once(ws, 'open');
+  const event = async (i) => {
+    while (events.length <= i) await sleep(20, null, { ref: false });
+    return events[i];
+  };
+  let read = 0;
+  const shown = {};
   return {
     events,
+    event,
     close: () => ws.terminate(),
-    event: async (i) => {
-      while (events.length <= i) await sleep(20, null, { ref: false });
-      return events[i];
+    // The next new content of an extension; one save can be pushed twice.
+    next: async (id) => {
+      for (;;) {
+        const code = (await event(read++))[id];
+        if (code && code !== shown[id]) return (shown[id] = code);
+      }
     },
   };
 }
 
-async function withDevServer(ids, fn) {
+async function withDevServer(ids, fn, rootFiles = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jsbuild-dev-'));
-  const save = (id, code) => {
+  const save = (id, code, file = 'index.js') => {
     fs.mkdirSync(path.join(root, 'extensions', id, 'src'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'extensions', id, 'src', 'index.js'), code);
+    fs.writeFileSync(path.join(root, 'extensions', id, 'src', file), code);
   };
   for (const id of ids) save(id, 'console.log("v0");\n');
+  for (const [file, code] of Object.entries(rootFiles)) fs.writeFileSync(path.join(root, file), code);
   const child = spawn('node', [DEV_ENTRY], { cwd: root });
   let log = '';
   for (const out of [child.stdout, child.stderr]) out.on('data', (d) => (log += d));
@@ -88,7 +99,7 @@ async function withDevServer(ids, fn) {
     const logged = async (text) => {
       while (!log.includes(text)) await sleep(20, null, { ref: false });
     };
-    await fn({ save, logged, dist: () => fs.readdirSync(path.join(root, 'dist')) });
+    await fn({ save, logged, distPath: path.join(root, 'dist'), dist: () => fs.readdirSync(path.join(root, 'dist')) });
   };
   try {
     await Promise.race([
@@ -104,25 +115,38 @@ async function withDevServer(ids, fn) {
 }
 
 test('dev serves the bundle just built and drops the previous one', async () => {
-  await withDevServer(['banner', 'banner-bar', 'banner.bar', 'index'], async ({ save, logged, dist }) => {
+  await withDevServer(['banner', 'banner-bar', 'banner.bar', 'index'], async ({ save, logged, dist, distPath }) => {
     const page = await openPage();
-    for (const [i, v] of ['v0', 'v1', 'v2', 'v3', 'v4'].entries()) {
-      if (i) save('banner', `console.log("${v}");\n`);
-      assert.match((await page.event(i)).banner, new RegExp(`"${v}"`));
+    for (const v of ['v0', 'v1', 'v2', 'v3', 'v4']) {
+      if (v !== 'v0') save('banner', `console.log("${v}");\n`);
+      assert.match(await page.next('banner'), new RegExp(`"${v}"`));
     }
     save('banner', 'const = ;\n');
     await logged('build failed');
     save('banner', 'console.log("v5");\n');
-    assert.match((await page.event(5)).banner, /"v5"/, 'a failed build pushes nothing');
+    assert.match(await page.next('banner'), /"v5"/, 'a failed build pushes nothing new');
     save('index', 'console.log("v1");\n');
-    assert.match((await page.event(6)).index, /"v1"/);
+    assert.match(await page.next('index'), /"v1"/);
+
+    save('banner', 'import v from "./new.js";\nconsole.log(v);\n');
+    await logged('Could not resolve "./new.js"');
+    save('banner', 'export default "v6";\n', 'new.js');
+    assert.match(await page.next('banner'), /"v6"/, 'adding the missing file builds again');
+
+    // A directory in its place cannot be removed as a file.
+    const stuck = path.join(distPath, dist().find((f) => /^banner\.[0-9a-f]+\.js$/.test(f)));
+    fs.rmSync(stuck);
+    fs.mkdirSync(stuck);
+    save('banner', 'console.log("v7");\n');
+    assert.match(await page.next('banner'), /"v7"/, 'a bundle that cannot be removed does not stop the push');
+    fs.rmdirSync(stuck);
     page.close();
 
     const reopened = await openPage();
     const init = await reopened.event(0);
     reopened.close();
     assert.equal(init.event, 'init');
-    assert.match(init.banner, /"v5"/);
+    assert.match(init.banner, /"v7"/);
     assert.match(init['banner-bar'], /"v0"/);
     assert.match(init['banner.bar'], /"v0"/);
     assert.match(init.index, /"v1"/);
@@ -146,6 +170,24 @@ test('dev ends on the last save when an earlier build is still running', async (
     assert.equal(dist().length, 2, dist().join(', '));
   });
 });
+
+const PROJECT_CONFIGS = {
+  'another input': "{ rollupOptions: { input: { aaa: './other.js' } } }",
+  'a list of outputs': '{ rollupOptions: { output: [{}] } }',
+  'a library': "{ lib: { entry: './other.js', name: 'Other', formats: ['es', 'umd'] } }",
+};
+
+for (const [name, config] of Object.entries(PROJECT_CONFIGS)) {
+  test('dev serves the extension when the project vite.config.js has ' + name, async () => {
+    await withDevServer(['banner'], async ({ save }) => {
+      const page = await openPage();
+      assert.match(await page.next('banner'), /"v0"/);
+      save('banner', 'console.log("v1");\n');
+      assert.match(await page.next('banner'), /"v1"/);
+      page.close();
+    }, { 'other.js': 'console.log("other");\n', 'vite.config.js': `module.exports = { build: ${config} };\n` });
+  });
+}
 
 const IMPORT_CASES = [
   {

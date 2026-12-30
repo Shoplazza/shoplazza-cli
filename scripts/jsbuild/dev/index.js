@@ -19,11 +19,18 @@ const bundles = new Map(); // extension id -> file name of its latest bundle in 
 // Build one extension and remove the bundle it replaces.
 async function buildExtension(id) {
   const entry = { [id]: path.join(getExtensionsPath(), id, 'src', 'index.js') };
-  const { output } = await build(viteConfig(entry));
-  const { fileName } = output.find((file) => file.isEntry);
+  // The project's own vite.config.js can add inputs and outputs.
+  const [{ output }] = [await build(viteConfig(entry))].flat();
+  const entries = output.filter((file) => file.isEntry);
+  const { fileName } = entries.find((file) => file.name === id) || entries[0];
   const previous = bundles.get(id);
   bundles.set(id, fileName);
-  if (previous && previous !== fileName) fs.rmSync(path.join(getDistPath(), previous), { force: true });
+  if (!previous || previous === fileName) return;
+  try {
+    fs.rmSync(path.join(getDistPath(), previous), { force: true });
+  } catch (err) {
+    console.error(`could not remove ${previous}: ${err.message}`);
+  }
 }
 
 function getExtensionConfig(id) {
@@ -128,15 +135,19 @@ async function startDev() {
   fs.copyFileSync(path.join(__dirname, 'client.js'), path.join(getDistPath(), 'index.js'));
 
   // Without awaitWriteFinish chokidar drops a save that closely follows another.
-  const watcher = chokidar.watch(getExtensionsPath(), { awaitWriteFinish: { stabilityThreshold: 50, pollInterval: 10 } });
-  watcher.on('change', async (event) => {
+  const watcher = chokidar.watch(getExtensionsPath(), {
+    ignoreInitial: true,
+    awaitWriteFinish: { stabilityThreshold: 50, pollInterval: 10 }
+  });
+  const onSave = async (event) => {
     const rel = path.relative(getExtensionsPath(), event); // e.g. "demo/src/index.js"
     const id = rel.split(path.sep).shift(); // first path segment = extension id
     if (id) {
       console.log(`update extension: ${id}`);
       await updateExtension(id);
     }
-  });
+  };
+  watcher.on('change', onSave).on('add', onSave);
 
   // Start HTTP + WS server
   const httpServer = createServer(getDistPath());
