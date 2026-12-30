@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -42,6 +43,16 @@ var (
 	sharedBinErr  error
 )
 
+func goBuild(out string, flags ...string) error {
+	build := exec.Command("go", append(append([]string{"build"}, flags...), "-o", out, ".")...)
+	build.Dir = ".."
+	build.Env = baseEnv
+	if out, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build: %w\n%s", err, out)
+	}
+	return nil
+}
+
 // sharedBinary builds the CLI once and returns the path; TestMain removes it.
 func sharedBinary(t *testing.T) string {
 	t.Helper()
@@ -51,17 +62,7 @@ func sharedBinary(t *testing.T) string {
 			return
 		}
 		sharedBinPath = filepath.Join(sharedBinDir, "shoplazza")
-		projectRoot, err := filepath.Abs("..")
-		if err != nil {
-			sharedBinErr = err
-			return
-		}
-		build := exec.Command("go", "build", "-o", sharedBinPath, ".")
-		build.Dir = projectRoot
-		build.Env = baseEnv
-		if out, err := build.CombinedOutput(); err != nil {
-			sharedBinErr = fmt.Errorf("go build: %w\n%s", err, out)
-		}
+		sharedBinErr = goBuild(sharedBinPath)
 	})
 	if sharedBinErr != nil {
 		t.Fatalf("build shared binary: %v", sharedBinErr)
@@ -361,5 +362,71 @@ func TestContractSmoke_ErrorEnvelope(t *testing.T) {
 	}
 	if envelope["error"] == nil {
 		t.Error("error envelope missing error field")
+	}
+}
+
+func TestContractSmoke_UpdateNotice(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "shoplazza")
+	if err := goBuild(bin, "-ldflags", "-X github.com/Shoplazza/shoplazza-cli/v2/internal/build.Version=1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	testenv.IsolateConfigDir(t)
+	for _, k := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(k, t.TempDir())
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(base, "shoplazza-cli", "update-check.json")
+	if err := os.MkdirAll(filepath.Dir(state), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state, fmt.Appendf(nil, `{"latest_version":"2.0.0","checked_at":%d}`, time.Now().Unix()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":"Success","data":{"count":3}}`))
+	}))
+	defer srv.Close()
+	env := append(apiEnv(srv.URL), "CI=", "BUILD_NUMBER=", "RUN_ID=", "SHOPLAZZA_CLI_NO_META_UPDATE=1",
+		"SHOPLAZZA_CLI_NO_UPDATE_CHECK=", "SHOPLAZZA_CLI_NO_NOTICE=")
+
+	const line = "⚡ shoplazza-cli 2.0.0 is available (current 1.0.0) — run 'shoplazza update'\n"
+	call := []string{"api", "rest", "GET", "/openapi/x"}
+	hasNotice := func(s string) bool {
+		var m struct {
+			Notice struct {
+				Update struct{ Latest string } `json:"update"`
+			} `json:"_notice"`
+		}
+		return json.Unmarshal([]byte(s), &m) == nil && m.Notice.Update.Latest == "2.0.0"
+	}
+	for _, c := range []struct {
+		name             string
+		args, env        []string
+		inStdout, inErr  bool
+		stdout, wantLine string
+	}{
+		{name: "json", args: []string{"--format", "json"}, inStdout: true},
+		{name: "dry-run", args: []string{"--dry-run"}, inStdout: true},
+		{name: "error", args: []string{"--bogus"}, inErr: true},
+		{name: "jq", args: []string{"--jq", ".data.count"}, stdout: "3\n", wantLine: line},
+		{name: "ndjson", args: []string{"--format", "ndjson"}, wantLine: line},
+		{name: "jq, opted out", args: []string{"--jq", ".data.count"}, env: []string{"SHOPLAZZA_CLI_NO_NOTICE=1"}, stdout: "3\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stdout, stderr, _ := runCLIDir(t, bin, t.TempDir(), append(slices.Clone(env), c.env...), append(slices.Clone(call), c.args...)...)
+			if hasNotice(stdout) != c.inStdout || hasNotice(stderr) != c.inErr {
+				t.Errorf("_notice in stdout = %v, stderr = %v; want %v, %v", hasNotice(stdout), hasNotice(stderr), c.inStdout, c.inErr)
+			}
+			if !c.inErr && stderr != c.wantLine {
+				t.Errorf("stderr = %q, want %q", stderr, c.wantLine)
+			}
+			if c.stdout != "" && stdout != c.stdout {
+				t.Errorf("stdout = %q, want %q", stdout, c.stdout)
+			}
+		})
 	}
 }

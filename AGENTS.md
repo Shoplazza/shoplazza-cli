@@ -87,8 +87,8 @@ format is `pretty` / `table` and stderr is a terminal.
 
 ## `_notice` (staleness)
 
-json success envelopes may carry a top-level `_notice` when the CLI or its
-Agent Skills are stale:
+json envelopes (success, error and `--dry-run`) may carry a top-level `_notice`
+when the CLI or its Agent Skills are stale:
 
 ```json
 { "ok": true, "data": {...},
@@ -98,7 +98,13 @@ Agent Skills are stale:
   } }
 ```
 
-It never appears on stdout data, and never in `pretty`/`table`/`ndjson`.
+It is never inside `data`. When a successful command's output carries no envelope
+(`--jq`, `pretty`/`table`/`ndjson`/`csv`, local commands such as `auth status`),
+`update.message` goes to stderr as one line instead, and stdout stays the same:
+
+```
+⚡ shoplazza-cli 2.1.0 is available (current 2.0.9) — run 'shoplazza update'
+```
 
 ## Streaming large lists
 
@@ -111,7 +117,7 @@ directly, without `cursor` / `has_more`; page through a list with `json`.
 
 | var                        | effect                                  |
 |----------------------------|-----------------------------------------|
-| `SHOPLAZZA_CLI_NO_NOTICE=1`| suppress the `_notice` envelope block    |
+| `SHOPLAZZA_CLI_NO_NOTICE=1`| suppress `_notice` and its stderr line (a terminal still shows the line) |
 | `SHOPLAZZA_CLI_SKIP_SKILLS=1`| skip the post-update skills refresh    |
 | `NO_COLOR`                 | disable ANSI color (also off when non-TTY)|
 

@@ -9,6 +9,7 @@
 ### Changed
 - The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, and so does the first one after an update that changes them. That needs access to the npm registry.
 - `shoplazza update` refreshes the installed Agent Skills itself. `npm install -g shoplazza-cli` no longer does, nor does `shoplazza update` run from 2.4.3 or earlier; run `shoplazza update` once after either.
+- Agents and scripts see the new-version notice in more outputs. Error envelopes and `--dry-run` output carry `_notice`, as successful json output already did. When a successful command's output has no envelope (`--jq`, `--format pretty` / `table` / `ndjson` / `csv`), the notice is one line on stderr, also when stderr is not a terminal. Before, agents got it in successful json output only. stdout is unchanged except for `_notice` in `--dry-run` json; `SHOPLAZZA_CLI_NO_NOTICE=1` turns both off for agents and scripts.
 
 ### Removed
 - The environment variables `SHOPLAZZA_CLI_RELEASE_URL` and `SHOPLAZZA_CLI_SKIP_INSTALL`. To install without access to the public registry, use an npm mirror that carries the platform packages.
