@@ -9,7 +9,7 @@
 const { execFileSync } = require('child_process');
 const path = require('path');
 
-const platformPkg = `shoplazza-cli-${process.platform}-${process.arch}`;
+const platformPkg = `shoplazza-cli-${process.platform.replace('win32', 'windows')}-${process.arch}`;
 const binName = process.platform === 'win32' ? 'shoplazza.exe' : 'shoplazza';
 
 let binPath;

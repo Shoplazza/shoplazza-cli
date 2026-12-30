@@ -6,6 +6,13 @@
 - Building checkout extensions needs Node.js 18.4 or later (was 14.18): `checkout-extension build` / `dev` / `push`, and `app deploy` with a checkout extension, stop with an upgrade hint on an older one. The CLI itself still installs and runs on Node.js 16.
 - Checkout extensions are built with Vite 6.4 instead of 4.3, so `npm audit` reports nothing on the build tools. The bundles behave the same, with two differences: an SVG under 4 KB imported from JS is inlined as a data URI, and `new URL('./file', import.meta.url)` resolves against the script's URL instead of the page's.
 
+## 2.4.5 - 2026-12-30
+
+2.4.4 was not published to npm, so an update from 2.4.3 also brings the changes listed under 2.4.4.
+
+### Changed
+- The npm packages with the Windows program are named `shoplazza-cli-windows-x64` and `shoplazza-cli-windows-arm64`. npm refused `shoplazza-cli-win32-x64`. The install command stays `npm install -g shoplazza-cli`.
+
 ## 2.4.4 - 2026-12-30
 
 ### Fixed

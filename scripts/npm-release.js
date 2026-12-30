@@ -22,16 +22,18 @@ const { isDeepStrictEqual } = require('util');
 const ROOT = path.join(__dirname, '..');
 const REGISTRY = 'https://registry.npmjs.org/';
 
-// npm platform key → GoReleaser archive suffix.
+// npm platform key → GoReleaser archive suffix, in publishing order.
 const PLATFORMS = {
+  'win32-x64': 'windows-amd64.zip',
+  'win32-arm64': 'windows-arm64.zip',
   'darwin-arm64': 'darwin-arm64.tar.gz',
   'darwin-x64': 'darwin-amd64.tar.gz',
   'linux-arm64': 'linux-arm64.tar.gz',
   'linux-x64': 'linux-amd64.tar.gz',
-  'win32-arm64': 'windows-arm64.zip',
-  'win32-x64': 'windows-amd64.zip',
 };
 
+const label = (key) => key.replace('win32', 'windows');
+const packageName = (key) => `shoplazza-cli-${label(key)}`;
 const binName = (key) => (key.startsWith('win32') ? 'shoplazza.exe' : 'shoplazza');
 const readJSON = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const writeJSON = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
@@ -44,7 +46,7 @@ function stage({ version, binaries, out }) {
 
   const platforms = {};
   for (const [key, file] of Object.entries(binaries)) {
-    const name = `shoplazza-cli-${key}`;
+    const name = packageName(key);
     const [platform, cpu] = key.split('-');
     const dir = path.join(out, name);
     fs.mkdirSync(path.join(dir, 'bin'), { recursive: true });
@@ -52,9 +54,9 @@ function stage({ version, binaries, out }) {
     fs.chmodSync(path.join(dir, 'bin', binName(key)), 0o755);
     fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(dir, 'LICENSE'));
     fs.writeFileSync(path.join(dir, 'README.md'),
-      `# ${name}\n\nThe ${platform} ${cpu} program of [shoplazza-cli](https://www.npmjs.com/package/shoplazza-cli). Install that package instead.\n`);
+      `# ${name}\n\nThe ${label(key)} program of [shoplazza-cli](https://www.npmjs.com/package/shoplazza-cli). Install that package instead.\n`);
     writeJSON(path.join(dir, 'package.json'), {
-      name, version, description: `The ${platform} ${cpu} program of shoplazza-cli`,
+      name, version, description: `The ${label(key)} program of shoplazza-cli`,
       os: [platform], cpu: [cpu], files: ['bin'], ...shared,
     });
     platforms[key] = dir;
@@ -66,7 +68,7 @@ function stage({ version, binaries, out }) {
   }
   writeJSON(path.join(main, 'package.json'), {
     ...root, version,
-    optionalDependencies: Object.fromEntries(Object.keys(binaries).map((key) => [`shoplazza-cli-${key}`, version])),
+    optionalDependencies: Object.fromEntries(Object.keys(binaries).map((key) => [packageName(key), version])),
   });
   return { platforms, main };
 }
@@ -164,7 +166,7 @@ async function main(command) {
     // shoplazza-cli goes last: installing it before its platform packages are
     // listed gives a CLI without a program.
     Object.values(staged.platforms).forEach(publish);
-    await waitForAll(Object.keys(staged.platforms).map((key) => `shoplazza-cli-${key}`), version);
+    await waitForAll(Object.keys(staged.platforms).map(packageName), version);
     publish(staged.main);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
