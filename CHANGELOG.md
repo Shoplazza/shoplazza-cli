@@ -5,6 +5,11 @@
 ### Fixed
 - `npm install -g shoplazza-cli` works with npm 12 and pnpm, which do not run install scripts. The install used to succeed there without the program, and an update removed a working one. The program now comes in a package for each platform (`shoplazza-cli-darwin-arm64` and so on) that npm picks by itself, so installing prints no `install-scripts` warning and downloads nothing from GitHub.
 - `shoplazza update` fails with an error when the command still runs the old version, or no longer runs, after npm reports success.
+- `checkout-extension dev` pushes the bundle it just built on every save. After a few edits it could push an older one, and a save made during a build could be lost. It also removes the bundle each build replaces from `dist/`.
+- `checkout-extension dev` keeps running when a save does not build, for example on a syntax error: it prints the error, and the page keeps the last bundle until a save builds. Before, the dev server exited. Adding a file, such as one an import was missing, builds too.
+- Checkout extensions keep every top-level `import` in `src/index.js`. Before, an import with no `from` (`import './setup.js';`), without a semicolon or spread over several lines was dropped when another import followed it, and failed the build otherwise. Code before or between imports was dropped too; it now runs. `import './style.css';` builds as well, but the CSS file it writes to `dist` is not uploaded.
+- `app deploy` always uploads the JS bundle of a checkout extension. Before, when the build also wrote a file with the extension's name, such as an imported `banner.png` in the extension `banner`, it could upload that file instead.
+- A checkout extension whose `src/index.js` ends in a `//` comment without a newline builds; before, the build failed.
 
 ### Changed
 - The build tools for checkout extensions (Vite and others) are no longer installed with the CLI. The first `checkout-extension build` / `dev` / `push` or app build that needs them installs them into the user cache directory, and so does the first one after an update that changes them. That needs access to the npm registry.

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -161,6 +162,31 @@ func TestBuildArtifactFor_Theme_V1NestedLayout(t *testing.T) {
 	}
 	if found["theme-app/extension.config.json"] {
 		t.Fatalf("v1 metadata must not be bundled: %v", found)
+	}
+}
+
+func TestBuildArtifactFor_Checkout_PicksJS(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node not on PATH")
+	}
+	pkgRoot := t.TempDir()
+	entry := filepath.Join(pkgRoot, "scripts", "jsbuild", "index.js")
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(entry), "node_modules", "vite"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reply := `console.log('{"ok":true,"artifacts":["dist/index.0a.css","dist/index.1b.js"]}')`
+	if err := os.WriteFile(entry, []byte(reply), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHOPLAZZA_CLI_PKG_ROOT", pkgRoot)
+
+	root := t.TempDir()
+	got, ex := BuildArtifactFor(context.Background(), root, LocalExt{Dir: "index", Name: "index", Type: "checkout"}, false)
+	if ex != nil {
+		t.Fatalf("BuildArtifactFor: %v", ex)
+	}
+	if want := filepath.Join(root, "dist", "index.1b.js"); got != want {
+		t.Fatalf("artifact = %q, want %q", got, want)
 	}
 }
 

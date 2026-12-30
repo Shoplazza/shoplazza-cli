@@ -160,7 +160,7 @@ func zipExtension(srcDir, outPath, topDir string) (string, error) {
 // buildCheckout builds a checkout extension via the Vite bridge (reused
 // internal/jsbuild) and returns the absolute artifact path.
 // extDirName is the local extension directory name under extensions/.
-// Artifacts[0] is relative to projectCwd (same convention as cmd/checkout/push.go:52).
+// Artifact paths are relative to projectCwd (same convention as cmd/checkoutext/push.go).
 // entry/artifact override src/index.js and the directory name (a
 // checkout_post_purchase extension also builds its server entry); empty keeps
 // the defaults.
@@ -178,7 +178,11 @@ func buildCheckout(ctx context.Context, projectCwd, extDirName, entry, artifact 
 	if res == nil || len(res.Artifacts) == 0 {
 		return "", output.ErrInternal("checkout build produced no artifacts for %q", extDirName)
 	}
-	return filepath.Join(projectCwd, res.Artifacts[0]), nil
+	js, exErr := jsbuild.SelectJSArtifact(extDirName, res.Artifacts)
+	if exErr != nil {
+		return "", exErr
+	}
+	return filepath.Join(projectCwd, js), nil
 }
 
 // BuildArtifactFor produces a deployable artifact for a single local extension,
