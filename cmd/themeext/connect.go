@@ -15,7 +15,7 @@ func newCmdConnect(f *cmdutil.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "connect",
 		Short: "Link this theme extension to an app",
-		Long:  "Bind this theme extension to an app by --client-id (partner derived automatically) and persist the binding, so 'te release' knows which app to publish in.",
+		Long:  "Bind this theme extension to an app by --client-id (partner derived automatically) and persist the binding, so 'te release' knows which app to publish in. Run 'te serve' or 'te build' first: they register the extension.",
 		Example: `  # Link the extension to an app
   shoplazza theme-extension connect --client-id abc123`,
 		PreRunE: func(cmd *cobra.Command, _ []string) error {

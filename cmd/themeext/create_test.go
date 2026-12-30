@@ -1,10 +1,13 @@
 package themeext
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/cmdutil"
@@ -111,5 +114,28 @@ func TestCreate_PreRunE_PassesWithValidArgs(t *testing.T) {
 	_ = cmd.Flags().Set("type", "basic")
 	if err := cmd.PreRunE(cmd, nil); err != nil {
 		t.Errorf("unexpected PreRunE error: %v", err)
+	}
+}
+
+// connect needs the extension_id that serve or build registers.
+func TestCreate_GuidesToServeBeforeConnect(t *testing.T) {
+	t.Chdir(t.TempDir())
+	cmd := newCmdCreate(&cmdutil.Factory{})
+	var stderr bytes.Buffer
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"--name", "myext", "--type", "basic"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for where, text := range map[string]string{
+		"next steps":  stderr.String(),
+		"create help": cmd.Long,
+		"te help":     NewCmdThemeExtension(&cmdutil.Factory{}).Long,
+	} {
+		serve, connect := strings.Index(text, " serve"), strings.Index(text, " connect")
+		if serve < 0 || connect < 0 || serve > connect {
+			t.Errorf("%s: want serve before connect, got:\n%s", where, text)
+		}
 	}
 }

@@ -27,8 +27,9 @@ func newCmdCreate(f *cmdutil.Factory) *cobra.Command {
 		Short:   "Scaffold a standalone theme-extension project (basic|embed)",
 		Long: `Scaffold a standalone theme-extension project directory (template basic or
 embed) in the current folder, with its config written for you. Everything is
-local — no network call. Next, cd into the project, run 'shoplazza te connect'
-to link it to an app, then 'shoplazza te serve' to start developing.`,
+local — no network call. Next, cd into the project and run 'shoplazza te serve'
+to start developing. Once 'te serve' or 'te build' has run, link the extension
+to an app with 'shoplazza te connect'.`,
 		Example: "  shoplazza theme-extension create --name my-te --type embed",
 		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			// Interactive fill: a human with no flags is prompted for the name and
@@ -76,7 +77,7 @@ to link it to an app, then 'shoplazza te serve' to start developing.`,
 			// Human next-steps go to STDERR so stdout stays clean machine JSON
 			// (mirrors `app init`). dest is the freshly-created project dir.
 			fmt.Fprintf(cmd.ErrOrStderr(),
-				"\nNext steps:\n  • Run `cd %s`\n  • Link it to an app: `shoplazza te connect`\n  • Start developing: `shoplazza te serve`\n",
+				"\nNext steps:\n  • Run `cd %s`\n  • Start developing: `shoplazza te serve`\n  • Then link it to an app: `shoplazza te connect`\n",
 				dest)
 			return nil
 		},
