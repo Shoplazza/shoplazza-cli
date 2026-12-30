@@ -7,6 +7,13 @@
 - Checkout extensions are built with Vite 6.4 instead of 4.3, which clears the `npm audit` reports on the package. The bundles behave the same, with two differences: an SVG under 4 KB imported from JS is inlined as a data URI, and `new URL('./file', import.meta.url)` resolves against the script's URL instead of the page's.
 - Agents and scripts see the new-version notice in more outputs. Error envelopes and `--dry-run` output carry `_notice`, as successful json output already did. When a successful command's output has no envelope (`--jq`, `--format pretty` / `table` / `ndjson` / `csv`), the notice is one line on stderr, also when stderr is not a terminal. Before, agents got it in successful json output only. stdout is unchanged except for `_notice` in `--dry-run` json; `SHOPLAZZA_CLI_NO_NOTICE=1` turns both off for agents and scripts.
 
+### Fixed
+- `checkout-extension dev` pushes the bundle it just built on every save. After a few edits it could push an older one, and a save made during a build could be lost. It also removes the bundle each build replaces from `dist/`.
+- `checkout-extension dev` keeps running when a save does not build, for example on a syntax error: it prints the error, and the page keeps the last bundle until a save builds. Before, the dev server exited. Adding a file, such as one an import was missing, builds too.
+- Checkout extensions keep every top-level `import` in `src/index.js`. Before, an import with no `from` (`import './setup.js';`), without a semicolon or spread over several lines was dropped when another import followed it, and failed the build otherwise. Code before or between imports was dropped too; it now runs. `import './style.css';` builds as well, but the CSS file it writes to `dist` is not uploaded.
+- `app deploy` always uploads the JS bundle of a checkout extension. Before, when the build also wrote a file with the extension's name, such as an imported `banner.png` in the extension `banner`, it could upload that file instead.
+- A checkout extension whose `src/index.js` ends in a `//` comment without a newline builds; before, the build failed.
+
 ## 2.4.3 - 2026-12-29
 
 ### Added
