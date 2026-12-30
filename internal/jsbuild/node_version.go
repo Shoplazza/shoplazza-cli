@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// Minimum supported Node version (Vite 4.3.x official floor).
+// Minimum supported Node version (the oldest release Vite 6.4 runs on).
 const (
-	nodeMinMajor = 14
-	nodeMinMinor = 18
+	nodeMinMajor = 18
+	nodeMinMinor = 4
 	nodeMinPatch = 0
 )
 
@@ -36,7 +36,7 @@ func parseNodeVersion(out string) (major, minor, patch int, err error) {
 	return nums[0], nums[1], nums[2], nil
 }
 
-// nodeVersionMeetsFloor reports whether the version string is >= 14.18.0,
+// nodeVersionMeetsFloor reports whether the version string is >= 18.4.0,
 // comparing major/minor/patch as integers.
 func nodeVersionMeetsFloor(out string) (bool, error) {
 	maj, min, pat, err := parseNodeVersion(out)

@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { build } = require('vite');
+const { stripVTControlCharacters } = require('util');
 const { viteConfig } = require('./vite.config');
 
 function getRootPath() {
@@ -38,6 +38,7 @@ async function runBuild(req) {
     if (matchesId(fname)) fs.rmSync(path.join(distPath, fname)); // clear prior dist for this id (v1 build.js:18-22)
   }
   const started = Date.now();
+  const { build } = await import('vite');
   await build(viteConfig(entry));
   const artifacts = fs
     .readdirSync(distPath)
@@ -68,7 +69,7 @@ function readStdin() {
     return;
   }
   // Protect the single-line JSON stdio protocol: Vite/Rollup log to stdout via
-  // console (e.g. "vite v4.3.9 building...", "Generated an empty chunk"). Route
+  // console (e.g. "vite v6.4.6 building...", "Generated an empty chunk"). Route
   // ALL stdout writes to stderr during the build so stdout carries ONLY our final
   // JSON result line; emit() restores stdout and writes the JSON, flushing before exit.
   const realStdoutWrite = process.stdout.write.bind(process.stdout);
@@ -85,6 +86,6 @@ function readStdin() {
     emit(result, 0);
   } catch (err) {
     if (req.debug) process.stderr.write(String(err && err.stack ? err.stack : err) + '\n');
-    emit({ ok: false, error: { type: 'internal', code: 'build_error', message: String(err && err.message ? err.message : err) } }, 1);
+    emit({ ok: false, error: { type: 'internal', code: 'build_error', message: stripVTControlCharacters(String(err && err.message ? err.message : err)) } }, 1);
   }
 })();

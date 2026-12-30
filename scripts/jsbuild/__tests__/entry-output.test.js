@@ -25,8 +25,13 @@ function makeProject() {
   return root;
 }
 
-function build(root, req) {
-  const res = spawnSync('node', [BUILD_ENTRY], { cwd: root, input: JSON.stringify(req), encoding: 'utf8' });
+function build(root, req, env = {}) {
+  const res = spawnSync('node', [BUILD_ENTRY], {
+    cwd: root,
+    input: JSON.stringify(req),
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  });
   return JSON.parse(res.stdout.trim().split('\n').pop());
 }
 
@@ -44,6 +49,16 @@ test('entry and output build one directory into two artifacts', () => {
     assert.match(page.artifacts[0], /^dist\/upsell\.[0-9a-f]+\.js$/);
     // Building the page must not clear the should-redirect artifact.
     assert.ok(fs.existsSync(path.join(root, sr.artifacts[0])));
+
+    // Extracted CSS stays out of the artifact list.
+    const src = path.join(root, 'extensions', 'upsell', 'src');
+    fs.writeFileSync(path.join(src, 'style.css'), '.a { color: red }\n');
+    fs.writeFileSync(path.join(src, 'index.js'), 'import css from "./style.css";\nconsole.log(css);\n');
+    const styled = build(root, { action: 'build', name: 'upsell' });
+    assert.equal(styled.artifacts.length, 1, JSON.stringify(styled));
+    assert.match(styled.artifacts[0], /^dist\/upsell\.[0-9a-f]+\.js$/);
+    assert.match(fs.readFileSync(path.join(root, styled.artifacts[0]), 'utf8'), /\.a \{ color: red \}/);
+    assert.ok(fs.readdirSync(path.join(root, 'dist')).some((f) => /^index\.[0-9a-f]+\.css$/.test(f)));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -272,6 +287,19 @@ test('entry outside the extension dir and artifact names with a path are rejecte
       const res = build(root, { action: 'build', name: 'upsell', ...req });
       assert.equal(res.ok, false, JSON.stringify(req));
     }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('build errors carry no terminal colors', () => {
+  const root = makeProject();
+  try {
+    fs.writeFileSync(path.join(root, 'extensions', 'upsell', 'src', 'index.js'), 'const = ;\n');
+    const res = build(root, { action: 'build', name: 'upsell' }, { FORCE_COLOR: '1' });
+    assert.equal(res.ok, false, JSON.stringify(res));
+    assert.match(res.error.message, /Unexpected token/);
+    assert.ok(!res.error.message.includes('\u001b'), JSON.stringify(res.error.message));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -108,7 +108,7 @@ func RunBuild(ctx context.Context, req BuildRequest, userCwd string) (*BuildResu
 	return decodeBuildResult(stdout)
 }
 
-// EnsureNode locates `node` and verifies its version is >= 14.18.0. Both
+// EnsureNode locates `node` and verifies its version is >= 18.4.0. Both
 // `checkout build` and `checkout dev` MUST call this before spawning (spec).
 func EnsureNode(ctx context.Context) (string, *output.ExitError) {
 	nodePath, exitErr := NodePath()
@@ -121,8 +121,8 @@ func EnsureNode(ctx context.Context) (string, *output.ExitError) {
 	}
 	if !ok {
 		return "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
-			"installed Node.js is older than the required 14.18.0",
-			"upgrade Node.js to >= 14.18.0 (https://nodejs.org)")
+			"installed Node.js is older than the required 18.4.0",
+			"upgrade Node.js to >= 18.4.0 (https://nodejs.org)")
 	}
 	return nodePath, nil
 }

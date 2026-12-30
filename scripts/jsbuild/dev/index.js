@@ -6,7 +6,6 @@ const connect = require('connect');
 const serveStatic = require('serve-static');
 const { WebSocketServer } = require('ws');
 const chokidar = require('chokidar');
-const { build } = require('vite');
 const { viteConfig } = require('../vite.config');
 
 const PORT = 8888;
@@ -19,6 +18,7 @@ const bundles = new Map(); // extension id -> file name of its latest bundle in 
 // Build one extension and remove the bundle it replaces.
 async function buildExtension(id) {
   const entry = { [id]: path.join(getExtensionsPath(), id, 'src', 'index.js') };
+  const { build } = await import('vite');
   // The project's own vite.config.js can add inputs and outputs.
   const [{ output }] = [await build(viteConfig(entry))].flat();
   const entries = output.filter((file) => file.isEntry);

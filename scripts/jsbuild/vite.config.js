@@ -3,6 +3,7 @@ const { cwd } = require('process');
 const path = require('path');
 const { vitePluginAddExtensionId } = require('./plugin/vite-plugin-add-extension-id');
 const { vitePluginTransformExtensionHtml } = require('./plugin/vite-plugin-transform-extension-html');
+const { vitePluginCssDefaultExport } = require('./plugin/vite-plugin-css-default-export');
 
 function getDistPath() {
   return path.join(cwd(), 'dist');
@@ -11,13 +12,14 @@ function getDistPath() {
 module.exports = {
   // pageEntry = { [extensionId]: '<root>/extensions/<id>/src/index.js' }
   viteConfig: (pageEntry) => ({
-    plugins: [vitePluginTransformExtensionHtml(), vitePluginAddExtensionId()], // order matters: transform-html first
+    plugins: [vitePluginTransformExtensionHtml(), vitePluginAddExtensionId(), vitePluginCssDefaultExport()], // order matters: transform-html first
     base: '/',
     root: cwd(),
     build: {
       minify: false,
       emptyOutDir: false,
       copyPublicDir: false,
+      commonjsOptions: { strictRequires: 'auto' },
       rollupOptions: {
         input: pageEntry,
         // Vite's app mode tree-shakes entry exports away; server extensions are
@@ -26,7 +28,12 @@ module.exports = {
         output: {
           entryFileNames: '[name].[hash].js',
           chunkFileNames: '[name].[hash].js',
-          assetFileNames: '[name].[hash].[ext]',
+          hashCharacters: 'hex',
+          // An entry's CSS is named after the entry file, so dist/<id>.* is the bundle alone.
+          assetFileNames: ({ names }) => {
+            const entry = pageEntry[path.basename(names[0] || '', '.css')];
+            return entry ? `${path.parse(entry).name}.[hash].[ext]` : '[name].[hash].[ext]';
+          },
           compact: true,
           inlineDynamicImports: false,
           dir: getDistPath(),
