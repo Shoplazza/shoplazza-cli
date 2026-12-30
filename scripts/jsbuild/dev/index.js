@@ -6,7 +6,6 @@ const connect = require('connect');
 const serveStatic = require('serve-static');
 const { WebSocketServer } = require('ws');
 const chokidar = require('chokidar');
-const { build } = require('vite');
 const { viteConfig } = require('../vite.config');
 
 const PORT = 8888;
@@ -17,6 +16,7 @@ function getExtensionsPath() { return path.join(getRootPath(), 'extensions'); }
 // Build one extension and return its emitted dist filename (v1 buildExtension).
 async function buildExtension(id) {
   const entry = { [id]: path.join(getExtensionsPath(), id, 'src', 'index.js') };
+  const { build } = await import('vite');
   await build(viteConfig(entry));
   return fs.readdirSync(getDistPath()).find((f) => f.startsWith(id + '.'));
 }

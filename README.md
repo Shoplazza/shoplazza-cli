@@ -47,7 +47,7 @@ Most domains also carry `+` shortcuts on top of their generated commands — run
 
 | Method | Command | Notes |
 |--------|---------|-------|
-| **npm** | `npm install -g shoplazza-cli` | Recommended. Requires Node.js `>=16`. Self-updates via `shoplazza update`. |
+| **npm** | `npm install -g shoplazza-cli` | Recommended. Requires Node.js `>=18.4`. Self-updates via `shoplazza update`. |
 | **Shell script** (macOS / Linux) | `curl -fsSL https://raw.githubusercontent.com/Shoplazza/shoplazza-cli/main/install.sh \| bash` | Auto-detects OS and architecture. |
 | **Download binary** | See [GitHub Releases](https://github.com/Shoplazza/shoplazza-cli/releases) | Manual download for any platform. |
 | **Build from source** | `git clone ... && cd shoplazza-cli && make install` | Requires Go `v1.24`+. Installs to `~/.local/bin`. |

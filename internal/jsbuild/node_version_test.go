@@ -38,11 +38,12 @@ func TestNodeVersionMeetsFloor(t *testing.T) {
 		in   string
 		want bool
 	}{
-		{"v14.18.0", true},
-		{"v14.19.0", true},
-		{"v14.9.0", false}, // <-- the string-compare landmine: "14.9.0" > "14.18.0" lexically
-		{"v13.0.0", false},
-		{"v16.0.0", true},
+		{"v18.4.0", true},
+		{"v18.3.0", false},
+		{"v18.20.8", true},
+		{"v17.9.1", false},
+		{"v16.20.2", false},
+		{"v8.17.0", false}, // <-- the string-compare landmine: "8.17.0" > "18.4.0" lexically
 		{"v22.1.0", true},
 	}
 	for _, c := range cases {

@@ -57,7 +57,7 @@ func NodePath() (string, *output.ExitError) {
 	if err != nil {
 		return "", output.ErrWithHint(output.ExitValidation, output.TypeValidation,
 			"Node.js is required to run 'checkout build'/'checkout dev' but was not found on PATH",
-			"install Node.js >= 14.18.0 (https://nodejs.org) and ensure `node` is on your PATH")
+			"install Node.js >= 18.4.0 (https://nodejs.org) and ensure `node` is on your PATH")
 	}
 	return p, nil
 }

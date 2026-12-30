@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The npm package needs Node.js 18.4 or later (was 16). `checkout-extension build` / `dev` / `push` and `app deploy` with a checkout extension stop with an upgrade hint on an older Node.js; before, they accepted 14.18.
+- Checkout extensions are built with Vite 6.4 instead of 4.3, which clears the `npm audit` reports on the package. The bundles behave the same, with two differences: an SVG under 4 KB imported from JS is inlined as a data URI, and `new URL('./file', import.meta.url)` resolves against the script's URL instead of the page's.
+
 ## 2.4.3 - 2026-12-29
 
 ### Added
