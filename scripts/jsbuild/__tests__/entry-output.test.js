@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
+const vm = require('node:vm');
 const WebSocket = require('ws');
 
 const BUILD_ENTRY = path.join(__dirname, '..', 'index.js');
@@ -145,6 +146,77 @@ test('dev ends on the last save when an earlier build is still running', async (
     assert.equal(dist().length, 2, dist().join(', '));
   });
 });
+
+const IMPORT_CASES = [
+  {
+    name: 'side-effect import alone',
+    source: "import './setup.js';\nlog.push(__EXTENSION_ID__);\n",
+    want: ['setup', 'upsell'],
+  },
+  {
+    name: 'side-effect imports before a default import',
+    source: "import './setup.js';\nimport './style.css';\nimport a from './a.js';\nlog.push(a, __EXTENSION_ID__);\n",
+    want: ['setup', 'A', 'upsell'],
+    css: /\.a \{ color: red \}/,
+  },
+  {
+    name: 'every import form, without semicolons',
+    source: "import './setup.js'\nimport a, { b as c } from './a.js'\nimport {\n  b,\n} from './a.js'\nimport * as ns from './a.js'\nlog.push(a, b, c, ns.b, __EXTENSION_ID__)\n",
+    want: ['setup', 'A', 'B', 'B', 'B', 'upsell'],
+  },
+  {
+    name: 'code before and between imports',
+    source: "const first = 1;\nimport a from './a.js';\nlog.push(first);\nimport { b } from './a.js';\nlog.push(a, b, __EXTENSION_ID__);\n",
+    want: [1, 'A', 'B', 'upsell'],
+  },
+  {
+    name: 'an import that ends the statement before it',
+    source: "const f = () => log.push('f')\nimport a from './a.js'\n(() => log.push(a))()\nf()\n",
+    want: ['A', 'f'],
+  },
+  {
+    name: 'import text in comments and strings',
+    source: "import a from './a.js';\n// import gone from './gone.js';\nlog.push(a, \"import x from 'y';\", __EXTENSION_ID__);\n",
+    want: ['A', "import x from 'y';", 'upsell'],
+  },
+  {
+    name: 'a comment on the last line without a newline',
+    source: "import a from './a.js';\nlog.push(a, __EXTENSION_ID__); // end",
+    want: ['A', 'upsell'],
+  },
+  {
+    name: 'a file whose name starts with index.js',
+    source: "import data from './index.json';\nimport * as view from './index.jsx';\nlog.push(data.k, typeof view);\n",
+    want: ['function', 1, 'object'],
+  },
+];
+
+for (const { name, source, want, css } of IMPORT_CASES) {
+  test('src/index.js imports: ' + name, () => {
+    const root = makeProject();
+    try {
+      const src = path.join(root, 'extensions', 'upsell', 'src');
+      fs.writeFileSync(path.join(src, 'setup.js'), "log.push('setup');\n");
+      fs.writeFileSync(path.join(src, 'a.js'), "export default 'A';\nexport const b = 'B';\n");
+      fs.writeFileSync(path.join(src, 'style.css'), '.a { color: red }\n');
+      fs.writeFileSync(path.join(src, 'index.json'), '{ "k": 1 }\n');
+      fs.writeFileSync(path.join(src, 'index.jsx'), 'log.push(typeof (() => <b />));\n');
+      fs.writeFileSync(path.join(src, 'index.js'), source);
+      const res = build(root, { action: 'build', name: 'upsell' });
+      assert.equal(res.ok, true, JSON.stringify(res));
+
+      const dist = path.join(root, 'dist');
+      const read = (ext) => fs.readdirSync(dist).filter((f) => f.endsWith(ext))
+        .map((f) => fs.readFileSync(path.join(dist, f), 'utf8')).join('');
+      const log = [];
+      vm.runInNewContext(read('.js'), { log });
+      assert.deepEqual(log, want);
+      if (css) assert.match(read('.css'), css);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
 
 test('entry outside the extension dir and artifact names with a path are rejected', () => {
   const root = makeProject();

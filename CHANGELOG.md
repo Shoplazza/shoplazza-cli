@@ -5,6 +5,8 @@
 ### Fixed
 - `checkout-extension dev` pushes the bundle it just built on every save. After a few edits it could push an older one, and a save made during a build could be lost. It also removes the bundle each build replaces from `dist/`.
 - `checkout-extension dev` keeps running when a save does not build, for example on a syntax error: it prints the error, and the page keeps the last bundle until a save builds. Before, the dev server exited.
+- Checkout extensions keep every top-level `import` in `src/index.js`. Before, an import with no `from` (`import './setup.js';`), without a semicolon or spread over several lines was dropped when another import followed it, and failed the build otherwise. Code before or between imports was dropped too; it now runs. `import './style.css';` builds as well, but the CSS file it writes to `dist` is not uploaded.
+- A checkout extension whose `src/index.js` ends in a `//` comment without a newline builds; before, the build failed.
 
 ## 2.4.3 - 2026-12-29
 
