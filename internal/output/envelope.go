@@ -8,8 +8,9 @@ import (
 // ErrorEnvelope is the standard JSON error wrapper written to stderr.
 // Agents parse this to extract structured error information.
 type ErrorEnvelope struct {
-	OK    bool       `json:"ok"`
-	Error *ErrDetail `json:"error"`
+	OK     bool           `json:"ok"`
+	Error  *ErrDetail     `json:"error"`
+	Notice map[string]any `json:"_notice,omitempty"`
 }
 
 // ErrDetail describes a structured error inside an ErrorEnvelope. The typed

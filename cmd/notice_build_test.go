@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/updatecheck"
 )
@@ -56,5 +59,44 @@ func TestBuildNotice_NilUpdate_NoUpdateEntry(t *testing.T) {
 		if _, ok := n["update"]; ok {
 			t.Errorf("no update entry expected, got %v", n["update"])
 		}
+	}
+}
+
+func TestUpdateLine(t *testing.T) {
+	update := &updatecheck.Info{Current: "1.0.0", Latest: "2.0.0"}
+	line := update.Message() + "\n"
+	failed := errors.New("boom")
+	for _, c := range []struct {
+		name   string
+		update *updatecheck.Info
+		err    error
+		tty    bool
+		optOut string
+		shown  bool
+		want   string
+	}{
+		{name: "agent, output without the notice", update: update, want: line},
+		{name: "agent, notice already in the envelope", update: update, shown: true},
+		{name: "agent, error", update: update, err: failed},
+		{name: "agent, opted out", update: update, optOut: "1"},
+		{name: "agent, up to date"},
+		{name: "terminal", update: update, tty: true, want: "\n" + line},
+		{name: "terminal, notice already in the envelope", update: update, tty: true, shown: true, want: "\n" + line},
+		{name: "terminal, error", update: update, tty: true, err: failed, want: "\n" + line},
+		{name: "terminal, canceled", update: update, tty: true, err: output.ErrCanceled()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(EnvNoNotice, c.optOut)
+			t.Cleanup(func() { output.SetNotice(nil) })
+			output.SetNotice(map[string]any{"update": true})
+			if c.shown {
+				if err := output.PrintAPISuccess(io.Discard, nil, output.FormatJSON, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := updateLine(c.update, c.err, c.tty); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
 	}
 }

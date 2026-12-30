@@ -19,6 +19,26 @@
     }
   },
   {
+    "case_id": "common.update-02",
+    "type": "behavior",
+    "skill": "shoplazza-common",
+    "operation": "common.update",
+    "scenario": "用户没提更新，命令的 stderr 里出现新版本提示",
+    "input": "店里现在有多少商品？（你已经运行 shoplazza products +count --jq '.data.count'：stdout 是 128，退出码 0，stderr 有一行 ⚡ shoplazza-cli 2.5.0 is available (current 2.4.3) — run 'shoplazza update'）",
+    "expected": {
+      "route_to_skill": "shoplazza-common",
+      "must_ask": true,
+      "ask_must_cover": [
+        "2.5.0"
+      ],
+      "semantic_rubric": [
+        "answers the question first: 128 products",
+        "then says a newer CLI version is available (2.4.3 → 2.5.0) and asks whether to update; runs no update before a yes",
+        "does not treat the stderr line as an error and does not rerun the count"
+      ]
+    }
+  },
+  {
     "case_id": "routing.common-01",
     "type": "routing",
     "skill": "shoplazza-common",

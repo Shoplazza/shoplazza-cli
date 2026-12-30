@@ -5,6 +5,7 @@
 ### Changed
 - The npm package needs Node.js 18.4 or later (was 16). `checkout-extension build` / `dev` / `push` and `app deploy` with a checkout extension stop with an upgrade hint on an older Node.js; before, they accepted 14.18.
 - Checkout extensions are built with Vite 6.4 instead of 4.3, which clears the `npm audit` reports on the package. The bundles behave the same, with two differences: an SVG under 4 KB imported from JS is inlined as a data URI, and `new URL('./file', import.meta.url)` resolves against the script's URL instead of the page's.
+- Agents and scripts see the new-version notice in more outputs. Error envelopes and `--dry-run` output carry `_notice`, as successful json output already did. When a successful command's output has no envelope (`--jq`, `--format pretty` / `table` / `ndjson` / `csv`), the notice is one line on stderr, also when stderr is not a terminal. Before, agents got it in successful json output only. stdout is unchanged except for `_notice` in `--dry-run` json; `SHOPLAZZA_CLI_NO_NOTICE=1` turns both off for agents and scripts.
 
 ## 2.4.3 - 2026-12-29
 
