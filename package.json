@@ -1,13 +1,14 @@
 {
   "name": "shoplazza-cli",
-  "version": "2.4.3",
+  "version": "2.4.4",
+  "private": true,
   "description": "The official CLI for Shoplazza Open Platform",
   "bin": {
     "shoplazza": "scripts/run.js"
   },
   "scripts": {
-    "postinstall": "node scripts/install.js",
-    "test:jsbuild": "node --test scripts/jsbuild/__tests__/*.test.js"
+    "test:npm": "node --test scripts/__tests__/*.test.js",
+    "test:jsbuild": "npm ci --prefix scripts/jsbuild && node --test scripts/jsbuild/__tests__/*.test.js"
   },
   "os": [
     "darwin",
@@ -19,7 +20,7 @@
     "arm64"
   ],
   "engines": {
-    "node": ">=18.4.0"
+    "node": ">=16"
   },
   "license": "MIT",
   "repository": {
@@ -30,19 +31,10 @@
   "bugs": {
     "url": "https://github.com/Shoplazza/shoplazza-cli/issues"
   },
-  "dependencies": {
-    "acorn": "^8.11.3",
-    "chokidar": "^3.6.0",
-    "connect": "^3.7.0",
-    "magic-string": "^0.30.5",
-    "serve-static": "^1.15.0",
-    "vite": "~6.4.6",
-    "ws": "^8.17.0"
-  },
   "files": [
-    "scripts/install.js",
-    "scripts/update-skills.js",
     "scripts/run.js",
+    "scripts/jsbuild/package.json",
+    "scripts/jsbuild/package-lock.json",
     "scripts/jsbuild/index.js",
     "scripts/jsbuild/vite.config.js",
     "scripts/jsbuild/dev/",

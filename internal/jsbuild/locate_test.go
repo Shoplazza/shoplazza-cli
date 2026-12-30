@@ -93,7 +93,7 @@ func TestPkgRoot_EnvBeatsBakedDevRoot(t *testing.T) {
 func TestBuildEntryPath(t *testing.T) {
 	root := filepath.FromSlash("/pkg/root")
 	got := BuildEntryPath(root)
-	want := filepath.Join(root, "scripts", "jsbuild", "index.js")
+	want := filepath.Join(root, "index.js")
 	if got != want {
 		t.Errorf("BuildEntryPath = %q, want %q", got, want)
 	}
@@ -102,7 +102,7 @@ func TestBuildEntryPath(t *testing.T) {
 func TestDevEntryPath(t *testing.T) {
 	root := filepath.FromSlash("/pkg/root")
 	got := DevEntryPath(root)
-	want := filepath.Join(root, "scripts", "jsbuild", "dev", "index.js")
+	want := filepath.Join(root, "dev", "index.js")
 	if got != want {
 		t.Errorf("DevEntryPath = %q, want %q", got, want)
 	}

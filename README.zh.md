@@ -46,7 +46,7 @@ Shoplazza 开放平台官方 CLI 工具 — 让人类和 AI Agent 都能操作 S
 
 | 方式 | 命令 | 说明 |
 |------|------|------|
-| **npm** | `npm install -g shoplazza-cli` | 推荐。需要 Node.js `>=18.4`。可用 `shoplazza update` 自更新。 |
+| **npm** | `npm install -g shoplazza-cli` | 推荐。需要 Node.js `>=16`，构建 checkout 扩展需要 `>=18.4`。可用 `shoplazza update` 自更新。 |
 | **一键脚本**（macOS / Linux） | `curl -fsSL https://raw.githubusercontent.com/Shoplazza/shoplazza-cli/main/install.sh \| bash` | 自动检测系统和架构。 |
 | **下载二进制** | 见 [GitHub Releases](https://github.com/Shoplazza/shoplazza-cli/releases) | 手动下载，支持所有平台。 |
 | **源码构建** | `git clone ... && cd shoplazza-cli && make install` | 需要 Go `v1.24`+。安装到 `~/.local/bin`。 |

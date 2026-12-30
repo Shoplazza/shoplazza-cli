@@ -206,7 +206,7 @@ a yes. Pick by what the machine already has:
 
 | Method | Command | When |
 |---|---|---|
-| npm (recommended) | `npm install -g shoplazza-cli` | Node.js ≥ 18.4 present (`node -v`) |
+| npm (recommended) | `npm install -g shoplazza-cli` | Node.js ≥ 16 present (`node -v`) |
 | Homebrew | `brew install Shoplazza/tap/shoplazza-cli` | macOS / Linux with `brew` |
 | Install script | `curl -fsSL https://raw.githubusercontent.com/Shoplazza/shoplazza-cli/main/install.sh \| bash` | macOS / Linux without Node; installs to `/usr/local/bin` (`INSTALL_DIR=<dir>` to change) |
 | Release binary | download from `https://github.com/Shoplazza/shoplazza-cli/releases` | any other platform; put it on `PATH` |

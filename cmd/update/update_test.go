@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/metasync"
+	"github.com/Shoplazza/shoplazza-cli/v2/internal/output"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/skillsync"
 	"github.com/Shoplazza/shoplazza-cli/v2/internal/testenv"
 )
@@ -82,6 +83,8 @@ type fakeOps struct {
 	latestErr     error
 	installCalled bool
 	installErr    error
+	running       string // version reported after the install; "" = latestVer
+	runningErr    error
 }
 
 func (f *fakeOps) build() npmOps {
@@ -92,6 +95,12 @@ func (f *fakeOps) build() npmOps {
 			f.installCalled = true
 			io.WriteString(out, "changed 1 package\n")
 			return f.installErr
+		},
+		running: func(context.Context, string) (string, error) {
+			if f.running == "" {
+				return f.latestVer, f.runningErr
+			}
+			return f.running, f.runningErr
 		},
 	}
 }
@@ -260,7 +269,7 @@ func TestRunUpdate_SkillOutcomes(t *testing.T) {
 	t.Cleanup(func() { skillRefresh = saved })
 
 	// The gap this whole feature closes: an already-current binary never runs
-	// npm, so the postinstall hook never fires and the skills used to go stale.
+	// npm, and the skills used to go stale.
 	t.Run("already latest refreshes the installed skills", func(t *testing.T) {
 		seedSkills(t, "shoplazza-common", "shoplazza-orders")
 		called := false
@@ -385,25 +394,23 @@ func TestRunUpdate_SkillOutcomes(t *testing.T) {
 		}
 	})
 
-	// npm's postinstall hook already refreshed them; pulling again would be a
-	// second download of the same content.
-	t.Run("install path reports without refreshing again", func(t *testing.T) {
+	t.Run("install path refreshes the installed skills", func(t *testing.T) {
 		seedSkills(t, "shoplazza-common")
-		called := false
+		called := 0
 		skillRefresh = func(context.Context) (skillsync.Result, error) {
-			called = true
-			return skillsync.Result{}, nil
+			called++
+			return skillsync.Result{Installed: true, Count: 1, Ran: true}, nil
 		}
 		f := &fakeOps{latestVer: "2.0.2"}
 		var out, errW bytes.Buffer
 		if err := runUpdate(context.Background(), &out, &errW, "json", "2.0.1", false, f.build()); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if called {
-			t.Error("the install path must not refresh the skills a second time")
+		if called != 1 {
+			t.Errorf("skill refresh ran %d times, want 1", called)
 		}
 		if decodeBody(t, out.Bytes())["skill_installed"] != true {
-			t.Errorf("body should still report the skills: %s", out.String())
+			t.Errorf("body should report the skills: %s", out.String())
 		}
 	})
 
@@ -443,4 +450,41 @@ func TestRunUpdate_SkillOutcomes(t *testing.T) {
 			t.Error("no npm means no npx — the skill step must not run")
 		}
 	})
+}
+
+func TestRunUpdate_InstallThatDidNotTakeEffect(t *testing.T) {
+	cases := []struct {
+		name string
+		ops  fakeOps
+		msg  string
+	}{
+		{"still the old version", fakeOps{latestVer: "2.0.2", running: "2.0.1"}, "still 2.0.1"},
+		{"binary gone", fakeOps{latestVer: "2.0.2", runningErr: errors.New("no such file")}, "no such file"},
+	}
+	saved := metaRefresh
+	t.Cleanup(func() { metaRefresh = saved })
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var refreshed string
+			metaRefresh = func(_ context.Context, version string) (metasync.Result, error) {
+				refreshed = version
+				return metasync.Result{}, nil
+			}
+			var out, errW bytes.Buffer
+			err := runUpdate(context.Background(), &out, &errW, "json", "2.0.1", false, tc.ops.build())
+			var ee *output.ExitError
+			if !errors.As(err, &ee) || ee.Code != output.ExitInternal {
+				t.Fatalf("got %v, want an internal error", err)
+			}
+			if !strings.Contains(ee.Error(), tc.msg) {
+				t.Errorf("error %q should say %q", ee.Error(), tc.msg)
+			}
+			if out.Len() != 0 {
+				t.Errorf("stdout must stay empty, got %s", out.String())
+			}
+			if refreshed != "2.0.1" {
+				t.Errorf("metadata refreshed for version %q, want 2.0.1", refreshed)
+			}
+		})
+	}
 }
